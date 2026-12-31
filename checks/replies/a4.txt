@@ -1,0 +1,5 @@
+{"note": "three-step loop drifting", "code": "kick: x.. x.. x.... | bd | step 16 | tune 55 | length 0.2 | punch 6"}
+{"note": "toms replace second hit", "code": "kick: <[x... .... .... ....] [x... ...x .... ....]> | bd | tune 55 | length 0.2 | punch 6\n  | off 5/8 (semi -5) | tune <55 55 62 48>"}
+{"note": "chopped, stuttering bar ends", "code": "kick: x... .... ..x. .x.. | bd | tune 55 | length 0.14 | punch 6\n  | chop 8 0 1 2 3 0 5 <6 0*2 6 5*4>"}
+{"note": "pitch and punch drifting", "code": "kick: <[x... .... ..x. ....] [x..x .... ..x. ....]> | bd | tune perlin(45, 75, 2)\n  | length sine(0.1, 0.3, 4) | punch rand(3, 8)"}
+{"note": "five against sixteen, distorted", "code": "kick: x.... | bd | step 16 | tune 52 | length 0.16 | punch 8\n  | drive 0.45 | gain 1 0.6 0.8"}

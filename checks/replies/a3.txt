@@ -1,0 +1,5 @@
+{"note": "classic offbeat echo chord", "code": "dub: . . [0,2,4] . | stab | cut sine(500, 1800, 8)\n  | len 0.4 | tape 0.45 steps=3 | hall 0.35 size=0.85 | hpf 180 | gain 0.55"}
+{"note": "syncopated, bouncing left right", "code": "dub: <[. . . x . . . . . . x . . . . .] [. . . x . . . . . . . . . . . .]> | add 0,2,4 | stab\n  | cut perlin(400, 2000, 4) | len 0.35 | pingpong 0.45 steps=3 repeat=0.65 | hall 0.3 size=0.9 | gain 0.55"}
+{"note": "one deep chord, huge", "code": "dub: . [0,2,4,6] . . | pad | attack 0.01 | cut sine(400, 1400, 16)\n  | len 0.3 | tape 0.5 steps=6 repeat=0.7 | hall 0.5 size=0.95 | hpf 150 | gain 0.6"}
+{"note": "moving chords, rolling rhythm", "code": "dub: <0 0 -2 -1> | chord 3 | beat ..x..x....x..x.. | stab\n  | lpf sine(600, 2500, 8) | res 0.3 | len 0.3 | echo 0.5 | room 0.45 | gain 0.5"}
+{"note": "soft wide organ wash", "code": "dub: . [0,2,4] . [. [0,2,4]] | organ | len 0.3\n  | lpf perlin(500, 1600, 4) | chorus 0.5 | tape 0.4 steps=3 | hall 0.45 size=0.9 | wide | gain 0.5"}

@@ -1,0 +1,5 @@
+{"note": "rolling sixteenths, octave jumps", "code": "bass: <0 0 0 [0 1]> | beat xx.xxx.xxx.xxX.x | oct -2 0 0 7 0\n  | acid | cut perlin(150, 1300, 2) | len 0.5 | glide 0.04\n  | gain 0.7"}
+{"note": "sparse offbeats, long slides", "code": "bass: <0 0 0 1> | beat ..x. ..x. ..x. ..xX | oct -2 0 0 7 1\n  | acid | cut sine(200, 1600, 8) | len 0.9 | glide 0.1\n  | gain 0.8"}
+{"note": "three-three-two driving pulse", "code": "bass: <[0 0 1] [0 0 -1]> | beat X..x..x.X..x..x. | oct -2\n  | acid | cut perlin(250, 1100, 4) | res 0.8 | len 0.6 | glide 0.05\n  | gain 0.75"}
+{"note": "climbing phrygian riff", "code": "bass: <[0 1 0 3 0 1 4 1] [0 1 0 3 5 4 3 1]> | beat x.xx.x.xx.xx.x.x | oct -2\n  | acid | cut tri(300, 1800, 4) | len 0.6 | glide 0.06\n  | gain 0.7"}
+{"note": "stuttering bursts with gaps", "code": "bass: 0 [0 0] . 0 . [7 0] . [1 1 0] | oct -2\n  | acid | cut rand(300, 1700) | len 0.45 | drive 0.3\n  | every 4 (ply 2) | gain 0.65"}

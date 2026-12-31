@@ -9,6 +9,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node bin/ferrode.js serve",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "check:ui": "node checks/run.mjs"
   }
 }
