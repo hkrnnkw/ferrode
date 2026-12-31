@@ -1,0 +1,282 @@
+/* 譜面。トラックの並び、小節番号と繰り返し、切り分けの帯 */
+#score {
+  flex: none;
+  position: relative;
+  display: flex;
+  background: var(--field);
+  max-height: 48vh;
+  overflow-y: auto;
+  border-bottom: var(--w) solid var(--line);
+}
+#lanes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: var(--lanes);
+  flex: none;
+  border-right: var(--w) solid var(--line);
+}
+#lanes li {
+  display: flex;
+  height: var(--lane);
+  border-top: 1px solid var(--hair);
+}
+#lanes button {
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+}
+#lanes .mute {
+  flex: 1;
+  letter-spacing: 0;
+  text-align: left;
+  padding-left: 20px;
+  font: 600 15px/1 var(--code);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lanes .solo:is(button),
+#lanes .chop,
+#lanes .spark {
+  width: 36px;
+  flex: none;
+  font-size: 14px;
+  border-left: 1px solid var(--hair);
+}
+
+#lanes .chop[aria-expanded='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#lanes li.open {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: calc(var(--lane) + var(--strip));
+}
+#lanes li.open > button {
+  height: var(--lane);
+}
+body:not(.claude) .spark {
+  display: none;
+}
+#lanes .out .spark {
+  flex: 1;
+  height: 100%;
+  border-left: 0;
+  padding: 0 0 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 800 expanded 13px/1 var(--slab);
+}
+body:not(.claude) #lanes .out .spark {
+  display: none;
+}
+#lanes .spark[aria-expanded='true'] {
+  background: var(--ai);
+  color: var(--on-ai);
+}
+#lanes .tools {
+  flex: 0 0 100%;
+  height: var(--strip);
+  display: flex;
+  flex-wrap: wrap;
+  border-top: var(--w) solid var(--line);
+  border-bottom: 2px solid var(--line);
+}
+#lanes .tools button {
+  flex: 1;
+  height: 50%;
+  font-size: 14px;
+}
+#lanes .tools .grid + .grid {
+  border-left: 1px solid var(--hair);
+}
+#lanes .grid[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#lanes .tools .clear {
+  flex: 0 0 100%;
+  border-top: 1px solid var(--hair);
+}
+#lanes .clear:disabled {
+  color: var(--soft);
+  opacity: 0.6;
+  cursor: default;
+  background: none;
+}
+/* 小節番号の段。左の角が繰り返しのボタン、番号の上はドラッグで範囲を選べる帯 */
+#loop,
+#ruler {
+  position: absolute;
+  top: 0;
+  height: 34px;
+}
+#loop {
+  left: 0;
+  width: calc(var(--lanes) - var(--w));
+  display: flex;
+}
+#loop button {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  font-size: 13px;
+  border-left: 1px solid var(--hair);
+}
+#loop .again {
+  flex: 0 0 48px;
+  border-left: 0;
+}
+#loop .again .icon {
+  width: 22px;
+  height: 22px;
+}
+#loop [aria-pressed='true'] {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+#ruler {
+  left: var(--lanes);
+  right: 0;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 切り分けの帯。音は下の譜面が描き、ここは断片の区切りと番号だけを重ねる */
+#slices {
+  position: absolute;
+  left: var(--lanes);
+  right: 0;
+  height: var(--strip);
+  display: flex;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#slices[hidden] {
+  display: none;
+}
+#slices button {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 0;
+  padding: 7px 6px 0 8px;
+  font-size: 13px;
+  cursor: grab;
+  border-left: 1px solid var(--line);
+}
+#slices button:first-child {
+  border-left: 0;
+}
+#slices i {
+  font-style: normal;
+  color: var(--hot);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) #slices i {
+    color: var(--focus);
+  }
+}
+:root[data-theme='dark'] #slices i {
+  color: var(--focus);
+}
+#slices button:hover {
+  background: color-mix(in srgb, var(--hot) 12%, transparent);
+}
+#slices.tight button {
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 7px 0 0 4px;
+  font-size: 12px;
+}
+#slices .moved b {
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: 1px 4px;
+  margin: -1px 0 0 -4px;
+}
+#slices .cut {
+  background: repeating-linear-gradient(135deg, var(--hair) 0 2px, transparent 2px 9px);
+}
+#slices .held {
+  cursor: grabbing;
+  outline: 3px solid var(--hot);
+  outline-offset: -3px;
+}
+#slices .over {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+#lanes li.off .mute {
+  text-decoration: line-through 2px;
+  color: var(--soft);
+}
+#lanes li.solo .solo {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+#lanes li.stale .mute {
+  text-decoration: underline wavy var(--bad);
+}
+#lanes .hush {
+  flex: none;
+  width: 72px;
+  margin-left: auto;
+  border-left: 1px solid var(--hair);
+}
+#lanes .hush .icon {
+  width: 26px;
+  height: 26px;
+}
+#lanes .hush[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#lanes .out .spark .icon {
+  margin: 0;
+}
+#lanes li.out {
+  align-items: center;
+  font: 800 expanded 15px/1 var(--slab);
+}
+#roll {
+  flex: 1;
+  display: block;
+}
+
+/* 画面の切り替え。譜面とコード、磁石 */
+#views {
+  flex: none;
+  width: 74px;
+  display: flex;
+  flex-direction: column;
+  border-left: var(--w) solid var(--line);
+}
+body:not(.claude) #views {
+  display: none;
+}
+#views button {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  --cut: var(--field);
+}
+#views button + button {
+  border-top: var(--w) solid var(--line);
+}
+#views .icon {
+  width: 28px;
+  height: 28px;
+}
+#views [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  --cut: var(--ink);
+}
