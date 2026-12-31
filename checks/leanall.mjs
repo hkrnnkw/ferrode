@@ -1,3 +1,4 @@
+// 曲例のトラックどうしを半分ずつ混ぜた文(toward)が、どれも案として通る
 import { EXAMPLES } from '../examples/index.js';
 import { analyze } from '../src/lang/assist.js';
 import { lineOf, lean, checkTake } from '../app/ask.js';

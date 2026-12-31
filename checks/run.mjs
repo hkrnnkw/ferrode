@@ -44,9 +44,7 @@ const run = job =>
     p.stdout.on('data', d => (out += d));
     p.stderr.on('data', d => (out += d));
     p.on('close', code => {
-      // v は、画面ごとのはみ出しの数(n1 0)と、誤りの一覧([])を出す
-      const ok =
-        code === 0 && (name === 'v' ? /^\[\]\s*$/m.test(out) && !/^n\d [^0]/m.test(out) : /\bbad 0\s*$/.test(out));
+      const ok = code === 0 && /\bbad 0\s*$/.test(out);
       console.log(ok ? 'ok ' : 'NG ', job, `${((Date.now() - t) / 1000).toFixed(1)}s`);
       if (!ok)
         console.log(

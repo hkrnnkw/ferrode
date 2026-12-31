@@ -1,30 +1,7 @@
-import { PORT, OUT } from './env.mjs';
-import { createRequire } from 'node:module';
-const { chromium } = createRequire('/')('playwright');
-async function launchEn(o) {
-  const b = await chromium.launch(o);
-  const n = b.newPage.bind(b);
-  b.newPage = async x => {
-    const p = await n(x);
-    await p.addInitScript(() => {
-      if (!localStorage.getItem('ferrode.lang')) localStorage.setItem('ferrode.lang', 'en');
-    });
-    return p;
-  };
-  return b;
-}
-const b = await launchEn({ args: ['--autoplay-policy=no-user-gesture-required'] });
-const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
-const errs = [];
-p.on('pageerror', e => errs.push(e.stack));
-let bad = 0;
-const eq = (n, a, w) => {
-  const ok = a === w;
-  if (!ok) bad++;
-  console.log(ok ? 'ok  ' : 'BAD ', n, ok ? '' : JSON.stringify(a) + ' want ' + JSON.stringify(w));
-};
-await p.goto(`http://localhost:${PORT}/`);
-await p.waitForTimeout(400);
+// 刻みの帯と、上のボタン、書き出し
+import { code, eq, finish, open, W } from './kit.mjs';
+
+const p = await open(1280, 900, 'light', { lang: 'en' });
 const set = async s => {
   await p.focus('#code');
   await p.keyboard.press('Control+a');
@@ -34,7 +11,6 @@ const set = async s => {
   await p.waitForTimeout(80);
 };
 const line = n => p.evaluate(n => document.querySelector('#code').value.split('\n').filter(Boolean)[n], n);
-const text = () => p.inputValue('#code');
 const at = async i => {
   const r = await p.locator('#slices button').nth(i).boundingBox();
   return [r.x + r.width / 2, r.y + r.height * 0.6];
@@ -83,8 +59,8 @@ await p.waitForTimeout(60);
 eq('8 に戻す', await line(0), 'kick: x... x... | bd | chop 8 2 1 0 3 4 0*3 6 7 # four');
 eq(
   '刻みの変更後も焦点が残る',
-  await p.evaluate(() => document.activeElement.id),
-  'code' === '' ? '' : await p.evaluate(() => document.activeElement.id),
+  await p.evaluate(() => [document.activeElement.className, document.activeElement.value]),
+  ['grid', '8'],
 );
 await p.locator('#slices button').nth(1).focus();
 await p.keyboard.press('Enter');
@@ -105,16 +81,20 @@ await p.focus('#code');
 await p.keyboard.press('Control+z');
 eq('取り消し', await line(0), 'kick: x... x... | bd | chop 8 2 . 3 0*2 4 0*3 6 7 # four');
 await p.click('[aria-label="Chop mel"]');
+await p.click('.grid[value="16"]');
+await W(p, 60);
+eq('切り分ける前でも焦点が残る', await p.evaluate(() => document.activeElement.value), '16');
+await p.click('.grid[value="8"]');
 await click(1);
 eq(
   '複数行の末尾',
-  (await text()).split('\n').slice(1, 5).join('|n'),
+  (await code(p)).split('\n').slice(1, 5).join('|n'),
   'mel: 0 2 4 7|n  | pluck|n  | gain 0.5|n  | chop 8 0 . 2 3 4 5 6 7',
 );
 await click(1);
 eq(
   '複数行から外す',
-  (await text()).split('\n').slice(1, 5).join('|n'),
+  (await code(p)).split('\n').slice(1, 5).join('|n'),
   'mel: 0 2 4 7|n  | pluck|n  | gain 0.5|nh: hh*8 | chop 8 <0 1> 1 2 3 4 5 6 7',
 );
 await p.click('[aria-label="Chop h"]');
@@ -159,6 +139,4 @@ const [d] = await Promise.all([
   })(),
 ]);
 eq('WAV', d.suggestedFilename(), 'ferrode.wav');
-eq('誤りなし', errs.join(), '');
-console.log('bad', bad);
-await b.close();
+await finish();

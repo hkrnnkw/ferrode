@@ -1,31 +1,5 @@
-import { PORT, OUT } from './env.mjs';
-import { createRequire } from 'node:module';
-const { chromium } = createRequire('/')('playwright');
-const S = OUT;
-const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-let bad = 0;
-const ok = (n, c, x = '') => {
-  if (!c) bad++;
-  console.log(c ? 'ok ' : 'NG ', n, c ? '' : x);
-};
-const mk = async (w, h, c, old) => {
-  const p = await (await b.newContext({ viewport: { width: w, height: h }, colorScheme: c })).newPage();
-  p.setDefaultTimeout(4000);
-  p.on('pageerror', e => {
-    bad++;
-    console.log('ERR', e.message, e.stack.slice(0, 400));
-  });
-  if (old)
-    await p.addInitScript(o => {
-      if (!localStorage.length) localStorage.setItem('ferrode.code', o);
-    }, old);
-  await p.goto(`http://localhost:${PORT}/`);
-  await p.waitForTimeout(500);
-  return p;
-};
-const code = p => p.inputValue('#code');
-const msg = p => p.textContent('#msg');
-const W = (p, t = 120) => p.waitForTimeout(t);
+// ファイルの木とタブ
+import { code, msg, ok, open, runJobs, shot, W } from './kit.mjs';
 const rows = p =>
   p.$$eval('#tree li', l =>
     l
@@ -51,6 +25,15 @@ const row = (p, s) => p.locator(`#tree li[data-path="${s}"]`);
 const end = p => p.keyboard.press('Control+End');
 const OLD =
   '# mine\ntempo 100\n\nfn half(x) = x*0.5\n# soft\nsynth wob(rate=3) = saw(freq) | half | amp(perc)\n\nkick: x x | bd\nmel: 0 2 | wob\n';
+/** old は、前の版が残した保存(ferrode.code)として置いておく */
+const mk = async (w, h, scheme, old) => {
+  const keep = o => {
+    if (!localStorage.length) localStorage.setItem('ferrode.code', o);
+  };
+  const p = await open(w, h, scheme, { init: [keep, old] });
+  p.setDefaultTimeout(4000);
+  return p;
+};
 const jobs = {
   main: async () => {
     const p = await mk(1280, 860, 'light', OLD);
@@ -59,7 +42,7 @@ const jobs = {
     ok('移すボタンは隠れている', !(await p.isVisible('#out')));
     await caret(p, 'synth wob');
     await W(p);
-    await p.screenshot({ path: S + 'g0.png' });
+    await shot(p, 'g0');
     await p.click('#out');
     await W(p);
     ok('移した', (await rows(p)) === 'main synths synths/wob', await rows(p));
@@ -137,7 +120,7 @@ const jobs = {
     await W(p);
     ok('作る', /fx\/dirt~/.test(await rows(p)), await rows(p));
     ok('空の案内', /import/.test(await p.getAttribute('#code', 'placeholder')));
-    await p.screenshot({ path: S + 'g1.png' });
+    await shot(p, 'g1');
     await p.keyboard.type('fx dirt(k=2) = in | drive(k)');
     await p.keyboard.press('Escape');
     await W(p, 450);
@@ -147,7 +130,7 @@ const jobs = {
     await p.keyboard.type('bas: 0 | wob | dir');
     await W(p, 200);
     ok('候補に出る', /dirt.*import fx\/dirt/.test(await p.textContent('#offers')), await p.textContent('#offers'));
-    await p.screenshot({ path: S + 'g2.png' });
+    await shot(p, 'g2');
     await p.keyboard.press('Enter');
     await W(p);
     ok(
@@ -175,7 +158,7 @@ const jobs = {
     await p.keyboard.press('Control+Shift+Enter');
     await W(p);
     ok('場所つきの知らせ', /fx\/dirt:1/.test(await msg(p)), await msg(p));
-    await p.screenshot({ path: S + 'g3.png' });
+    await shot(p, 'g3');
     await p.click('#msg button');
     await W(p);
     ok('押すと開く', /nope/.test(await code(p)));
@@ -229,7 +212,7 @@ const jobs = {
     await p.keyboard.press('Control+b');
     await W(p);
     ok('Ctrl+B で閉じる', !(await p.isVisible('#tree')));
-    await p.screenshot({ path: S + 'g4.png' });
+    await shot(p, 'g4');
     await p.keyboard.press('Control+b');
     await W(p);
     ok('開く', await p.isVisible('#tree'));
@@ -247,7 +230,7 @@ const jobs = {
     await p.click('#play');
     await p.click('#tree li[data-path="dub/tones"]');
     await W(p, 1500);
-    await p.screenshot({ path: S + 'g5.png' });
+    await shot(p, 'g5');
     await end(p);
     await p.keyboard.type('# mine');
     await pick('Dub kit');
@@ -277,24 +260,12 @@ const jobs = {
     await p.keyboard.type('fn x(a) = a*2');
     await p.click('#tabs .fold');
     await W(p, 200);
-    await p.screenshot({ path: S + 'g6.png' });
+    await shot(p, 'g6');
     ok('はみ出し0', (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0);
     await p.click('#tree li[data-path="main"]');
     await W(p);
     ok('選ぶと閉じる', !(await p.isVisible('#tree')) && (await code(p)) === OLD);
-    await p.screenshot({ path: S + 'g7.png' });
+    await shot(p, 'g7');
   },
 };
-const only = process.argv[2];
-await Promise.all(
-  Object.entries(jobs)
-    .filter(([k]) => !only || k === only)
-    .map(([k, f]) =>
-      f().catch(e => {
-        bad++;
-        console.log('FAIL', k, e.message.slice(0, 400));
-      }),
-    ),
-);
-console.log('bad', bad);
-await b.close();
+await runJobs(jobs);
