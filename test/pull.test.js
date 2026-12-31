@@ -46,3 +46,18 @@ test('頼み方は、円の位置と Strange から決まる', () => {
   assert.match(wishOf(-0.7, 0.3, 0.1), /darker.*70 of 100.*busier.*30 of 100.*Stay close/s);
   assert.match(wishOf(0, 0, 0.9), /^Vary .*Break an expectation/s);
 });
+test('toward: 二つの並びの拍がかみ合わなくても、途中で無音にならない', () => {
+  const line = a => `a: [. x]*4 | hh | swing 0.2 8 | toward ${a} (. x . x | cp)`, clap = at('a: . x . x | cp');
+  let least = Infinity;
+  for (let i = 0; i <= 20; i++) {
+    const now = at(line(i / 20)), hats = now.filter(t => !clap.includes(t)).length;
+    assert.ok(now.length > 0, `${i / 20}`);
+    assert.ok(hats <= least, `${i / 20}`); // 元の音は、減る一方で戻らない
+    least = hats;
+  }
+  assert.deepEqual(at(line(1)), clap);
+  assert.equal(at(line(0)).length, 4);
+  assert.deepEqual(at('a: [. x]*4 | hh | toward 1 (. | cp)'), []); // 相手が無音なら、寄せきったときだけ無音
+  assert.equal(at('a: [. x]*4 | hh | toward 0.99 (. | cp)').length, 1);
+  assert.deepEqual(at('a: . | hh | toward 0.1 (x | cp)'), []); // 元が無音の所は、無音のまま
+});

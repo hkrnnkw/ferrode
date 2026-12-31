@@ -135,10 +135,30 @@ export function turn(t) {
   const x = t.sub(t.floor()), [from, to] = { 1: [0.9, 1], 2: [0.8, 0.95], 4: [0.6, 0.9], 8: [0.3, 0.75], 16: [0.05, 0.5] }[x.d] ?? [0.03, 0.35];
   return from + (to - from) * hash(x.valueOf(), 7);
 }
-/** p から q へ、amount の割合だけ寄せる。位置ごとに、どちらの音を鳴らすかを決める */
+/**
+ * p から q へ、amount の割合だけ寄せる。位置ごとに、どちらの音を鳴らすかを決める。
+ * p が弱い所だけ、q が強い所だけにあると、p が抜けきっても q がまだ入らない量がある。
+ * その小節が無音にならないよう、q の音が入るまでは、p で最後に抜ける位置の音を残す
+ */
 export function toward(amount, p, q) {
-  const over = ev => { const t = ev.w ? ev.w.b : ev.b, a = typeof amount === 'number' ? amount : amount.at(t)[0]?.v ?? 0; return a >= 1 || a > turn(t); };
-  return stack([p.filter(ev => !over(ev)), q.filter(over)]);
+  const start = ev => (ev.w ? ev.w.b : ev.b);
+  const amountAt = t => (typeof amount === 'number' ? amount : amount.at(t)[0]?.v ?? 0);
+  const over = ev => { const t = start(ev), a = amountAt(t); return a >= 1 || a > turn(t); };
+  const cache = new Map();
+  /** 小節 c に残しておく p の位置。残さなくてよければ null */
+  const kept = c => {
+    if (cache.has(c.n)) return cache.get(c.n);
+    const end = c.add(ONE);
+    let last = null;
+    if (!p.query(c, end).some(ev => !over(ev)) && !q.query(c, end).some(over)) {
+      for (const ev of p.onsets(c, end)) if (amountAt(ev.w.b) < 1 && (!last || turn(ev.w.b) > turn(last))) last = ev.w.b;
+    }
+    if (cache.size > 64) cache.clear();
+    cache.set(c.n, last);
+    return last;
+  };
+  const stays = ev => !over(ev) || !!(ev.w && kept(ev.w.b.floor())?.eq(ev.w.b));
+  return stack([p.filter(stays), q.filter(over)]);
 }
 
 /**
