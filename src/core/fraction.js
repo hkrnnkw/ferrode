@@ -60,8 +60,8 @@ function approximate(x, maxDen = 100000) {
   let [h0, k0, h1, k1, r] = [0, 1, 1, 0, x];
   for (let i = 0; i < 24; i++) {
     const a = Math.floor(r);
-    const h2 = a * h1 + h0,
-      k2 = a * k1 + k0;
+    const h2 = a * h1 + h0;
+    const k2 = a * k1 + k0;
     if (k2 > maxDen) break;
     [h0, k0, h1, k1] = [h1, k1, h2, k2];
     if (r - a < 1e-10) break;

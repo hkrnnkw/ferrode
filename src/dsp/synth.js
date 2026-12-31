@@ -43,9 +43,9 @@ export class SVF {
   }
   /** mode: 0 = 低域, 1 = 帯域, 2 = 高域 */
   tick(x, mode) {
-    const v3 = x - this.s2,
-      v1 = this.a1 * this.s1 + this.a2 * v3,
-      v2 = this.s2 + this.a2 * this.s1 + this.a3 * v3;
+    const v3 = x - this.s2;
+    const v1 = this.a1 * this.s1 + this.a2 * v3;
+    const v2 = this.s2 + this.a2 * this.s1 + this.a3 * v3;
     this.s1 = 2 * v1 - this.s1;
     this.s2 = 2 * v2 - this.s2;
     return mode === 0 ? v2 : mode === 1 ? v1 * this.k : x - this.k * v1 - v2;
@@ -174,8 +174,8 @@ export const FUNCS = {
   super: {
     params: [['freq'], ['detune', 0.3]],
     make: (o, [f, det], sr) => {
-      const off = [0, -0.11, 0.11, -0.063, 0.063, -0.02, 0.02],
-        p = new Float64Array(7);
+      const off = [0, -0.11, 0.11, -0.063, 0.063, -0.02, 0.02];
+      const p = new Float64Array(7);
       return {
         reset() {
           for (let k = 0; k < 7; k++) p[k] = (k * 0.381966) % 1;
@@ -233,9 +233,9 @@ export const FUNCS = {
   sh: {
     params: [['rate']],
     make: (o, [r], sr) => {
-      let p = 1,
-        v = 0,
-        s = 1;
+      let p = 1;
+      let v = 0;
+      let s = 1;
       return {
         reset(seed) {
           p = 1;
@@ -265,14 +265,14 @@ export const FUNCS = {
     note: true,
     params: [['freq'], ['bright', 0.5], ['time', 2]],
     make: (o, [f, br, tm], sr) => {
-      const size = 4096,
-        buf = new Float32Array(size);
-      let w = 0,
-        lp = 0,
-        left = 0,
-        fresh = true,
-        seed = 1,
-        n1 = 0;
+      const size = 4096;
+      const buf = new Float32Array(size);
+      let w = 0;
+      let lp = 0;
+      let left = 0;
+      let fresh = true;
+      let seed = 1;
+      let n1 = 0;
       return {
         reset(s) {
           buf.fill(0);
@@ -300,9 +300,9 @@ export const FUNCS = {
               x = n1;
               left--;
             }
-            const rp = w - d + size * 2,
-              k = floor(rp),
-              fr = rp - k;
+            const rp = w - d + size * 2;
+            const k = floor(rp);
+            const fr = rp - k;
             const y = buf[k % size] * (1 - fr) + buf[(k + 1) % size] * fr;
             lp = y * c + lp * (1 - c);
             const v = x + lp * exp((-R * d) / (sr * max(0.02, tm[i])));
@@ -342,10 +342,10 @@ export const FUNCS = {
     params: [['in'], ['time'], ['max', 1]],
     constant: ['max'], // バッファの大きさは音が鳴る前に決まっていなければならない
     make: (o, [x, tm, mx], sr) => {
-      const most = min(10, max(0, mx[0])) * sr,
-        size = Math.ceil(most) + 2;
-      let w = 0,
-        buf = new Float64Array(size);
+      const most = min(10, max(0, mx[0])) * sr;
+      const size = Math.ceil(most) + 2;
+      let w = 0;
+      let buf = new Float64Array(size);
       return {
         reset() {
           buf.fill(0);
@@ -366,10 +366,10 @@ export const FUNCS = {
         run(a, b) {
           for (let i = a; i < b; i++) {
             buf[w] = x[i];
-            const d = tm[i] * sr,
-              c = d > 0 ? min(most, d) : 0,
-              k = floor(c),
-              f = c - k;
+            const d = tm[i] * sr;
+            const c = d > 0 ? min(most, d) : 0;
+            const k = floor(c);
+            const f = c - k;
             let r = w - k;
             if (r < 0) r += size;
             const q = r === 0 ? size - 1 : r - 1;
@@ -394,8 +394,8 @@ export const FUNCS = {
       ['r', 0.1],
     ],
     make: (o, [A, D, S, Rl], sr, voice) => {
-      let v = 0,
-        rel = -1;
+      let v = 0;
+      let rel = -1;
       return {
         reset() {
           v = 0;
@@ -403,8 +403,8 @@ export const FUNCS = {
         },
         tail: i => ({ gate: Rl[i] }),
         run(a, b) {
-          const at = max(1, A[a] * sr),
-            n0 = voice.base;
+          const at = max(1, A[a] * sr);
+          const n0 = voice.base;
           let i = a;
           for (; i < b && n0 + i < at && n0 + i < voice.gate; i++) o[i] = v = (n0 + i) / at;
           const e = min(b, max(i, voice.gate - n0));
@@ -429,8 +429,8 @@ export const FUNCS = {
     make: (o, [A, D], sr, voice) => ({
       tail: i => ({ abs: A[i] + D[i] }),
       run(a, b) {
-        const at = max(1, A[a] * sr),
-          n0 = voice.base;
+        const at = max(1, A[a] * sr);
+        const n0 = voice.base;
         let i = a;
         for (; i < b && n0 + i < at; i++) o[i] = (n0 + i) / at;
         if (i < b) fall(o, i, b, n0 + i - at, max(1, D[a] * sr), R, 1, 0);
@@ -462,8 +462,8 @@ export const FUNCS = {
     params: [['in'], ['amount', 2]],
     make: (o, [x, k]) => ({
       run(a, b) {
-        const g = max(0.01, k[a]),
-          n = 1 / tanh(max(0.5, g));
+        const g = max(0.01, k[a]);
+        const n = 1 / tanh(max(0.5, g));
         for (let i = a; i < b; i++) o[i] = tanh(x[i] * g) * n;
       },
     }),
@@ -513,10 +513,10 @@ export const seedAt = (seed, k) => (Math.imul(seed ^ (k + 1), 0x9e3779b1) ^ (see
  * selfs と outs は、左右があれば 2 本ずつになる。
  */
 function loop(inside, selfs, outs, voice) {
-  const last = selfs.map(() => 0),
-    wide = selfs.length > 1,
-    [s0, s1] = selfs,
-    [o0, o1] = outs;
+  const last = selfs.map(() => 0);
+  const wide = selfs.length > 1;
+  const [s0, s1] = selfs;
+  const [o0, o1] = outs;
   const check = (o, i) => {
     const v = o[i];
     if (v < LIMIT && v > -LIMIT) return v > 1e-30 || v < -1e-30 ? v : 0;
@@ -599,8 +599,8 @@ const bodyWidth = (def, env, ambient) => widthOf(def.body, { ...env, self: 1 }, 
  */
 export function instantiate(expr, sr, voice, inputs) {
   let nodes = []; // { node, deps }。deps はその部品が依存している self の集合
-  const states = new Map(),
-    none = new Set();
+  const states = new Map();
+  const none = new Set();
   const union = list => {
     const live = list.filter(d => d.size);
     return live.length < 2 ? (live[0] ?? none) : new Set(live.flatMap(d => [...d]));
@@ -610,8 +610,8 @@ export function instantiate(expr, sr, voice, inputs) {
     return name => `${path}/${name}#${(seen[name] = (seen[name] ?? -1) + 1)}`;
   };
   const add = (op, args, deps, key) => {
-    const buf = new Float64Array(BLOCK),
-      node = (OPS[op] ?? FUNCS[op].make)(buf, args, sr, voice);
+    const buf = new Float64Array(BLOCK);
+    const node = (OPS[op] ?? FUNCS[op].make)(buf, args, sr, voice);
     if (node.save) states.set(key, node);
     nodes.push({ node, deps });
     return buf;
@@ -630,16 +630,16 @@ export function instantiate(expr, sr, voice, inputs) {
         return build(e.body, inner, name);
       }
       case 'user': {
-        const inner = { ...ambient },
-          path = name(e.name);
+        const inner = { ...ambient };
+        const path = name(e.name);
         e.params.forEach((p, i) => {
           inner[p] = build(e.args[i], env, name);
         });
         return body(e, inner, path);
       }
     }
-    const args = e.args.map(a => build(a, env, name)),
-      [x, y] = args;
+    const args = e.args.map(a => build(a, env, name));
+    const [x, y] = args;
     const mono = v =>
       v.bufs.length === 1 ? v.bufs[0] : add('mul', [add('add', v.bufs, v.deps), constant(0.5)], v.deps);
     switch (e.op) {
@@ -654,9 +654,9 @@ export function instantiate(expr, sr, voice, inputs) {
       case 'mono':
         return { bufs: [mono(x)], deps: x.deps };
     }
-    const deps = union(args.map(a => a.deps)),
-      key = name(e.op),
-      bufs = [];
+    const deps = union(args.map(a => a.deps));
+    const key = name(e.op);
+    const bufs = [];
     for (let c = 0; c < max(1, ...args.map(a => a.bufs.length)); c++)
       bufs.push(
         add(
@@ -672,9 +672,9 @@ export function instantiate(expr, sr, voice, inputs) {
   const body = (def, env, path) => {
     if (!def.feeds) return build(def.body, env, naming(path));
     const count = env => Object.fromEntries(Object.entries(env).map(([k, v]) => [k, v.bufs.length]));
-    const id = {},
-      outer = nodes,
-      selfs = Array.from({ length: bodyWidth(def, count(env), count(ambient)) }, () => new Float64Array(BLOCK));
+    const id = {};
+    const outer = nodes;
+    const selfs = Array.from({ length: bodyWidth(def, count(env), count(ambient)) }, () => new Float64Array(BLOCK));
     nodes = [];
     const out = build(def.body, { ...env, self: { bufs: selfs, deps: new Set([id]) } }, naming(path));
     const inside = nodes.filter(n => n.deps.has(id));
@@ -688,8 +688,8 @@ export function instantiate(expr, sr, voice, inputs) {
     outs.forEach((b, c) => {
       if (!b) {
         outs[c] = new Float64Array(BLOCK);
-        const from = out.bufs[c],
-          to = outs[c];
+        const from = out.bufs[c];
+        const to = outs[c];
         inside.push({
           node: {
             run(a, z) {
@@ -710,8 +710,8 @@ export function instantiate(expr, sr, voice, inputs) {
     return { bufs: outs, deps };
   };
 
-  const ambient = { sr: { bufs: [constant(sr)], deps: none }, pi: { bufs: [constant(PI)], deps: none } },
-    env = {};
+  const ambient = { sr: { bufs: [constant(sr)], deps: none }, pi: { bufs: [constant(PI)], deps: none } };
+  const env = {};
   for (const [k, v] of Object.entries(inputs)) {
     env[k] = { bufs: Array.isArray(v) ? v : [v], deps: none };
     if (['freq', 'vel', 't', 'bar', 'beat', 'pos'].includes(k)) ambient[k] = env[k];

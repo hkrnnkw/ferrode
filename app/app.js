@@ -27,8 +27,8 @@ const $ = id => document.getElementById(id);
 const say = text => {
   $('msg').textContent = tr(text);
 };
-const KEY = 'ferrode.files',
-  OLD = ['ferrode.code', 'temper.code', 'frond.code', 'shirabe.code']; // ファイルが一つだったころや、前の名前で保存した曲も開く
+const KEY = 'ferrode.files';
+const OLD = ['ferrode.code', 'temper.code', 'frond.code', 'shirabe.code']; // ファイルが一つだったころや、前の名前で保存した曲も開く
 const load = () => {
   try {
     const kept = unpack(localStorage.getItem(KEY));
@@ -58,10 +58,10 @@ const save = () => {
 };
 
 let quiet = false; // 全体の音を消しているか。聞くための道具なので、曲の文字にも WAV にも関わらない
-let audio = null,
-  transport = null,
-  timer = 0,
-  program = null;
+let audio = null;
+let transport = null;
+let timer = 0;
+let program = null;
 let shown = []; // 光らせる予定の音
 const edits = new Map(); // Program ごとの、評価後に入力された変更
 
@@ -120,10 +120,10 @@ function stage(next) {
 
 /* ---------- Claude のテイク ---------- */
 
-let base = null,
-  heard = null; // 試聴を始める前の Program と、試聴で鳴らしている文字
-let hold = 0,
-  latest = null; // 引いている間は、少し間を置いて最後の形だけを鳴らす
+let base = null;
+let heard = null; // 試聴を始める前の Program と、試聴で鳴らしている文字
+let hold = 0;
+let latest = null; // 引いている間は、少し間を置いて最後の形だけを鳴らす
 function listenTo(next) {
   latest = next;
   if (hold) return;
@@ -159,10 +159,10 @@ const waiting = () =>
   unsaved('main') ||
   (editor.files !== appliedFiles && [...new Set([...editor.files.keys(), ...appliedFiles.keys()])].some(unsaved));
 const marks = path => {
-  const a = whole(),
-    errs = path === 'main' ? a.errors.some(e => !e.file) : !!a.modules.get(path)?.errors.length,
-    idle = path !== 'main' && !live.has(path),
-    list = path === 'main' ? [] : contents(a, path);
+  const a = whole();
+  const errs = path === 'main' ? a.errors.some(e => !e.file) : !!a.modules.get(path)?.errors.length;
+  const idle = path !== 'main' && !live.has(path);
+  const list = path === 'main' ? [] : contents(a, path);
   return {
     bad: errs,
     due: unsaved(path),
@@ -212,8 +212,8 @@ const tree = new Tree($('tree'), $('tabs'), {
     if (narrow.matches) tree.show(false);
   },
   rename: (from, to, folder) => {
-    const move = p => (p === from ? to : folder && p.startsWith(`${from}/`) ? to + p.slice(from.length) : p),
-      quiet = !waiting();
+    const move = p => (p === from ? to : folder && p.startsWith(`${from}/`) ? to + p.slice(from.length) : p);
+    const quiet = !waiting();
     for (const p of [...editor.files.keys()]) if (move(p) !== p) editor.rename(p, move(p));
     for (const p of ['main', ...editor.files.keys()])
       for (const e of repoint(editor.read(p), move).reverse()) editor.write(p, ...e);
@@ -225,13 +225,13 @@ const tree = new Tree($('tree'), $('tabs'), {
     say(`Renamed to ${to}. The import lines follow`);
   },
   remove: (path, folder) => {
-    const gone = [...editor.files.keys()].filter(p => p === path || (folder && p.startsWith(`${path}/`))),
-      pages = gone.map(p => {
-        tree.forget(p);
-        return [p, editor.drop(p)];
-      }),
-      kept = [...tree.folders],
-      up = folderOf(path);
+    const gone = [...editor.files.keys()].filter(p => p === path || (folder && p.startsWith(`${path}/`)));
+    const pages = gone.map(p => {
+      tree.forget(p);
+      return [p, editor.drop(p)];
+    });
+    const kept = [...tree.folders];
+    const up = folderOf(path);
     tree.folders = new Set(kept.filter(f => f !== path && !f.startsWith(`${path}/`)));
     if (up && !tree.exists(up)) tree.folders.add(up); // 最後の一つを消しても、フォルダは残す
     changed();
@@ -262,8 +262,8 @@ const tree = new Tree($('tree'), $('tabs'), {
     }
   },
 });
-const narrow = matchMedia('(max-width: 860px)'),
-  touch = matchMedia('(pointer: coarse)');
+const narrow = matchMedia('(max-width: 860px)');
+const touch = matchMedia('(pointer: coarse)');
 /** ファイルが増えたり減ったりした後 */
 function changed() {
   save();
@@ -298,17 +298,17 @@ function offerOut() {
 }
 $('out').innerHTML = ICONS.out;
 $('out').onclick = () => {
-  const a = analysis(),
-    st = definitionAt(a.statements, $('code').selectionStart);
+  const a = analysis();
+  const st = definitionAt(a.statements, $('code').selectionStart);
   if (!st) return;
   const { path, text, edit, names } = moveOut(
-      a.src,
-      a.statements,
-      st,
-      new Set(['main', ...editor.files.keys(), ...tree.folders]),
-    ),
-    quiet = !waiting(),
-    here = editor.path;
+    a.src,
+    a.statements,
+    st,
+    new Set(['main', ...editor.files.keys(), ...tree.folders]),
+  );
+  const quiet = !waiting();
+  const here = editor.path;
   editor.add(path, text);
   editor.write(here, ...edit);
   tree.reveal(path);
@@ -336,8 +336,8 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   draw: () => ({ pos: position(), live: !!transport, program: base ?? program }),
   hear: (text, name, where) => listenTo([text, name, where]),
   silent: name => {
-    const c = F(Math.floor(position())),
-      t = name && program.tracks.get(name);
+    const c = F(Math.floor(position()));
+    const t = name && program.tracks.get(name);
     return !t || program.audible(t, c) ? null : (program.sceneAt(c) ?? '');
   },
   wake: () => {
@@ -389,14 +389,14 @@ function askHere() {
     askFor({});
     return;
   }
-  const src = editor.text,
-    caret = $('code').selectionStart,
-    eol = i => {
-      const k = src.indexOf('\n', i);
-      return k < 0 ? src.length : k;
-    };
-  const line = src.slice(src.lastIndexOf('\n', caret - 1) + 1, eol(caret)),
-    note = /^\s*#\s*(.+)/.exec(line);
+  const src = editor.text;
+  const caret = $('code').selectionStart;
+  const eol = i => {
+    const k = src.indexOf('\n', i);
+    return k < 0 ? src.length : k;
+  };
+  const line = src.slice(src.lastIndexOf('\n', caret - 1) + 1, eol(caret));
+  const note = /^\s*#\s*(.+)/.exec(line);
   if (note) {
     if (editor.text !== applied) evaluate('bar');
     askFor({ brief: note[1].slice(0, 300), after: eol(caret) });
@@ -409,8 +409,8 @@ function askHere() {
 
 /* ---------- 入力中の診断 ---------- */
 
-let draft = null,
-  timers = [];
+let draft = null;
+let timers = [];
 let live = new Set(); // いまの文字で、main から import をたどって届くファイル
 /** いまの文字すべてを調べた結果。演奏中の program は変えない */
 function whole() {
@@ -444,8 +444,8 @@ const hints = new Hints(editor, {
   },
 });
 function issuesAt(pos) {
-  const a = analysis(),
-    hit = i => i.from <= pos && pos < i.to;
+  const a = analysis();
+  const hit = i => i.from <= pos && pos < i.to;
   return [
     ...a.errors.filter(hit).map(e => ({ message: e.message, from: e.from, to: e.to, bad: true })),
     ...a.warnings.filter(hit),
@@ -459,14 +459,14 @@ function later() {
 }
 let spoken = false; // 入力中の知らせを画面の下に出しているか
 function check(all) {
-  const a = analysis(),
-    caret = $('code').selectionStart,
-    line = s => editor.text.slice(0, s).split('\n').length;
-  const st = a.statements.find(s => s.from <= caret && caret <= s.to),
-    here = line(caret);
+  const a = analysis();
+  const caret = $('code').selectionStart;
+  const line = s => editor.text.slice(0, s).split('\n').length;
+  const st = a.statements.find(s => s.from <= caret && caret <= s.to);
+  const here = line(caret);
   const ready = i => all || !(line(i.from) === here || (st && st.from <= i.from && i.from <= st.to));
-  const errors = a.errors.filter(ready),
-    warnings = a.warnings.filter(ready);
+  const errors = a.errors.filter(ready);
+  const warnings = a.warnings.filter(ready);
   mark(errors, warnings);
   if (!tree.edit) tree.draw();
   if (!all) return;
@@ -510,8 +510,8 @@ document.addEventListener('selectionchange', () => {
       if ($('msg').querySelector('.gloss')) idle();
       return;
     }
-    const p = document.createElement('span'),
-      t = document.createElement('b');
+    const p = document.createElement('span');
+    const t = document.createElement('b');
     p.className = 'gloss';
     t.textContent = c.title;
     p.append(t, join([c.text, c.note]));
@@ -522,10 +522,10 @@ let still = ''; // 打っている最中は、説明より操作の結果を優�
 
 /* ---------- 評価 ---------- */
 
-let applied = '',
-  appliedFiles = new Map(),
-  reach = new Set(),
-  wants = []; // 反映済みの文字と、その曲が使っているファイル
+let applied = '';
+let appliedFiles = new Map();
+let reach = new Set();
+let wants = []; // 反映済みの文字と、その曲が使っているファイル
 /** まだ反映していない変更があれば、Apply を青く灯す */
 function due(redraw = false) {
   $('apply').classList.toggle('due', waiting());
@@ -594,9 +594,9 @@ function perform(text, when) {
  * まだ反映していない書きかけがあれば、それはそのまま待たせて、この操作の分だけを鳴らす
  */
 function amend(op) {
-  const wait = waiting(),
-    e = op(editor.read('main')),
-    a = wait && op(applied);
+  const wait = waiting();
+  const e = op(editor.read('main'));
+  const a = wait && op(applied);
   if (!e) return;
   rewrite(...e);
   if (!wait) {
@@ -637,11 +637,11 @@ function list(issues, most, title) {
   $('msg').replaceChildren(
     ...(title ? [head] : []),
     ...issues.slice(0, most).map(([e, kind], i) => {
-      const b = document.createElement('button'),
-        n = document.createElement('b');
+      const b = document.createElement('button');
+      const n = document.createElement('b');
       b.className = kind;
-      const file = e.file ?? 'main',
-        line = editor.read(file)?.slice(0, e.from).split('\n').length;
+      const file = e.file ?? 'main';
+      const line = editor.read(file)?.slice(0, e.from).split('\n').length;
       n.textContent = file === editor.path ? tr(`Line ${line}`) : `${file}:${line}`;
       b.append(n, tr(e.message));
       if (i === most - 1 && issues.length > most) b.append(' ', tr(`(${issues.length - most} more)`));
@@ -655,10 +655,10 @@ $('msg').dataset.idle =
 
 /** 画面の操作で文字を書き換える。カーソルの位置と、操作していた場所は変えない */
 function rewrite(from, to, s) {
-  const was = document.activeElement,
-    slot = was?.closest('#slices') && was.dataset.i,
-    li = was?.closest('#lanes li')?.dataset.name,
-    kind = was?.className;
+  const was = document.activeElement;
+  const slot = was?.closest('#slices') && was.dataset.i;
+  const li = was?.closest('#lanes li')?.dataset.name;
+  const kind = was?.className;
   editor.write('main', from, to, s);
   if (slot || li)
     setTimeout(() =>
@@ -690,8 +690,8 @@ function hush() {
 /** 譜面のボタンは、行頭の - や ! を書き換える。演奏の状態は常に文字の側にある */
 function toggle(name, kind) {
   amend(src => {
-    const m = [...src.matchAll(/^([-!]?)([ \t]*)([\p{L}_][\p{L}\p{N}_]*)(?=[ \t]*:)/gmu)].find(x => x[3] === name),
-      mark = kind === 'mute' ? '-' : '!';
+    const m = [...src.matchAll(/^([-!]?)([ \t]*)([\p{L}_][\p{L}\p{N}_]*)(?=[ \t]*:)/gmu)].find(x => x[3] === name);
+    const mark = kind === 'mute' ? '-' : '!';
     return m && [m.index, m.index + m[1].length, m[1] === mark ? '' : mark];
   });
 }
@@ -728,8 +728,8 @@ async function play(text = null) {
     say(`Could not start audio: ${e.message}`);
     return;
   }
-  const made = analyze(text ?? editor.read('main'), program, text === null ? editor.files : appliedFiles),
-    { program: next, errors, warnings } = made;
+  const made = analyze(text ?? editor.read('main'), program, text === null ? editor.files : appliedFiles);
+  const { program: next, errors, warnings } = made;
   program = next;
   edits.clear();
   edits.set(next, text === null ? [] : changes(text, editor.read('main')));
@@ -767,17 +767,17 @@ function stop() {
 let wave = null;
 /** いま鳴っている音の波形。返す関数は、from 小節前から to 小節前までの [最小, 最大] を答える。古すぎて残っていなければ null */
 function listen(late, barSec) {
-  const { ctx, meter } = audio,
-    n = meter.fftSize,
-    rate = ctx.sampleRate;
+  const { ctx, meter } = audio;
+  const n = meter.fftSize;
+  const rate = ctx.sampleRate;
   meter.getFloatTimeDomainData((wave ??= new Float32Array(n)));
   const at = bars => Math.round(n - (late + bars * barSec) * rate); // 耳に届くまでの遅れの分だけ前を読む
   return (from, to) => {
-    const a = at(from),
-      b = Math.min(n, Math.max(a + 1, at(to)));
+    const a = at(from);
+    const b = Math.min(n, Math.max(a + 1, at(to)));
     if (a < 0 || a >= n) return null;
-    let lo = wave[a],
-      hi = lo;
+    let lo = wave[a];
+    let hi = lo;
     for (let i = a + 1; i < b; i++) {
       const v = wave[i];
       if (v < lo) lo = v;
@@ -791,12 +791,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let lit = '';
 function frame() {
   requestAnimationFrame(frame);
-  let now = position(),
-    sound = null,
-    pg = program;
+  let now = position();
+  let sound = null;
+  let pg = program;
   if (transport) {
-    const late = lag(),
-      sec = audio.ctx.currentTime - late;
+    const late = lag();
+    const sec = audio.ctx.currentTime - late;
     pg = transport.heard(sec).program;
     sound = listen(late, pg.barSec);
     // 速い音でも点滅に見えないよう、印は少し長めに残す
@@ -849,13 +849,13 @@ if (!standalone)
 async function exportWav() {
   const { program: pg, errors, warnings } = whole();
   if (errors.length) return report(errors, warnings, '');
-  const bars = pg.songBars || 8,
-    b = $('wav');
+  const bars = pg.songBars || 8;
+  const b = $('wav');
   b.disabled = true;
   try {
     const it = renderSteps(pg, { bars, sampleRate: 44100, onBroken: broken });
-    let s = it.next(),
-      t = performance.now();
+    let s = it.next();
+    let t = performance.now();
     while (!s.done) {
       if (performance.now() - t > 30) {
         say(`Exporting ${bars} bars ${Math.round(s.value * 100)}%`);
@@ -947,9 +947,9 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', pump);
 
 for (const x of EXAMPLES) {
-  const b = document.createElement('button'),
-    name = document.createElement('b'),
-    about = document.createElement('span');
+  const b = document.createElement('button');
+  const name = document.createElement('b');
+  const about = document.createElement('span');
   name.textContent = x.name;
   about.textContent = about.dataset.say = x.about;
   b.value = x.id;

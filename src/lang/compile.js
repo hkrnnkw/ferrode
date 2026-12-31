@@ -48,8 +48,8 @@ export const parseScale = (root, mode) => {
 
 /** 音階の度数(0 = 主音)を MIDI ノート番号へ */
 export function degreeToMidi(deg, { root, steps }) {
-  const lo = Math.floor(deg),
-    n = steps.length;
+  const lo = Math.floor(deg);
+  const n = steps.length;
   const at = d => root + 12 * Math.floor(d / n) + steps[((d % n) + n) % n];
   return at(lo) + (at(lo + 1) - at(lo)) * (deg - lo);
 }
@@ -99,17 +99,17 @@ function build(node, mode, cx) {
       return P.pure({ sound: node.v, deg: 0 }, [node.from, node.to]);
     }
     case 'signal': {
-      const [lo = 0, hi = 1, bars = 1] = node.args,
-        seed = cx.seed();
+      const [lo = 0, hi = 1, bars = 1] = node.args;
+      const seed = cx.seed();
       if (!(bars > 0)) throw new LangError('The number of bars must be positive', node.from, node.to);
       const f =
         node.v === 'rand'
           ? t => P.hash(t, seed)
           : node.v === 'perlin'
             ? t => {
-                const i = Math.floor(t),
-                  x = t - i,
-                  s = x * x * (3 - 2 * x);
+                const i = Math.floor(t);
+                const x = t - i;
+                const s = x * x * (3 - 2 * x);
                 return P.hash(i, seed) * (1 - s) + P.hash(i + 1, seed) * s;
               }
             : SIGNAL[node.v];
@@ -146,8 +146,8 @@ function build(node, mode, cx) {
     case 'prob':
       return P.prob(node.x, go(node.node), cx.seed());
     case 'euclid': {
-      const p = go(node.node),
-        args = node.args.map(num);
+      const p = go(node.node);
+      const args = node.args.map(num);
       return P.perCycle(args, (k, n, r = 0) => P.seq(P.euclid(k, n, r).map(on => [on ? p : P.silence, 1])));
     }
   }
@@ -195,9 +195,9 @@ function control(node, cx) {
 
 /** fx・send・to・level・duck。音の並びではなく、トラックの通り道を変える。当てはまらなければ false */
 function applyRoute(st, cx, top) {
-  const { name, args } = st,
-    { route } = cx,
-    isFx = !Object.hasOwn(STAGES, name) && !cx.params.has(name) && cx.fx.has(name);
+  const { name, args } = st;
+  const { route } = cx;
+  const isFx = !Object.hasOwn(STAGES, name) && !cx.params.has(name) && cx.fx.has(name);
   if (!isFx && !['send', 'to', 'level', 'duck', 'tilt'].includes(name)) return false;
   if (!top) throw new LangError(`${name} only works directly on a track`, st.from, st.to);
   const target = a => {
@@ -315,10 +315,10 @@ function applyStages(p, stages, cx, top) {
           );
           break;
         case 'arp': {
-          const word = args.find(a => a.k === 'word'),
-            rate = args.find(a => a.k !== 'word');
-          const mode = word?.v ?? 'up',
-            modes = ['up', 'down', 'updown', 'random'];
+          const word = args.find(a => a.k === 'word');
+          const rate = args.find(a => a.k !== 'word');
+          const mode = word?.v ?? 'up';
+          const modes = ['up', 'down', 'updown', 'random'];
           if (!modes.includes(mode))
             throw new LangError(`The arp order is one of ${modes.join(' / ')}`, word.from, word.to);
           p = conv([rate ? (rate.k === 'num' ? rate.v : build(rate, 'num', cx)) : 0], r =>
@@ -495,17 +495,17 @@ export class Program {
       0,
     );
     if (!(up > 0)) return;
-    const k = 2 ** (Math.min(1, up) * 2.5),
-      own = x.synth.params.find(p => p.name === 'cut')?.value,
-      open = v => Math.min(16000, v * k);
+    const k = 2 ** (Math.min(1, up) * 2.5);
+    const own = x.synth.params.find(p => p.name === 'cut')?.value;
+    const open = v => Math.min(16000, v * k);
     if (own !== undefined) x.p.cut ??= own;
     for (const n of ['cut', 'lpf'])
       if (x.p[n] !== undefined) x.p[n] = typeof x.p[n] === 'number' ? open(x.p[n]) : x.p[n].map(open);
   }
 
   finish(tr, ev, on, curves) {
-    const c = ev.v,
-      p = {};
+    const c = ev.v;
+    const p = {};
     if (curves)
       for (const [k, { arg, b, e }] of Object.entries(c.p ?? {})) {
         const v = P.curve(arg, b, e);
@@ -547,8 +547,8 @@ export class Program {
     const out = [];
     if (!this.controls.length) return out;
     for (let k = Math.ceil(b.valueOf() * CONTROL_GRID - 1e-9); k < e.valueOf() * CONTROL_GRID - 1e-9; k++) {
-      const c = F(k, CONTROL_GRID),
-        was = F(k - 1, CONTROL_GRID);
+      const c = F(k, CONTROL_GRID);
+      const was = F(k - 1, CONTROL_GRID);
       for (const [track, slot, name, p] of this.controls) {
         const v = p.at(c)[0]?.v;
         if (v !== undefined && (k === 0 || v !== p.at(was)[0]?.v)) out.push({ cycle: c, track, slot, name, v });
@@ -598,8 +598,8 @@ export class Program {
  * @returns {{ program: Program, errors: LangError[], statements: object[], modules: Map }}
  */
 export function compile(src, prev = null, files = NONE) {
-  const { statements, errors } = parse(src),
-    modules = link(files, prev?.modules);
+  const { statements, errors } = parse(src);
+  const modules = link(files, prev?.modules);
   const pg = new Program();
   const { failed, attempt, broken, params, own, fns, synths, fx } = define({
     statements,
@@ -714,9 +714,9 @@ export function compile(src, prev = null, files = NONE) {
 
 /** 送り元が送り先より前に来るよう並べる。輪になっていたら、その送りを外して知らせる */
 function sortRoutes(pg) {
-  const done = new Set(),
-    path = [],
-    order = [];
+  const done = new Set();
+  const path = [];
+  const order = [];
   let error = null;
   const visit = t => {
     if (done.has(t.name)) return;

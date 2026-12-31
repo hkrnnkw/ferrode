@@ -43,9 +43,9 @@ export class Score {
 
   /** 再生位置が前回から進んだ分だけ、波形を書き足す。描いた所は、次に同じ升へ来るまで動かない */
   record(now, sound, slots, cols) {
-    const size = slots * cols,
-      bar = Math.floor(now),
-      end = Math.floor((now - bar) * cols);
+    const size = slots * cols;
+    const bar = Math.floor(now);
+    const end = Math.floor((now - bar) * cols);
     if (this.trace?.cols !== cols || this.trace.lo.length !== size)
       this.trace = { cols, lo: new Float32Array(size), hi: new Float32Array(size).fill(NaN), bar, next: end };
     const t = this.trace;
@@ -68,9 +68,9 @@ export class Score {
 
   /** from 列から to 列までの波形を塗る */
   wave(from, to, left, step, mid, color) {
-    const { g, trace: t } = this,
-      amp = OUT / 2 - 4,
-      y = v => mid - Math.sign(v) * Math.min(1, Math.abs(v)) ** 0.75 * amp; // 小さい音も見えるように少し持ち上げる
+    const { g, trace: t } = this;
+    const amp = OUT / 2 - 4;
+    const y = v => mid - Math.sign(v) * Math.min(1, Math.abs(v)) ** 0.75 * amp; // 小さい音も見えるように少し持ち上げる
     g.fillStyle = color;
     for (let i = from; i < to; i++)
       if (!Number.isNaN(t.hi[i])) {
@@ -85,9 +85,9 @@ export class Score {
   }
 
   fit() {
-    const w = this.canvas.parentElement.clientWidth - this.list.offsetWidth,
-      h = this.top(Math.max(1, this.count)) + OUT,
-      d = devicePixelRatio || 1;
+    const w = this.canvas.parentElement.clientWidth - this.list.offsetWidth;
+    const h = this.top(Math.max(1, this.count)) + OUT;
+    const d = devicePixelRatio || 1;
     if (this.w === w && this.h === h && this.d === d) return;
     Object.assign(this, { w, h, d });
     this.canvas.width = w * d;
@@ -108,9 +108,9 @@ export class Score {
     this.list.style.paddingTop = `${RULER}px`;
     this.list.replaceChildren(
       ...tracks.map(t => {
-        const li = document.createElement('li'),
-          name = document.createElement('button'),
-          solo = document.createElement('button');
+        const li = document.createElement('li');
+        const name = document.createElement('button');
+        const solo = document.createElement('button');
         li.dataset.name = t.name;
         li.className = [t.mute && 'off', t.solo && 'solo', t.stale && 'stale', t.bus && 'bus']
           .filter(Boolean)
@@ -126,8 +126,8 @@ export class Score {
         solo.setAttribute('aria-pressed', t.solo);
         li.append(name);
         if (t.bus) return li; // バスは音を鳴らさないので、独奏も切り分けもできない
-        const cut = document.createElement('button'),
-          on = t.name === chop.name;
+        const cut = document.createElement('button');
+        const on = t.name === chop.name;
         cut.className = 'chop';
         cut.title = 'Chop';
         cut.setAttribute('aria-label', `Chop ${t.name}`);
@@ -227,8 +227,8 @@ export class Score {
 
   /** 横位置(画面の座標)にある小節 */
   barAt(x) {
-    const r = this.canvas.getBoundingClientRect(),
-      n = this.shown?.length ?? 1;
+    const r = this.canvas.getBoundingClientRect();
+    const n = this.shown?.length ?? 1;
     return this.shown?.[Math.max(0, Math.min(n - 1, Math.floor(((x - r.left) / r.width) * n)))] ?? 0;
   }
 
@@ -237,10 +237,10 @@ export class Score {
   draw(now, sound, programAt, loop = null, mark = loop) {
     const { g, w, h, d, lane, c: ink } = this;
     if (!w || w < 0) return;
-    const slots = w >= 760 ? 4 : w >= 480 ? 3 : 2,
-      px = w / slots,
-      bar = Math.floor(now),
-      foot = h - OUT;
+    const slots = w >= 760 ? 4 : w >= 480 ? 3 : 2;
+    const px = w / slots;
+    const bar = Math.floor(now);
+    const foot = h - OUT;
     if (this.slots !== slots) {
       this.slots = slots;
       this.clear();
@@ -258,20 +258,20 @@ export class Score {
     }));
 
     // 案へ寄せている間は、新しく入る音を青に、抜けた音を輪郭だけにする
-    const id = e => `${(e.t % 1).toFixed(4)}/${e.midi}`,
-      changed = new Set();
+    const id = e => `${(e.t % 1).toFixed(4)}/${e.midi}`;
+    const changed = new Set();
     // 高さの範囲は、見えている小節の全体でそろえる
-    const span = new Map(),
-      bars = new Map();
+    const span = new Map();
+    const bars = new Map();
     for (const c of slotOf) {
       const evs = (loop?.[0] === c ? [c] : [c - 1, c])
         .flatMap(k => this.bar(programAt(Math.max(0, k)), k))
         .filter(e => this.index?.has(e.track) && e.t + e.d > c);
       if (this.was) {
-        const old = this.bar(this.was.program, c).filter(e => e.track === this.was.name),
-          had = new Map(old.map(e => [id(e), e])),
-          mine = evs.filter(e => e.track === this.was.name && e.t >= c),
-          has = new Set(mine.map(id));
+        const old = this.bar(this.was.program, c).filter(e => e.track === this.was.name);
+        const had = new Map(old.map(e => [id(e), e]));
+        const mine = evs.filter(e => e.track === this.was.name && e.t >= c);
+        const has = new Set(mine.map(id));
         for (const e of mine) if (had.get(id(e))?.drum !== e.drum) changed.add(e);
         for (const e of old)
           if (!has.has(id(e))) {
@@ -286,11 +286,11 @@ export class Score {
     }
 
     slotOf.forEach((c, s) => {
-      const pg = programAt(c),
-        left = Math.round(s * px),
-        here = c === bar,
-        held = mark && mark[0] <= c && c < mark[1],
-        dim = mark && !held ? 0.3 : 1;
+      const pg = programAt(c);
+      const left = Math.round(s * px);
+      const here = c === bar;
+      const held = mark && mark[0] <= c && c < mark[1];
+      const dim = mark && !held ? 0.3 : 1;
       g.save();
       g.beginPath();
       g.rect(left, 0, px + 1, h);
@@ -311,8 +311,8 @@ export class Score {
       g.font = "900 19px Archivo, 'Arial Black', sans-serif";
       g.fontStretch = 'expanded';
       g.fillText(c + 1, left + 12, RULER / 2 + (here && held ? -3 : 1));
-      const scene = pg.sceneAt(F(c)),
-        n = g.measureText(c + 1).width;
+      const scene = pg.sceneAt(F(c));
+      const n = g.measureText(c + 1).width;
       g.fontStretch = 'normal';
       if (scene) {
         g.font = `600 15px ${FONT}`;
@@ -336,13 +336,13 @@ export class Score {
           changed.has(e),
         );
       g.globalAlpha = dim;
-      const mid = Math.round(foot + OUT / 2) + 0.5,
-        step = px / cols;
+      const mid = Math.round(foot + OUT / 2) + 0.5;
+      const step = px / cols;
       g.fillStyle = ink.hair;
       g.fillRect(left, mid - 0.5, px + 1, 1);
       if (this.trace?.cols === cols) {
-        const from = s * cols,
-          to = here && sound ? from + Math.floor((now - bar) * cols) : from;
+        const from = s * cols;
+        const to = here && sound ? from + Math.floor((now - bar) * cols) : from;
         this.wave(from, to, left, step, mid, ink.hot); // いまの小節で鳴った所
         this.wave(to, from + cols, left + (to - from) * step, step, mid, ink.soft);
       }
@@ -356,8 +356,8 @@ export class Score {
 
     g.font = `500 14px ${FONT}`;
     for (const [i, from, fx] of this.buses ?? []) {
-      const text = fx ? `${from}   ${fx}` : from,
-        y = this.top(i);
+      const text = fx ? `${from}   ${fx}` : from;
+      const y = this.top(i);
       g.fillStyle = ink.plate || ink.field;
       g.fillRect(6, y + 2, g.measureText(text).width + 12, lane - 3); // 罫線が文字に重ならないように
       g.fillStyle = ink.ink;
@@ -371,14 +371,14 @@ export class Score {
 
   /** 音 1 つ。c 小節目を left から幅 px に描く */
   note(e, now, sound, [lo, hi], left, px, c, top, tall, dim = 1, fresh = false) {
-    const { g, c: ink } = this,
-      x = left + 3 + (e.t - c) * px,
-      len = Math.max(5, e.d * px - 4);
+    const { g, c: ink } = this;
+    const x = left + 3 + (e.t - c) * px;
+    const len = Math.max(5, e.d * px - 4);
     // 高さの動かないトラックは、棒の高さで強さを見せる
-    const flat = hi - lo < 0.5,
-      nh = Math.round(
-        flat ? tall * Math.min(0.8, 0.26 + e.vel * 0.34) : Math.max(5, Math.min(9, tall / (hi - lo + 2))),
-      );
+    const flat = hi - lo < 0.5;
+    const nh = Math.round(
+      flat ? tall * Math.min(0.8, 0.26 + e.vel * 0.34) : Math.max(5, Math.min(9, tall / (hi - lo + 2))),
+    );
     const y = Math.round(top + (flat ? (tall - nh) / 2 : 5 + (1 - (e.midi - lo) / (hi - lo)) * (tall - 10 - nh)));
     g.globalAlpha = dim * (e.on ? 1 : 0.22);
     if (e.gone) {
@@ -400,9 +400,9 @@ export class Score {
 
   /** 開いた帯。いまの小節を、譜面の幅いっぱいに引き伸ばして見せる。断片の区切りと番号は、上に重なるボタンの側が描く */
   strip(now, sound, evs, span) {
-    const { g, w, c: ink } = this,
-      top = this.top(this.open) + this.lane,
-      bar = Math.floor(now);
+    const { g, w, c: ink } = this;
+    const top = this.top(this.open) + this.lane;
+    const bar = Math.floor(now);
     g.fillStyle = ink.field;
     g.fillRect(0, top, w, STRIP);
     g.save();

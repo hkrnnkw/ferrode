@@ -160,18 +160,18 @@ function lintImports(statements, warn, used) {
 /** 同じものを二度書いたとき、先のほうは使われない */
 function lintTwice(statements, warn) {
   const label = {
-      set: s => s.key,
-      synth: s => `synth ${s.name}`,
-      fn: s => `fn ${s.name}`,
-      fx: s => `fx ${s.name}`,
-      scene: s => `scene ${s.name}`,
-      song: () => 'song',
-    },
-    last = new Map();
+    set: s => s.key,
+    synth: s => `synth ${s.name}`,
+    fn: s => `fn ${s.name}`,
+    fx: s => `fx ${s.name}`,
+    scene: s => `scene ${s.name}`,
+    song: () => 'song',
+  };
+  const last = new Map();
   for (const s of statements)
     if (label[s.type]) {
-      const k = label[s.type](s),
-        was = last.get(k);
+      const k = label[s.type](s);
+      const was = last.get(k);
       if (was)
         warn(`A later line also has "${k}", so this one is not used`, was.from, was.nameTo ?? was.from + k.length);
       last.set(k, s);
@@ -180,9 +180,9 @@ function lintTwice(statements, warn) {
 
 /** main 以外のファイル。どこからも使われていない定義は、置いてあるだけかもしれないので知らせない */
 export function lintModule({ statements, errors }) {
-  const out = [],
-    warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) }),
-    used = new Set();
+  const out = [];
+  const warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
+  const used = new Set();
   lintTwice(statements, warn);
   lintDefs(statements, warn, used);
   if (!errors.length) lintImports(statements, warn, used);
@@ -191,12 +191,12 @@ export function lintModule({ statements, errors }) {
 
 /** @returns {{ message: string, from: number, to: number }[]} */
 export function lint({ statements, program: pg, errors }) {
-  const out = [],
-    warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
-  const of = t => statements.filter(s => s.type === t),
-    clean = !errors.length;
-  const tracks = of('track').filter(t => pg.tracks.has(t.name) && !pg.tracks.get(t.name).stale),
-    used = new Set();
+  const out = [];
+  const warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
+  const of = t => statements.filter(s => s.type === t);
+  const clean = !errors.length;
+  const tracks = of('track').filter(t => pg.tracks.has(t.name) && !pg.tracks.get(t.name).stale);
+  const used = new Set();
 
   for (const st of tracks) lintTrack(st, pg, warn, used);
 
@@ -204,8 +204,8 @@ export function lint({ statements, program: pg, errors }) {
   lintDefs(statements, warn, used);
 
   /* 場面と曲 */
-  const song = of('song').at(-1),
-    played = new Set(song?.body.items.map(i => i.node.v));
+  const song = of('song').at(-1);
+  const played = new Set(song?.body.items.map(i => i.node.v));
   for (const st of of('scene')) {
     if (!song) warn('There is no song line, so scenes are not used (every track plays)', st.from, st.nameTo);
     else if (!played.has(st.name))
@@ -255,9 +255,9 @@ export function lint({ statements, program: pg, errors }) {
 }
 
 function lintTrack(st, pg, warn, used) {
-  const track = pg.tracks.get(st.name),
-    all = flat(st.stages),
-    at = [st.nameFrom, st.nameFrom + st.name.length];
+  const track = pg.tracks.get(st.name);
+  const all = flat(st.stages);
+  const at = [st.nameFrom, st.nameFrom + st.name.length];
   const words = leaves(st.head).filter(l => l.k === 'word');
   for (const w of words) used.add(`synth ${w.v}`);
   for (const [s] of all) used.add(`${kindOf(s.name, pg)} ${s.name}`);
@@ -275,8 +275,8 @@ function lintTrack(st, pg, warn, used) {
   inside(st.stages);
 
   for (const [s] of all) {
-    const value = fixed(s.args[0]),
-      said = value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
+    const value = fixed(s.args[0]);
+    const said = value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
     if (said) {
       warn(said, s.from, s.to);
       silent ||= /makes no sound/.test(said);
@@ -304,8 +304,8 @@ function lintTrack(st, pg, warn, used) {
       for (const l of leaves(s.args[0]))
         if (l.k === 'num' && l.v === 0) warn('In beat, 0 is a hit too. Write "." for a rest', l.from, l.to);
     if (s.name === 'chop' && fixed(s.args[0]) !== undefined) {
-      const n = Math.round(fixed(s.args[0])),
-        order = s.args[1].k === 'seq' ? s.args[1].items : [];
+      const n = Math.round(fixed(s.args[0]));
+      const order = s.args[1].k === 'seq' ? s.args[1].items : [];
       if (order.length === n && order.every((o, i) => o.w === 1 && o.node.k === 'num' && o.node.v === i))
         warn(`Playing the slices in their own order ${NOTHING}`, s.from, s.to);
       for (const l of leaves(s.args[1]))
@@ -326,9 +326,9 @@ function lintTrack(st, pg, warn, used) {
   }
   if (track.bus) return;
 
-  const sounds = soundsOf(st, pg),
-    defs = [...sounds].map(n => pg.synths.get(n)).filter(Boolean),
-    list = [...sounds].join(', ');
+  const sounds = soundsOf(st, pg);
+  const defs = [...sounds].map(n => pg.synths.get(n)).filter(Boolean);
+  const list = [...sounds].join(', ');
 
   /* 後ろの指定に置き換えられる音色とパラメータ */
   const top = all.findLastIndex(([s, d]) => d === 0 && kindOf(s.name, pg) === 'synth');

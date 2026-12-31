@@ -24,8 +24,8 @@ export class Hints {
     this.list.id = 'offers';
     this.list.setAttribute('role', 'listbox');
     this.list.setAttribute('aria-label', 'Suggestions');
-    const { area } = editor,
-      box = area.closest('#editor');
+    const { area } = editor;
+    const box = area.closest('#editor');
     area.setAttribute('aria-autocomplete', 'list');
     area.setAttribute('aria-controls', 'offers');
     area.addEventListener('pointermove', e => this.hover(e));
@@ -76,8 +76,8 @@ export class Hints {
   }
 
   explain(pos) {
-    const issues = this.issuesAt(pos),
-      c = describe(this.analysis(), pos);
+    const issues = this.issuesAt(pos);
+    const c = describe(this.analysis(), pos);
     if (!c && !issues.length) return;
     const rect = this.editor.rectOf(...(c ? [c.from, c.to] : [issues[0].from, issues[0].to]), pos);
     if (!rect) return;
@@ -101,20 +101,20 @@ export class Hints {
   }
 
   offer(asked = false) {
-    const { area } = this.editor,
-      pos = area.selectionStart;
+    const { area } = this.editor;
+    const pos = area.selectionStart;
     if (pos !== area.selectionEnd) return this.close();
-    const c = complete(this.analysis(), pos, toJa),
-      typed = c && pos > c.from;
+    const c = complete(this.analysis(), pos, toJa);
+    const typed = c && pos > c.from;
     if (!c || (!typed && !asked && !c.eager)) return this.close();
     // 打ち終わった言葉ひとつだけなら、もう手助けは要らない
     if (!asked && c.items.length === 1 && c.items[0].label === area.value.slice(c.from, c.to)) return this.close();
     Object.assign(this, { found: c, items: c.items.slice(0, 60), pick: 0, moved: asked, typed, open: true });
     this.list.replaceChildren(
       ...this.items.map((it, i) => {
-        const li = el('li'),
-          b = el('b', '', it.label),
-          k = el('i', '', tr(it.kind));
+        const li = el('li');
+        const b = el('b', '', it.label);
+        const k = el('i', '', tr(it.kind));
         li.id = `offer-${i}`;
         li.setAttribute('role', 'option');
         li.append(b, k, el('span', '', tr(it.text ?? '')));
@@ -143,9 +143,9 @@ export class Hints {
   }
 
   accept(i = this.pick) {
-    const it = this.items[i],
-      { from, to } = this.found,
-      at = from + it.caret;
+    const it = this.items[i];
+    const { from, to } = this.found;
+    const at = from + it.caret;
     this.close();
     this.editor.replace(from, to, it.insert, [at, at]);
     if (it.bring) this.bring(it.bring);
@@ -191,8 +191,8 @@ export class Hints {
 }
 
 function body(c) {
-  const head = el('div', 'what'),
-    title = el('b');
+  const head = el('div', 'what');
+  const title = el('b');
   // at は、いま指している引数
   const cut = c.at ? new RegExp(`(?<=[(, ])${c.at}(?=[=,)])`).exec(c.title) : null;
   if (cut) title.append(c.title.slice(0, cut.index), el('mark', '', c.at), c.title.slice(cut.index + c.at.length));
@@ -216,11 +216,11 @@ function place(box, r) {
   box.style.left = '0';
   box.style.top = '0';
   box.style.maxHeight = '';
-  const w = box.offsetWidth,
-    h = box.offsetHeight,
-    below = innerHeight - r.bottom - 12,
-    above = r.top - 12,
-    down = h <= below || below >= above;
+  const w = box.offsetWidth;
+  const h = box.offsetHeight;
+  const below = innerHeight - r.bottom - 12;
+  const above = r.top - 12;
+  const down = h <= below || below >= above;
   box.style.maxHeight = `${Math.max(120, Math.min(parseFloat(getComputedStyle(box).maxHeight) || Infinity, down ? below : above))}px`;
   box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
   box.style.top = `${down ? r.bottom + 4 : Math.max(8, r.top - Math.min(h, above) - 4)}px`;

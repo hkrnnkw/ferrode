@@ -39,8 +39,8 @@ export class Tree {
     this.list = nav.appendChild(el('ul'));
     this.list.setAttribute('role', 'tree');
     this.list.setAttribute('aria-label', 'Files');
-    const file = icon('new', 'file', 'New file. A path like synths/lead makes the folder too'),
-      folder = icon('new', 'folder', 'New folder');
+    const file = icon('new', 'file', 'New file. A path like synths/lead makes the folder too');
+    const folder = icon('new', 'folder', 'New folder');
     this.toggles = [nav, tabs].map(() => {
       const b = icon('fold', 'tree', 'Show or hide the files (Ctrl+B)');
       b.onclick = () => this.show(!this.shown, true);
@@ -109,13 +109,13 @@ export class Tree {
   }
 
   draw() {
-    const had = this.list.contains(document.activeElement) && !document.activeElement.matches('input'),
-      rows = [],
-      at = this.hooks.at();
+    const had = this.list.contains(document.activeElement) && !document.activeElement.matches('input');
+    const rows = [];
+    const at = this.hooks.at();
     const row = (path, kind, depth) => {
       if (this.edit?.path === path && !this.edit.fresh) return rows.push(this.input(depth));
-      const li = el('li', kind),
-        m = kind === 'file' ? this.hooks.marks(path) : this.hooks.within(path);
+      const li = el('li', kind);
+      const m = kind === 'file' ? this.hooks.marks(path) : this.hooks.within(path);
       li.dataset.path = path;
       li.style.setProperty('--in', depth);
       li.setAttribute('role', 'treeitem');
@@ -152,9 +152,9 @@ export class Tree {
 
     this.strip.replaceChildren(
       ...['main', ...this.opened].map(p => {
-        const t = el('div', 'tab'),
-          b = el('button', 'name', nameOf(p)),
-          m = this.hooks.marks(p);
+        const t = el('div', 'tab');
+        const b = el('button', 'name', nameOf(p));
+        const m = this.hooks.marks(p);
         t.dataset.path = p;
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', p === at);
@@ -171,8 +171,8 @@ export class Tree {
 
   fresh(kind) {
     if (!this.shown) this.show(true);
-    const li = this.list.querySelector('li[tabindex="0"]'),
-      path = li?.classList.contains('folder') ? this.focus : folderOf(this.focus ?? '');
+    const li = this.list.querySelector('li[tabindex="0"]');
+    const path = li?.classList.contains('folder') ? this.focus : folderOf(this.focus ?? '');
     this.edit = { path: this.exists(path) ? path : '', kind, fresh: true };
     this.shut.delete(this.edit.path);
     this.draw();
@@ -189,10 +189,10 @@ export class Tree {
   }
 
   input(depth) {
-    const { path, kind, fresh } = this.edit,
-      li = el('li', `edit ${kind}`),
-      box = el('input'),
-      i = el('i');
+    const { path, kind, fresh } = this.edit;
+    const li = el('li', `edit ${kind}`);
+    const box = el('input');
+    const i = el('i');
     li.style.setProperty('--in', depth);
     li.setAttribute('role', 'none');
     i.innerHTML = kind === 'folder' ? ICONS.twist : '';
@@ -203,8 +203,8 @@ export class Tree {
     let done = false;
     const end = keep => {
       if (done) return;
-      const typed = box.value.trim(),
-        to = keep && typed ? tidy(typed, fresh ? path : '') : null;
+      const typed = box.value.trim();
+      const to = keep && typed ? tidy(typed, fresh ? path : '') : null;
       if (keep && typed && to !== path) {
         const no = !to
           ? 'Names take letters, numbers, - and _. Use / for folders'
@@ -265,9 +265,9 @@ export class Tree {
   /* ---------- 操作 ---------- */
 
   click(e) {
-    const li = e.target.closest('li'),
-      path = li?.dataset.path,
-      b = e.target.closest('button');
+    const li = e.target.closest('li');
+    const path = li?.dataset.path;
+    const b = e.target.closest('button');
     if (!path) return;
     this.focus = path;
     if (b) this.act(b.className, path);
@@ -288,18 +288,18 @@ export class Tree {
   }
 
   key(e) {
-    const li = e.target.closest('li'),
-      path = li?.dataset.path;
+    const li = e.target.closest('li');
+    const path = li?.dataset.path;
     if (!path || e.ctrlKey || e.metaKey || e.altKey) return;
-    const rows = [...this.list.children].filter(r => r.dataset.path),
-      i = rows.indexOf(li),
-      folder = li.classList.contains('folder'),
-      go = r => {
-        if (!r) return;
-        li.tabIndex = -1;
-        r.tabIndex = 0;
-        r.focus();
-      };
+    const rows = [...this.list.children].filter(r => r.dataset.path);
+    const i = rows.indexOf(li);
+    const folder = li.classList.contains('folder');
+    const go = r => {
+      if (!r) return;
+      li.tabIndex = -1;
+      r.tabIndex = 0;
+      r.focus();
+    };
     const act = {
       ArrowDown: () => go(rows[i + 1]),
       ArrowUp: () => go(rows[i - 1]),

@@ -10,12 +10,12 @@ export const folderOf = path => path.slice(0, Math.max(0, path.lastIndexOf('/'))
 
 /** 打たれた名前を、使える場所の形に整える。使えない文字があれば null */
 export function tidy(typed, folder = '') {
-  const s = typed.trim().replace(/\.ferrode$/, ''),
-    path = (s.startsWith('/') || !folder ? s : `${folder}/${s}`)
-      .replace(/\s+/g, '-')
-      .split('/')
-      .filter(Boolean)
-      .join('/');
+  const s = typed.trim().replace(/\.ferrode$/, '');
+  const path = (s.startsWith('/') || !folder ? s : `${folder}/${s}`)
+    .replace(/\s+/g, '-')
+    .split('/')
+    .filter(Boolean)
+    .join('/');
   return /^[\p{L}\p{N}_-]+(\/[\p{L}\p{N}_-]+)*$/u.test(path) ? path : null;
 }
 /** まだ使われていない場所。埋まっていれば -2、-3 を付ける */
@@ -58,8 +58,8 @@ const eol = (src, i) => {
 function importSpot(src, statements) {
   const last = statements.findLast(s => s.type === 'import');
   if (last) return { at: eol(src, last.from), before: '\n', after: '' };
-  const first = statements.findIndex(s => s.type !== 'set'),
-    set = statements[first < 0 ? statements.length - 1 : first - 1];
+  const first = statements.findIndex(s => s.type !== 'set');
+  const set = statements[first < 0 ? statements.length - 1 : first - 1];
   if (set) return { at: eol(src, set.from), before: '\n\n', after: '' };
   const head = /^(?:[ \t]*#[^\n]*\n)+(?=\s*\n)/.exec(src)?.[0].length ?? 0;
   return {
@@ -70,8 +70,8 @@ function importSpot(src, statements) {
 }
 /** path を import する書き換え。もう全体を取り込んでいれば null。名前を選ぶ import だけがあるときは、足りない名前をそこへ足す */
 export function addImport(src, path, name = null) {
-  const { statements } = parse(src),
-    all = statements.filter(s => s.type === 'import');
+  const { statements } = parse(src);
+  const all = statements.filter(s => s.type === 'import');
   if (all.some(s => !s.names && (s.path === path || path.startsWith(`${s.path}/`)))) return null;
   const some = name && all.find(s => s.names && s.path === path);
   if (some)
@@ -96,11 +96,11 @@ export const definitionAt = (statements, pos) =>
  * @returns {{ path, text, edit: [from, to, 文字], names: string[] }}
  */
 export function moveOut(src, statements, st, taken) {
-  const fns = new Map(statements.filter(s => s.type === 'fn').map(s => [s.name, s])),
-    group = new Set([st]);
+  const fns = new Map(statements.filter(s => s.type === 'fn').map(s => [s.name, s]));
+  const group = new Set([st]);
   for (const s of group) for (const n of namesIn(s.body)) if (fns.has(n)) group.add(fns.get(n));
-  const moved = statements.filter(s => group.has(s)),
-    used = new Set(moved.flatMap(s => [...namesIn(s.body)]));
+  const moved = statements.filter(s => group.has(s));
+  const used = new Set(moved.flatMap(s => [...namesIn(s.body)]));
   // 上に付いた注釈も一緒に運ぶ
   const spans = moved.map(s => {
     let from = src.lastIndexOf('\n', s.from - 1) + 1;
@@ -119,8 +119,8 @@ export function moveOut(src, statements, st, taken) {
         ? [s.names ? `import ${[...new Set(own.map(g => g.name))].join(', ')} from ${s.path}` : `import ${s.path}`]
         : [];
     });
-  const path = free(`${HOME[st.type]}/${st.name}`, taken),
-    text = `${needs.length ? `${needs.join('\n')}\n\n` : ''}${spans.map(([a, b]) => src.slice(a, b).trimEnd()).join('\n\n')}\n`;
+  const path = free(`${HOME[st.type]}/${st.name}`, taken);
+  const text = `${needs.length ? `${needs.join('\n')}\n\n` : ''}${spans.map(([a, b]) => src.slice(a, b).trimEnd()).join('\n\n')}\n`;
   // 移したものだけが使っていた import は、ここにはもう要らない
   const left = new Set(
     statements.filter(s => DEFS.includes(s.type) && !group.has(s)).flatMap(s => [...namesIn(s.body)]),
@@ -133,8 +133,8 @@ export function moveOut(src, statements, st, taken) {
         s.gives.every(g => g.kind === 'fn' && !left.has(g.name)),
     )
     .map(s => [s.from, eol(src, s.from)]);
-  let rest = '',
-    at = 0;
+  let rest = '';
+  let at = 0;
   for (const [a, b] of [...spans, ...idle].sort((x, y) => x[0] - y[0])) {
     rest += src.slice(at, a);
     at = b;
@@ -143,10 +143,10 @@ export function moveOut(src, statements, st, taken) {
     else at = Math.min(src.length, at + 1);
   }
   rest += src.slice(at);
-  const add = addImport(rest, path),
-    next = add ? rest.slice(0, add[0]) + add[2] + rest.slice(add[1]) : rest;
-  let a = 0,
-    z = 0;
+  const add = addImport(rest, path);
+  const next = add ? rest.slice(0, add[0]) + add[2] + rest.slice(add[1]) : rest;
+  let a = 0;
+  let z = 0;
   const n = Math.min(src.length, next.length);
   while (a < n && src[a] === next[a]) a++;
   while (z < n - a && src[src.length - 1 - z] === next[next.length - 1 - z]) z++;
@@ -161,9 +161,9 @@ export function unpack(json) {
     const d = JSON.parse(json);
     if (typeof d?.main !== 'string') return null;
     const files = Object.entries(d.files ?? {}).filter(
-        ([p, t]) => typeof t === 'string' && p !== 'main' && tidy(p) === p,
-      ),
-      list = k => (Array.isArray(d[k]) ? d[k].filter(x => typeof x === 'string') : []);
+      ([p, t]) => typeof t === 'string' && p !== 'main' && tidy(p) === p,
+    );
+    const list = k => (Array.isArray(d[k]) ? d[k].filter(x => typeof x === 'string') : []);
     return {
       main: d.main,
       files: new Map(files),

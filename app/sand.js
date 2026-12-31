@@ -2,9 +2,9 @@
 // 余白を広く残し、粒の形は不ぞろいにする。同じ大きさの線を敷き詰めると、毛の群れに見えてしまう。
 // 粒の置き場所は GPU の頂点の計算だけで決める。WebGL が使えない環境では、砂鉄なしで残りの画面がそのまま働く。
 
-const POLES = 6,
-  BOXES = 14,
-  STEP = 3; // STEP は粒を撒く間隔(px)
+const POLES = 6;
+const BOXES = 14;
+const STEP = 3; // STEP は粒を撒く間隔(px)
 const VERT = `precision highp float;
 attribute vec2 seed; attribute vec4 dice;
 uniform vec2 size; uniform float dpr, twist; uniform vec4 me; uniform vec4 pole[${POLES}]; uniform vec4 box[${BOXES}]; uniform float reach[${POLES}];
@@ -52,13 +52,13 @@ export class Sand {
       e.preventDefault();
       this.gl = null;
     });
-    const pg = gl.createProgram(),
-      part = (type, src) => {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        gl.attachShader(pg, s);
-      };
+    const pg = gl.createProgram();
+    const part = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      gl.attachShader(pg, s);
+    };
     part(gl.VERTEX_SHADER, VERT);
     part(gl.FRAGMENT_SHADER, FRAG);
     gl.linkProgram(pg);
@@ -85,12 +85,12 @@ export class Sand {
 
   /** 粒を撒く。画面の広さが変わったときだけ */
   scatter(w, h) {
-    const { gl } = this,
-      cols = Math.ceil(w / STEP),
-      rows = Math.ceil(h / STEP),
-      out = new Float32Array(cols * rows * 6);
-    let s = 9,
-      i = 0;
+    const { gl } = this;
+    const cols = Math.ceil(w / STEP);
+    const rows = Math.ceil(h / STEP);
+    const out = new Float32Array(cols * rows * 6);
+    let s = 9;
+    let i = 0;
     const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
     for (let y = 0; y < rows; y++)
       for (let x = 0; x < cols; x++) {
@@ -105,10 +105,10 @@ export class Sand {
 
   /** me: [x, y, 半径]、poles: [x, y, 強さ, 近さ, 半径]、boxes: 文字を置くために空ける所 [中心 x, y, 幅の半分, 高さの半分]、twist: 渦の強さ */
   draw({ me, poles, boxes, ink, hot, twist = 0 }) {
-    const { gl, canvas, u } = this,
-      w = canvas.clientWidth,
-      h = canvas.clientHeight,
-      d = Math.min(2, devicePixelRatio || 1);
+    const { gl, canvas, u } = this;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const d = Math.min(2, devicePixelRatio || 1);
     if (!gl || !w || !h) return;
     if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
       canvas.width = Math.round(w * d);
@@ -119,14 +119,14 @@ export class Sand {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const flat = (list, n, k) => {
-        const out = new Float32Array(n * k);
-        list.slice(0, n).forEach((v, i) => out.set(v.slice(0, k), i * k));
-        return out;
-      },
-      rgb = c => {
-        const v = parseInt(c.slice(1, 7), 16);
-        return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
-      };
+      const out = new Float32Array(n * k);
+      list.slice(0, n).forEach((v, i) => out.set(v.slice(0, k), i * k));
+      return out;
+    };
+    const rgb = c => {
+      const v = parseInt(c.slice(1, 7), 16);
+      return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+    };
     gl.uniform2f(u('size'), w, h);
     gl.uniform1f(u('dpr'), d);
     gl.uniform1f(u('twist'), twist);

@@ -152,12 +152,12 @@ export const SHEET = S.slice(1)
 export function buildReference(el, insert) {
   el.replaceChildren(el.firstElementChild);
   for (const [title, rows, plain] of S) {
-    const h = document.createElement('h2'),
-      dl = document.createElement('dl');
+    const h = document.createElement('h2');
+    const dl = document.createElement('dl');
     h.textContent = tr(title);
     for (const [code, text] of rows) {
-      const dt = document.createElement('dt'),
-        dd = document.createElement('dd');
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
       if (plain) {
         const c = document.createElement('code');
         c.textContent = code;
@@ -173,22 +173,22 @@ export function buildReference(el, insert) {
     }
     el.append(h, dl);
   }
-  const sounds = [...PRELUDE.matchAll(/^synth (\w+)/gm)].map(m => m[1]),
-    effects = [...PRELUDE.matchAll(/^fx (\w+(?:\([^)]*\))?)/gm)].map(m => m[1]),
-    ep = document.createElement('p'),
-    parts = [...PRELUDE.matchAll(/^fn (\w+\([^)]*\))/gm)].map(m => m[1]);
-  const h = document.createElement('h2'),
-    p = document.createElement('p'),
-    sc = document.createElement('p'),
-    fp = document.createElement('p'),
-    det = document.createElement('details');
+  const sounds = [...PRELUDE.matchAll(/^synth (\w+)/gm)].map(m => m[1]);
+  const effects = [...PRELUDE.matchAll(/^fx (\w+(?:\([^)]*\))?)/gm)].map(m => m[1]);
+  const ep = document.createElement('p');
+  const parts = [...PRELUDE.matchAll(/^fn (\w+\([^)]*\))/gm)].map(m => m[1]);
+  const h = document.createElement('h2');
+  const p = document.createElement('p');
+  const sc = document.createElement('p');
+  const fp = document.createElement('p');
+  const det = document.createElement('details');
   h.textContent = tr('Library');
   p.textContent = tr(`Sounds:  ${sounds.join(' ')}`);
   ep.textContent = tr(`Effects:  ${effects.join(' ')}`);
   fp.textContent = tr(`Functions:  ${parts.join(' ')}`);
   sc.textContent = tr(`Scales:  ${Object.keys(SCALES).join(' ')}`);
-  const sum = document.createElement('summary'),
-    pre = document.createElement('pre');
+  const sum = document.createElement('summary');
+  const pre = document.createElement('pre');
   sum.textContent = tr('See how the built-in sounds and effects are written');
   pre.textContent = PRELUDE.trim();
   det.append(sum, pre);

@@ -11,8 +11,8 @@ export async function openAudio(onBroken) {
   meter.connect(out).connect(ctx.destination);
   /** 全体の音を消す・戻す。波形は手前の meter で見ているので、消しても進み続ける */
   const hush = on => out.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.008);
-  let send,
-    mode = 'worklet';
+  let send;
+  let mode = 'worklet';
   try {
     await ctx.audioWorklet.addModule(new URL('../dsp/worklet.js', import.meta.url));
     const node = new AudioWorkletNode(ctx, 'ferrode', { numberOfInputs: 0, outputChannelCount: [2] });
@@ -22,12 +22,12 @@ export async function openAudio(onBroken) {
   } catch (e) {
     console.warn('AudioWorklet is unavailable, using a fallback', e);
     mode = 'script';
-    const engine = new Engine(ctx.sampleRate),
-      node = ctx.createScriptProcessor(2048, 0, 2);
+    const engine = new Engine(ctx.sampleRate);
+    const node = ctx.createScriptProcessor(2048, 0, 2);
     engine.onBroken = onBroken;
     node.onaudioprocess = ev => {
-      const L = ev.outputBuffer.getChannelData(0),
-        R = ev.outputBuffer.getChannelData(1);
+      const L = ev.outputBuffer.getChannelData(0);
+      const R = ev.outputBuffer.getChannelData(1);
       engine.frame = Math.round(ev.playbackTime * ctx.sampleRate);
       for (let i = 0; i < L.length; i += BLOCK)
         engine.process(L.subarray(i, i + BLOCK), R.subarray(i, i + BLOCK), BLOCK);

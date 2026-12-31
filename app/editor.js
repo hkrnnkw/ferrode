@@ -106,8 +106,8 @@ export class Editor {
 
   open(path) {
     if (path === this.path || !this.pages.has(path)) return;
-    const was = this.page,
-      box = this.area.closest('#editor');
+    const was = this.page;
+    const box = this.area.closest('#editor');
     if (was)
       Object.assign(was, {
         text: this.area.value,
@@ -130,8 +130,8 @@ export class Editor {
   /** 開いていないファイルも書き換えられる。sel を渡さなければ、カーソルは元の文字の所に残る */
   write(path, from, to, s) {
     if (path === this.path) return this.replace(from, to, s, null);
-    const page = this.pages.get(path),
-      out = page.text.slice(from, to);
+    const page = this.pages.get(path);
+    const out = page.text.slice(from, to);
     page.text = page.text.slice(0, from) + s + page.text.slice(to);
     page.sel = page.sel.map(x => (x <= from ? x : x >= to ? x + s.length - (to - from) : from));
     this.log(page, { from, out, in: s }, 'put');
@@ -145,10 +145,10 @@ export class Editor {
   /** 取り消しの記録。続けて打った文字や、つまんで動かした数字は、一つにまとめる */
   log(page, e, kind) {
     if (this.travel) return;
-    const last = page.undo.at(-1),
-      now = Date.now(),
-      f = e.from,
-      end = f + e.out.length;
+    const last = page.undo.at(-1);
+    const now = Date.now();
+    const f = e.from;
+    const end = f + e.out.length;
     const near = last && last.kind === kind && kind !== 'put' && (this.composing || now - last.at < PAUSE) && !page.cut;
     page.redo = [];
     page.cut = false;
@@ -174,11 +174,11 @@ export class Editor {
     return this.step(path, 'redo', 'undo');
   }
   step(path, a, b) {
-    const page = this.pages.get(path),
-      e = page[a].pop();
+    const page = this.pages.get(path);
+    const e = page[a].pop();
     if (!e) return false;
-    const [put, cut] = a === 'undo' ? [e.out, e.in] : [e.in, e.out],
-      here = path === this.path && document.activeElement === this.area;
+    const [put, cut] = a === 'undo' ? [e.out, e.in] : [e.in, e.out];
+    const here = path === this.path && document.activeElement === this.area;
     this.travel = true;
     if (here) this.replace(e.from, e.from + cut.length, put);
     else this.write(path, e.from, e.from + cut.length, put);
@@ -191,12 +191,12 @@ export class Editor {
 
   /** 入力欄の文字に画面を合わせる。変わった所があれば記録して知らせる */
   sync(kind = 'put') {
-    const s = this.area.value,
-      old = this.last;
+    const s = this.area.value;
+    const old = this.last;
     let edited = null;
     if (s !== old) {
-      let a = 0,
-        z = 0;
+      let a = 0;
+      let z = 0;
       const n = Math.min(s.length, old.length);
       while (a < n && s[a] === old[a]) a++;
       while (z < n - a && s[s.length - 1 - z] === old[old.length - 1 - z]) z++;
@@ -222,13 +222,13 @@ export class Editor {
   }
 
   range(from, to) {
-    const n = this.node.data.length,
-      r = new StaticRange({
-        startContainer: this.node,
-        startOffset: Math.min(from, n),
-        endContainer: this.node,
-        endOffset: Math.min(Math.max(from, to), n),
-      });
+    const n = this.node.data.length;
+    const r = new StaticRange({
+      startContainer: this.node,
+      startOffset: Math.min(from, n),
+      endContainer: this.node,
+      endOffset: Math.min(Math.max(from, to), n),
+    });
     return r;
   }
 
@@ -243,9 +243,9 @@ export class Editor {
 
   /** 開いているファイルを書き換える。sel が null なら、カーソルは元の文字の所に残る */
   replace(from, to, s, sel = [from + s.length, from + s.length], kind = 'put') {
-    const { area } = this,
-      box = area.closest('#editor'),
-      top = box.scrollTop;
+    const { area } = this;
+    const box = area.closest('#editor');
+    const top = box.scrollTop;
     area.setRangeText(s, from, to, 'preserve');
     this.sync(kind);
     if (sel) area.setSelectionRange(...sel);
@@ -264,9 +264,9 @@ export class Editor {
     from = Math.min(from, this.node.data.length - 1);
     r.setStart(this.node, from);
     r.setEnd(this.node, Math.min(from + 1, this.node.data.length));
-    const box = this.area.closest('#editor'),
-      b = box.getBoundingClientRect(),
-      y = r.getBoundingClientRect().top;
+    const box = this.area.closest('#editor');
+    const b = box.getBoundingClientRect();
+    const y = r.getBoundingClientRect().top;
     if (y < b.top + 20 || y > b.bottom - 60) box.scrollTop += y - b.top - b.height / 3;
   }
 
@@ -316,12 +316,12 @@ export class Editor {
   }
 
   toggleComment() {
-    const { selectionStart: a, selectionEnd: b } = this.area,
-      s = this.text;
-    const from = s.lastIndexOf('\n', a - 1) + 1,
-      end = s.indexOf('\n', Math.max(a, b - (b > a ? 1 : 0)));
-    const to = end < 0 ? s.length : end,
-      lines = s.slice(from, to).split('\n');
+    const { selectionStart: a, selectionEnd: b } = this.area;
+    const s = this.text;
+    const from = s.lastIndexOf('\n', a - 1) + 1;
+    const end = s.indexOf('\n', Math.max(a, b - (b > a ? 1 : 0)));
+    const to = end < 0 ? s.length : end;
+    const lines = s.slice(from, to).split('\n');
     const off = lines.every(l => !l.trim() || /^\s*#/.test(l));
     const out = lines.map(l => (!l.trim() ? l : off ? l.replace(/^(\s*)# ?/, '$1') : `# ${l}`)).join('\n');
     this.replace(from, to, out, [from, from + out.length]);
@@ -338,8 +338,8 @@ export class Editor {
       let n = this.numberUnder(e.clientX, e.clientY);
       if (!n) return;
       active = true;
-      const base = n.text,
-        x0 = e.clientX;
+      const base = n.text;
+      const x0 = e.clientX;
       area.setPointerCapture(e.pointerId);
       const move = m => {
         n = this.nudge(n, base, Math.round((m.clientX - x0) / 6));
@@ -371,8 +371,8 @@ export class Editor {
   /** from から to までの場所。折り返していれば、pos のある行だけ */
   rectOf(from, to, pos = from) {
     if (from >= this.node.data.length) return null;
-    const r = document.createRange(),
-      here = this.charRect(pos);
+    const r = document.createRange();
+    const here = this.charRect(pos);
     r.setStart(this.node, from);
     r.setEnd(this.node, Math.min(to, this.node.data.length));
     return [...r.getClientRects()].find(q => q.width && here.top < q.bottom && here.bottom > q.top) ?? here;
@@ -380,14 +380,14 @@ export class Editor {
 
   /** 画面上の点にある文字の位置。文字がなければ null */
   offsetAt(x, y) {
-    let lo = 0,
-      hi = this.text.length - 1;
+    let lo = 0;
+    let hi = this.text.length - 1;
     const half = parseFloat(getComputedStyle(this.paint).lineHeight) / 2;
     while (lo <= hi) {
       // 文字は上から下、左から右に並ぶので、二分探索できる
-      const mid = (lo + hi) >> 1,
-        q = this.charRect(mid),
-        cy = (q.top + q.bottom) / 2;
+      const mid = (lo + hi) >> 1;
+      const q = this.charRect(mid);
+      const cy = (q.top + q.bottom) / 2;
       if (y > cy + half) lo = mid + 1;
       else if (y < cy - half) hi = mid - 1;
       else if (this.node.data[mid] === '\n' || x < q.left) hi = mid - 1;
@@ -426,18 +426,18 @@ export function follow([from, to], edits) {
 /** 文字 a から b への違いを、follow が読める書き換えの並びにする。行ごとに比べる */
 export function changes(a, b) {
   if (a === b) return [];
-  const p = a.split(/(?<=\n)/),
-    q = b.split(/(?<=\n)/),
-    n = p.length,
-    m = q.length,
-    same = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  const p = a.split(/(?<=\n)/);
+  const q = b.split(/(?<=\n)/);
+  const n = p.length;
+  const m = q.length;
+  const same = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--)
       same[i][j] = p[i] === q[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
   const out = [];
-  let i = 0,
-    j = 0,
-    at = 0;
+  let i = 0;
+  let j = 0;
+  let at = 0;
   while (i < n || j < m) {
     if (i < n && j < m && p[i] === q[j]) {
       at += q[j].length;

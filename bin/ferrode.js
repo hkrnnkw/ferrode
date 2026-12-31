@@ -44,13 +44,13 @@ async function gather(dir, src, files = new Map()) {
 }
 
 async function load(path) {
-  const src = await readFile(path, 'utf8'),
-    dir = dirname(path),
-    files = await gather(dir, src),
-    a = analyze(src, null, files);
+  const src = await readFile(path, 'utf8');
+  const dir = dirname(path);
+  const files = await gather(dir, src);
+  const a = analyze(src, null, files);
   const spot = (e, file) => {
-    const text = file ? files.get(file) : src,
-      before = text.slice(0, e.from).split('\n');
+    const text = file ? files.get(file) : src;
+    const before = text.slice(0, e.from).split('\n');
     return {
       at: `${file ? join(dir, file + EXT) : path}:${before.length}:${before.at(-1).length + 1}`,
       line: text.split('\n')[before.length - 1],
@@ -67,14 +67,14 @@ async function load(path) {
 }
 
 if (cmd === 'render') {
-  const out = opt('-o', '--out'),
-    bars = Number(opt('--bars') ?? 0),
-    [path] = rest;
+  const out = opt('-o', '--out');
+  const bars = Number(opt('--bars') ?? 0);
+  const [path] = rest;
   if (!path) fail('Name the file to render');
   const { program, errors } = await load(path);
   if (errors.length) process.exit(1);
-  const n = bars > 0 ? bars : program.songBars || 8,
-    file = out ?? path.replace(/\.[^.]+$/, '') + '.wav';
+  const n = bars > 0 ? bars : program.songBars || 8;
+  const file = out ?? path.replace(/\.[^.]+$/, '') + '.wav';
   const broken = new Set();
   await writeFile(file, encodeWav(render(program, { bars: n, onBroken: (t, fx) => broken.add(brokenNotice(t, fx)) })));
   for (const t of broken) console.error(`warning: ${t}`);
@@ -86,8 +86,8 @@ if (cmd === 'render') {
   if (errors.length) process.exit(1);
   console.log(warnings.length ? `No errors (${warnings.length} warnings)` : 'No errors');
 } else if (cmd === 'serve') {
-  const root = fileURLToPath(new URL('..', import.meta.url)),
-    port = Number(rest[0] ?? 4321);
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const port = Number(rest[0] ?? 4321);
   const type = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
@@ -95,8 +95,8 @@ if (cmd === 'render') {
   };
   createServer(async (req, res) => {
     try {
-      const p = decodeURIComponent(new URL(req.url, 'http://x').pathname),
-        file = normalize(join(root, p === '/' ? 'index.html' : p));
+      const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const file = normalize(join(root, p === '/' ? 'index.html' : p));
       if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) throw new Error('outside root');
       const body = await readFile(file);
       res

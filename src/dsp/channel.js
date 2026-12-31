@@ -112,12 +112,12 @@ class Effect {
     for (const x of this.nodes) x.run(0, n);
     this.age += n;
     if (this.broken) return;
-    const mix = this.mix.run(n),
-      ol = this.L,
-      or = this.R;
+    const mix = this.mix.run(n);
+    const ol = this.L;
+    const or = this.R;
     for (let i = 0; i < n; i++) {
-      const l = ol[i],
-        r = or[i];
+      const l = ol[i];
+      const r = or[i];
       if (!(l < LOUD && l > -LOUD && r < LOUD && r > -LOUD)) {
         this.broken = true;
         return;
@@ -160,8 +160,8 @@ export class Channel {
     this.gone = false;
     this.to = spec.to;
     this.quiet = 0;
-    const old = new Map(this.fx.map(e => [e.key, e])),
-      next = [];
+    const old = new Map(this.fx.map(e => [e.key, e]));
+    const next = [];
     for (const s of spec.fx) {
       let e = old.get(s.key);
       const sig = JSON.stringify([s.mix, s.params]);
@@ -232,8 +232,8 @@ export class Channel {
       if (e.leaving) e.leaving += n;
     }
     if (this.fx.some(e => e.leaving > this.sr * 0.15)) this.fx = this.fx.filter(e => !(e.leaving > this.sr * 0.15));
-    const lv = this.level.run(n),
-      open = this.open.run(n);
+    const lv = this.level.run(n);
+    const open = this.open.run(n);
     m = 0;
     for (let i = 0; i < n; i++) {
       const g = (duck ? lv[i] * duck[i] : lv[i]) * open[i];
@@ -243,8 +243,8 @@ export class Channel {
     }
     this.quiet = m > 1e-6 ? 0 : this.quiet + n;
     for (const [to, g] of this.sends) {
-      const c = route(to),
-        a = g.run(n);
+      const c = route(to);
+      const a = g.run(n);
       if (c)
         for (let i = 0; i < n; i++) {
           c.L[i] += L[i] * a[i];

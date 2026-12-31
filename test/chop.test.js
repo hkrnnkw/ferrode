@@ -29,8 +29,8 @@ test('帯の内容を、行の末尾の chop に書き戻す', () => {
 
 test('書いた chop は読み戻せて、誤りにならない', () => {
   for (const s of ['0 . 2*3 1', '. . . .', '3 3 3 3*8']) {
-    const src = edit('a: x x | bd', s),
-      back = readChop(track(src));
+    const src = edit('a: x x | bd', s);
+    const back = readChop(track(src));
     assert.equal(formatChop(back.slices), `chop 4 ${s}`);
     assert.deepEqual(compile(src).errors, []);
   }

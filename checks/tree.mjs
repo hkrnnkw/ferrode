@@ -1,8 +1,8 @@
 import { PORT, OUT } from './env.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
-const S = OUT,
-  b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const S = OUT;
+const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 let bad = 0;
 const ok = (n, c, x = '') => {
   if (!c) bad++;
@@ -23,32 +23,32 @@ const mk = async (w, h, c, old) => {
   await p.waitForTimeout(500);
   return p;
 };
-const code = p => p.inputValue('#code'),
-  msg = p => p.textContent('#msg'),
-  W = (p, t = 120) => p.waitForTimeout(t),
-  rows = p =>
-    p.$$eval('#tree li', l =>
-      l
-        .map(
-          x =>
-            x.dataset.path +
-            (x.classList.contains('bad') ? '!' : '') +
-            (x.classList.contains('due') ? '*' : '') +
-            (x.classList.contains('idle') ? '~' : ''),
-        )
-        .join(' '),
-    ),
-  tabs = p => p.$$eval('#tabs .tab', l => l.map(x => x.dataset.path).join(' ')),
-  due = p => p.evaluate(() => document.querySelector('#apply').classList.contains('due')),
-  caret = (p, s) =>
-    p.evaluate(s => {
-      const c = document.querySelector('#code');
-      c.focus();
-      const i = c.value.indexOf(s) + s.length;
-      c.setSelectionRange(i, i);
-    }, s),
-  row = (p, s) => p.locator(`#tree li[data-path="${s}"]`),
-  end = p => p.keyboard.press('Control+End');
+const code = p => p.inputValue('#code');
+const msg = p => p.textContent('#msg');
+const W = (p, t = 120) => p.waitForTimeout(t);
+const rows = p =>
+  p.$$eval('#tree li', l =>
+    l
+      .map(
+        x =>
+          x.dataset.path +
+          (x.classList.contains('bad') ? '!' : '') +
+          (x.classList.contains('due') ? '*' : '') +
+          (x.classList.contains('idle') ? '~' : ''),
+      )
+      .join(' '),
+  );
+const tabs = p => p.$$eval('#tabs .tab', l => l.map(x => x.dataset.path).join(' '));
+const due = p => p.evaluate(() => document.querySelector('#apply').classList.contains('due'));
+const caret = (p, s) =>
+  p.evaluate(s => {
+    const c = document.querySelector('#code');
+    c.focus();
+    const i = c.value.indexOf(s) + s.length;
+    c.setSelectionRange(i, i);
+  }, s);
+const row = (p, s) => p.locator(`#tree li[data-path="${s}"]`);
+const end = p => p.keyboard.press('Control+End');
 const OLD =
   '# mine\ntempo 100\n\nfn half(x) = x*0.5\n# soft\nsynth wob(rate=3) = saw(freq) | half | amp(perc)\n\nkick: x x | bd\nmel: 0 2 | wob\n';
 const jobs = {
@@ -188,9 +188,9 @@ const jobs = {
     // Ctrl+クリック
     await p.click('#tabs .tab[data-path="main"] .name');
     const r = await p.evaluate(() => {
-      const n = document.querySelector('#paint').firstChild,
-        i = n.data.lastIndexOf('wob') + 1,
-        g = document.createRange();
+      const n = document.querySelector('#paint').firstChild;
+      const i = n.data.lastIndexOf('wob') + 1;
+      const g = document.createRange();
       g.setStart(n, i);
       g.setEnd(n, i + 1);
       const q = g.getBoundingClientRect();
@@ -235,12 +235,12 @@ const jobs = {
     ok('開く', await p.isVisible('#tree'));
   },
   ex: async () => {
-    const p = await mk(1280, 860, 'dark', OLD),
-      pick = async n => {
-        await p.click('#more');
-        await p.click(`#examples button:has-text("${n}")`);
-        await W(p, 200);
-      };
+    const p = await mk(1280, 860, 'dark', OLD);
+    const pick = async n => {
+      await p.click('#more');
+      await p.click(`#examples button:has-text("${n}")`);
+      await W(p, 200);
+    };
     await pick('Dub kit');
     ok('曲例のファイル', (await rows(p)) === 'main dub dub/drums dub/space dub/tones', await rows(p));
     ok('誤りなし', !/!/.test(await rows(p)));

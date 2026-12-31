@@ -22,8 +22,8 @@ import {
 } from './words.js';
 
 const has = Object.hasOwn;
-const ROUTE = ['send', 'to', 'level', 'duck', 'tilt'],
-  CHAIN = ['every', 'off', 'maybe', 'jux', 'toward'];
+const ROUTE = ['send', 'to', 'level', 'duck', 'tilt'];
+const CHAIN = ['every', 'off', 'maybe', 'jux', 'toward'];
 const OUTSIDE_FX = ['freq', 'vel'];
 
 /* ---------- 下調べ ---------- */
@@ -33,8 +33,8 @@ function glossary(src, statements, own, file = null) {
   const out = { synth: new Map(), fn: new Map(), fx: new Map() };
   for (const st of statements)
     if (out[st.type]) {
-      const above = src.slice(0, st.from).split('\n').slice(0, -1),
-        doc = [];
+      const above = src.slice(0, st.from).split('\n').slice(0, -1);
+      const doc = [];
       while (above.length && /^\s*#/.test(above.at(-1))) doc.unshift(above.pop().replace(/^\s*#\s?/, ''));
       out[st.type].set(st.name, {
         params: st.params,
@@ -49,8 +49,8 @@ function glossary(src, statements, own, file = null) {
 }
 const STANDARD = glossary(PRELUDE, parse(PRELUDE).statements, false);
 
-const GLOSS = new WeakMap(),
-  glossOf = m => GLOSS.get(m) ?? GLOSS.set(m, glossary(m.src, m.statements, true, m.path)).get(m);
+const GLOSS = new WeakMap();
+const glossOf = m => GLOSS.get(m) ?? GLOSS.set(m, glossary(m.src, m.statements, true, m.path)).get(m);
 /** そのファイルの中で使える言葉。標準のもの、取り込んだもの、自分で定義したものの順に重ねる */
 function wordsIn(statements, mine, modules) {
   const words = {};
@@ -95,8 +95,8 @@ export function look(a, path) {
 /** ファイルが定義しているもの。{ kind, name, doc } の並び */
 export const contents = (a, path) =>
   filesAt(a.files, path).flatMap(p => {
-    const m = a.modules.get(p),
-      g = glossOf(m);
+    const m = a.modules.get(p);
+    const g = glossOf(m);
     return DEFS.flatMap(kind =>
       [...g[kind]].map(([name, d]) => ({ kind, name, params: d.params, doc: d.doc, path: p })),
     );
@@ -104,8 +104,8 @@ export const contents = (a, path) =>
 
 /* ---------- 場所の判断 ---------- */
 
-const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy,
-  HEAD = /[-!]?[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/uy;
+const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy;
+const HEAD = /[-!]?[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/uy;
 const at = (re, s, i) => {
   re.lastIndex = i;
   return re.exec(s);
@@ -113,15 +113,15 @@ const at = (re, s, i) => {
 
 /** pos を含む文と、その種類 */
 function statementAt(src, pos) {
-  const lineFrom = src.lastIndexOf('\n', pos - 1) + 1,
-    before = src.slice(lineFrom, pos);
+  const lineFrom = src.lastIndexOf('\n', pos - 1) + 1;
+  const before = src.slice(lineFrom, pos);
   if (/(^|\s)#/.test(before)) return { kind: 'comment' };
   const st = split(src).find(s => s.from <= pos && pos <= s.end);
   if (!st) return { kind: 'start', from: pos, end: pos };
   const m = at(HEAD, src, st.from);
   if (m && m.index + m[0].length <= st.end) {
-    const body = st.from + m[0].length,
-      nameFrom = st.from + m[0].indexOf(m[1]);
+    const body = st.from + m[0].length;
+    const nameFrom = st.from + m[0].indexOf(m[1]);
     return { ...st, kind: 'track', name: m[1], nameFrom, nameTo: nameFrom + m[1].length, body };
   }
   const w = at(NAME, src, st.from);
@@ -133,8 +133,8 @@ function trackPlace(src, from, pos) {
   let f = { place: 'head', words: 0, named: [], chain: false, inside: false };
   const stack = [];
   for (let i = from; i < pos;) {
-    const c = src[i],
-      prev = src[i - 1];
+    const c = src[i];
+    const prev = src[i - 1];
     if (c === '#' && /\s/.test(prev)) {
       const n = src.indexOf('\n', i);
       i = n < 0 ? pos : n;
@@ -168,18 +168,18 @@ function trackPlace(src, from, pos) {
 
 /** 定義の行。引数、途中の名前、本体の始まり */
 function definition(src, st) {
-  const text = src.slice(st.from, st.end),
-    m = /^(?:synth|fn|fx)\s+([\p{L}_][\p{L}\p{N}_]*)\s*(?:\(([^)]*)\))?\s*=/u.exec(text);
+  const text = src.slice(st.from, st.end);
+  const m = /^(?:synth|fn|fx)\s+([\p{L}_][\p{L}\p{N}_]*)\s*(?:\(([^)]*)\))?\s*=/u.exec(text);
   if (!m) return null;
   const params = [...(m[2] ?? '').matchAll(/([\p{L}_][\p{L}\p{N}_]*)\s*(?:=\s*(-?[\d.]+))?/gu)].map(p => ({
     name: p[1],
     value: p[2],
   }));
-  const body = st.from + m[0].length,
-    binds = [...src.slice(body, st.end).matchAll(/(?:^|;)\s*([\p{L}_][\p{L}\p{N}_]*)\s*=/gu)].map(b => ({
-      name: b[1],
-      from: body + b.index + b[0].indexOf(b[1]),
-    }));
+  const body = st.from + m[0].length;
+  const binds = [...src.slice(body, st.end).matchAll(/(?:^|;)\s*([\p{L}_][\p{L}\p{N}_]*)\s*=/gu)].map(b => ({
+    name: b[1],
+    from: body + b.index + b[0].indexOf(b[1]),
+  }));
   return { name: m[1], params, binds, body };
 }
 
@@ -222,8 +222,8 @@ function argCard(a, type, owner, name) {
   );
 }
 function trackCard(a, name) {
-  const st = a.statements.find(s => s.type === 'track' && s.name === name),
-    t = a.program.tracks.get(name);
+  const st = a.statements.find(s => s.type === 'track' && s.name === name);
+  const t = a.program.tracks.get(name);
   if (!t) return null;
   const line = st ? a.src.slice(st.from, st.end).split('\n')[0].trim() : '';
   const state = t.mute
@@ -263,16 +263,16 @@ function soundsAt(a, st) {
   const t = a.statements.find(s => s.type === 'track' && s.name === st.name);
   if (t) return soundsOf(t, a.program);
   const known = re =>
-      [...a.src.slice(st.body, st.end).matchAll(re)].map(m => m[1]).filter(n => a.program.synths.has(n)),
-    staged = known(/\|\s*([\p{L}_][\p{L}\p{N}_]*)/gu);
+    [...a.src.slice(st.body, st.end).matchAll(re)].map(m => m[1]).filter(n => a.program.synths.has(n));
+  const staged = known(/\|\s*([\p{L}_][\p{L}\p{N}_]*)/gu);
   return new Set(staged.length ? staged.slice(-1) : known(/([\p{L}_][\p{L}\p{N}_]*)/gu));
 }
 
 /** 並びの中の数字が、どの高さになるか */
 function degreeCard(a, st, text) {
-  const t = a.statements.find(s => s.type === 'track' && s.name === st.name),
-    sounds = soundsAt(a, st),
-    defs = [...sounds].map(n => a.program.synths.get(n)).filter(Boolean);
+  const t = a.statements.find(s => s.type === 'track' && s.name === st.name);
+  const sounds = soundsAt(a, st);
+  const defs = [...sounds].map(n => a.program.synths.get(n)).filter(Boolean);
   if (defs.length && !defs.some(usesPitch))
     return {
       kind: 'pattern',
@@ -287,9 +287,9 @@ function degreeCard(a, st, text) {
     } catch {
       /* 誤りは別に知らせている */
     }
-  const v = Number(text),
-    midi = degreeToMidi(v, scale),
-    moved = t?.stages.some(s => ['add', 'oct', 'semi', 'chord'].includes(s.name));
+  const v = Number(text);
+  const midi = degreeToMidi(v, scale);
+  const moved = t?.stages.some(s => ['add', 'oct', 'semi', 'chord'].includes(s.name));
   return {
     kind: 'scale degree',
     title: `${text} → ${noteName(midi)}`,
@@ -305,8 +305,8 @@ const PATH_TOKEN = /(?<name>[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*)/gu;
 const EXPR_TOKEN = /(?<num>(?:\d+(?:\.\d+)?|\.\d+))|(?<name>[\p{L}_][\p{L}\p{N}_]*)|(?<mark>[^\s])/gu;
 function tokenAt(src, from, end, pos, re) {
   for (const m of src.slice(from, end).matchAll(re)) {
-    const f = from + m.index,
-      t = f + m[0].length;
+    const f = from + m.index;
+    const t = f + m[0].length;
     if (f <= pos && pos < t)
       return { from: f, to: t, text: m[0], type: Object.keys(m.groups).find(k => m.groups[k] !== undefined) };
     if (f > pos) break;
@@ -316,12 +316,12 @@ function tokenAt(src, from, end, pos, re) {
 
 /** pos の文字が何を意味するか。{ from, to, kind, title, text, args?, example?, note?, at? } か null */
 export function describe(a, pos) {
-  const { src } = a,
-    st = statementAt(src, pos);
+  const { src } = a;
+  const st = statementAt(src, pos);
   if (st.kind === 'comment' || st.from === undefined) return null;
   if (st.word === 'import') return describeImport(a, st, pos);
-  const expr = DEFS.includes(st.word),
-    tk = tokenAt(src, st.from, st.end, pos, expr ? EXPR_TOKEN : TRACK_TOKEN);
+  const expr = DEFS.includes(st.word);
+  const tk = tokenAt(src, st.from, st.end, pos, expr ? EXPR_TOKEN : TRACK_TOKEN);
   if (!tk) return null;
   const c = st.kind === 'track' ? describeTrack(a, st, tk) : expr ? describeExpr(a, st, tk) : describeLine(a, st, tk);
   return c ? { from: tk.from, to: tk.to, ...c } : null;
@@ -340,8 +340,8 @@ function describeImport(a, st, pos) {
   return c ? { from: tk.from, to: tk.to, ...c } : null;
 }
 function fileCard(a, path) {
-  const at = filesAt(a.files, path),
-    list = contents(a, path);
+  const at = filesAt(a.files, path);
+  const list = contents(a, path);
   if (!at.length) return null;
   return {
     kind: a.files.has(path) ? 'file' : 'folder',
@@ -368,8 +368,8 @@ export function origin(a, pos) {
     if (p) return { file: p, from: 0, to: 0 };
   }
   if (st.kind === 'track' && tk.from < st.body) return null;
-  const order = DEFS.includes(st.word) ? ['fn'] : ['synth', 'fx', 'fn'],
-    d = order.map(k => a.words[k].get(tk.text)).find(x => x?.line);
+  const order = DEFS.includes(st.word) ? ['fn'] : ['synth', 'fx', 'fn'];
+  const d = order.map(k => a.words[k].get(tk.text)).find(x => x?.line);
   if (d && (tk.type === 'name' || st.word === 'import')) return { file: d.file, from: d.from, to: d.to };
   const t = !DEFS.includes(st.word) && a.statements.find(s => s.type === 'track' && s.name === tk.text);
   return t ? { file: null, from: t.nameFrom, to: t.nameFrom + t.name.length } : null;
@@ -392,8 +392,8 @@ function describeTrack(a, st, tk) {
   if (has(SIGNAL_WORDS, tk.text)) return card('moving value', SIGNAL_WORDS[tk.text]);
   if (f.place === 'head') {
     if (tk.type === 'note') {
-      const m = /(.)([#b]?)(-?\d)/.exec(tk.text),
-        midi = noteToMidi(m[1], m[2], m[3]);
+      const m = /(.)([#b]?)(-?\d)/.exec(tk.text);
+      const midi = noteToMidi(m[1], m[2], m[3]);
       return { kind: 'note', title: tk.text, text: hz(midi), note: 'Plays at this pitch whatever the scale' };
     }
     if (tk.type === 'num')
@@ -501,8 +501,8 @@ const funcCard = (a, name) =>
 
 /** 式の数字が、どの関数の何番目の引数か */
 function callCard(a, d, pos) {
-  let depth = 0,
-    index = 0;
+  let depth = 0;
+  let index = 0;
   for (let i = pos - 1; i >= d.body; i--) {
     const c = a.src[i];
     if (c === ')') depth++;
@@ -514,8 +514,8 @@ function callCard(a, d, pos) {
         depth = 0;
         continue;
       } // ただの括弧なら、その外側を見る
-      const c2 = funcCard(a, m[2]),
-        params = a.words.fn.get(m[2])?.params ?? (has(FUNCS, m[2]) ? funcParams(m[2]) : []);
+      const c2 = funcCard(a, m[2]);
+      const params = a.words.fn.get(m[2])?.params ?? (has(FUNCS, m[2]) ? funcParams(m[2]) : []);
       return c2 && { ...c2, at: params[index + (m[1] ? 1 : 0)]?.name };
     }
   }
@@ -540,8 +540,8 @@ function match(items, q, meaning, say) {
     }
     return -1;
   };
-  const found = items.map((it, i) => [score(it), i, it]).filter(([k]) => k >= 0),
-    named = found.some(([k]) => k < 2);
+  const found = items.map((it, i) => [score(it), i, it]).filter(([k]) => k >= 0);
+  const named = found.some(([k]) => k < 2);
   return found
     .filter(([k]) => !named || k !== 2)
     .sort((x, y) => x[0] - y[0] || x[1] - y[1])
@@ -555,18 +555,18 @@ function match(items, q, meaning, say) {
  *   caret は挿入した後のカーソルの位置(insert の中)。eager は、まだ何も打っていなくても見せてよい場所か
  */
 export function complete(a, pos, say = x => x) {
-  const { src } = a,
-    st = statementAt(src, pos),
-    path = st.kind === 'import';
-  const before = (path ? /[\p{L}\p{N}_/-]*$/u : /[\p{L}_][\p{L}\p{N}_]*$/u).exec(src.slice(0, pos))?.[0] ?? '',
-    from = pos - before.length;
+  const { src } = a;
+  const st = statementAt(src, pos);
+  const path = st.kind === 'import';
+  const before = (path ? /[\p{L}\p{N}_/-]*$/u : /[\p{L}_][\p{L}\p{N}_]*$/u).exec(src.slice(0, pos))?.[0] ?? '';
+  const from = pos - before.length;
   const to = pos + (path ? /^[\p{L}\p{N}_/-]*/u : /^[\p{L}\p{N}_]*/u).exec(src.slice(pos))[0].length;
   if (/[\p{N}.#]$/u.test(src.slice(0, from))) return null; // 数や音名の途中
   const found = candidates(a, st, from, src.slice(to));
   if (!found) return null;
   const items = match(found.items, before, st.kind !== 'start', say).map(({ insert = '', ...it }) => {
-    const text = insert || it.label,
-      cut = text.indexOf('¦');
+    const text = insert || it.label;
+    const cut = text.indexOf('¦');
     return { ...it, insert: text.replace('¦', ''), caret: cut < 0 ? text.length : cut };
   });
   return items.length ? { from, to, items, eager: !!found.eager } : null;
@@ -576,8 +576,8 @@ const word = (kind, table) => Object.entries(table).map(([label, [, text]]) => (
 const withSpace = (it, rest) => (/^[ \t]/.test(rest) ? it : { ...it, insert: `${it.label} ¦` });
 
 function candidates(a, st, from, rest) {
-  const { src } = a,
-    tracks = [...a.program.tracks.values()];
+  const { src } = a;
+  const tracks = [...a.program.tracks.values()];
   const trackItem = t => ({ label: t.name, kind: t.bus ? 'bus' : 'track', text: trackCard(a, t.name)?.example ?? '' });
   if (st.kind === 'comment') return null;
   if (st.kind === 'start') {
@@ -615,26 +615,26 @@ function candidates(a, st, from, rest) {
 
 /** import の後は、ファイルとフォルダ。from の左では、右のファイルが定義している名前 */
 function importItems(a, st, head, rest) {
-  const paths = [...a.files.keys()].filter(p => p !== a.file),
-    folders = [...new Set(paths.filter(p => p.includes('/')).map(p => p.slice(0, p.lastIndexOf('/'))))].filter(
-      p => !paths.includes(p),
-    );
+  const paths = [...a.files.keys()].filter(p => p !== a.file);
+  const folders = [...new Set(paths.filter(p => p.includes('/')).map(p => p.slice(0, p.lastIndexOf('/'))))].filter(
+    p => !paths.includes(p),
+  );
   const file = path => ({
-      label: path,
-      kind: a.files.has(path) ? 'file' : 'folder',
-      text: `Defines: ${contents(a, path)
-        .map(d => d.name)
-        .join(' ')}`,
-    }),
-    all = [...paths.sort(), ...folders.sort()].map(file);
+    label: path,
+    kind: a.files.has(path) ? 'file' : 'folder',
+    text: `Defines: ${contents(a, path)
+      .map(d => d.name)
+      .join(' ')}`,
+  });
+  const all = [...paths.sort(), ...folders.sort()].map(file);
   if (/\sfrom\s+$/.test(head)) return { eager: true, items: all };
-  const source = /\sfrom\s+([\p{L}\p{N}_/-]+)/u.exec(rest)?.[1],
-    names = (source ? contents(a, source) : paths.flatMap(p => contents(a, p))).map(d => ({
-      label: d.name,
-      kind: { synth: 'sound', fx: 'effect', fn: 'function' }[d.kind],
-      text: d.doc || `Defined in ${d.path}`,
-      ...(source || /,\s*$/.test(head) ? {} : { insert: `${d.name} from ${d.path}` }),
-    }));
+  const source = /\sfrom\s+([\p{L}\p{N}_/-]+)/u.exec(rest)?.[1];
+  const names = (source ? contents(a, source) : paths.flatMap(p => contents(a, p))).map(d => ({
+    label: d.name,
+    kind: { synth: 'sound', fx: 'effect', fn: 'function' }[d.kind],
+    text: d.doc || `Defined in ${d.path}`,
+    ...(source || /,\s*$/.test(head) ? {} : { insert: `${d.name} from ${d.path}` }),
+  }));
   return { eager: true, items: source || /,\s*$/.test(head) ? names : [...all, ...names] };
 }
 
@@ -660,11 +660,11 @@ const scaleItems = index =>
       : null;
 
 function trackCandidates(a, st, f, rest, tracks, trackItem) {
-  const pg = a.program,
-    defs = (type, kind) =>
-      [...a.words[type]]
-        .filter(([n]) => type !== 'synth' || pg.synths.has(n))
-        .map(([label, d]) => ({ label, kind, text: d.doc || signature(label, d.params) }));
+  const pg = a.program;
+  const defs = (type, kind) =>
+    [...a.words[type]]
+      .filter(([n]) => type !== 'synth' || pg.synths.has(n))
+      .map(([label, d]) => ({ label, kind, text: d.doc || signature(label, d.params) }));
   if (f.place === 'head')
     return {
       items: [
@@ -677,8 +677,8 @@ function trackCandidates(a, st, f, rest, tracks, trackItem) {
       ],
     };
   if (f.place === 'name') {
-    const bus = pg.tracks.get(st.name)?.bus || /^\s*in\s*(\||$)/.test(a.src.slice(st.body, st.end)),
-      top = !f.chain;
+    const bus = pg.tracks.get(st.name)?.bus || /^\s*in\s*(\||$)/.test(a.src.slice(st.body, st.end));
+    const top = !f.chain;
     const stages = word('transform', STAGE_WORDS)
       .filter(it => (top || !ROUTE.includes(it.label)) && (!bus || ROUTE.includes(it.label)))
       .map(it =>
@@ -755,9 +755,9 @@ const signalItems = f =>
 function exprCandidates(a, st, from, rest) {
   const d = definition(a.src, st);
   if (!d || from < d.body) return null;
-  const piped = /\|\s*$/.test(a.src.slice(d.body, from)),
-    fx = st.kind === 'fx',
-    open = rest.startsWith('(');
+  const piped = /\|\s*$/.test(a.src.slice(d.body, from));
+  const fx = st.kind === 'fx';
+  const open = rest.startsWith('(');
   const fn = (label, kind, params, text) => {
     const need = params.slice(piped ? 1 : 0).some(p => p.value === undefined);
     return {
@@ -780,10 +780,10 @@ function exprCandidates(a, st, from, rest) {
       items: funcs.filter(it => it.bring || (a.words.fn.get(it.label)?.params ?? funcParams(it.label)).length),
     };
   const locals = [
-      ...d.params.map(p => ({ label: p.name, kind: 'argument', text: ARG_WORDS[p.name] ?? '' })),
-      ...d.binds.filter(b => b.from < from).map(b => ({ label: b.name, kind: 'local value', text: '' })),
-    ],
-    taken = new Set(locals.map(l => l.label));
+    ...d.params.map(p => ({ label: p.name, kind: 'argument', text: ARG_WORDS[p.name] ?? '' })),
+    ...d.binds.filter(b => b.from < from).map(b => ({ label: b.name, kind: 'local value', text: '' })),
+  ];
+  const taken = new Set(locals.map(l => l.label));
   const ambient = Object.entries(AMBIENT_WORDS)
     .filter(([n]) => !taken.has(n) && (n === 'in' ? fx : !(fx && OUTSIDE_FX.includes(n))))
     .map(([label, text]) => ({ label, kind: 'value', text }));

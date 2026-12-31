@@ -2,26 +2,26 @@ import { PORT, OUT } from './env.mjs';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 const { chromium } = createRequire('/')('playwright');
-const S = OUT,
-  b = await chromium.launch({
-    args: [
-      '--autoplay-policy=no-user-gesture-required',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-      '--host-resolver-rules=MAP ferrode.test 127.0.0.1',
-      `--unsafely-treat-insecure-origin-as-secure=http://ferrode.test:${PORT}`,
-    ],
-  });
+const S = OUT;
+const b = await chromium.launch({
+  args: [
+    '--autoplay-policy=no-user-gesture-required',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--host-resolver-rules=MAP ferrode.test 127.0.0.1',
+    `--unsafely-treat-insecure-origin-as-secure=http://ferrode.test:${PORT}`,
+  ],
+});
 let bad = 0;
 const ok = (n, c, x = '') => {
   if (!c) bad++;
   console.log(c ? 'ok ' : 'NG ', n, c ? '' : x);
 };
-const A = [1, 2].map(i => readFileSync(new URL(`./replies/a${i}.txt`, import.meta.url), 'utf8')),
-  only = process.argv[2];
+const A = [1, 2].map(i => readFileSync(new URL(`./replies/a${i}.txt`, import.meta.url), 'utf8'));
+const only = process.argv[2];
 const mk = async (w, h, scheme, mode = 'ok') => {
-  const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme }),
-    p = await c.newPage();
+  const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme });
+  const p = await c.newPage();
   p.on('pageerror', e => {
     bad++;
     console.log('ERR', e.stack.slice(0, 300));
@@ -69,11 +69,11 @@ const mk = async (w, h, scheme, mode = 'ok') => {
   await p.waitForTimeout(700);
   return p;
 };
-const msg = p => p.textContent('#msg'),
-  code = p => p.inputValue('#code'),
-  W = (p, t = 120) => p.waitForTimeout(t),
-  line = p => p.textContent('#pull .line'),
-  names = p => p.$$eval('#magnet .tag', l => l.length);
+const msg = p => p.textContent('#msg');
+const code = p => p.inputValue('#code');
+const W = (p, t = 120) => p.waitForTimeout(t);
+const line = p => p.textContent('#pull .line');
+const names = p => p.$$eval('#magnet .tag', l => l.length);
 const me = p =>
   p
     .locator('#magnet .me')
@@ -81,10 +81,10 @@ const me = p =>
     .then(r => [r.x + r.width / 2, r.y + r.height / 2]);
 const tag = (p, i) =>
   p.evaluate(i => {
-    const t = document.querySelectorAll('#magnet .tag')[i],
-      s = document.querySelector('#magnet .stage').getBoundingClientRect(),
-      r = t.getBoundingClientRect(),
-      L = t.style.right !== '';
+    const t = document.querySelectorAll('#magnet .tag')[i];
+    const s = document.querySelector('#magnet .stage').getBoundingClientRect();
+    const r = t.getBoundingClientRect();
+    const L = t.style.right !== '';
     return [L ? r.right + 10 + R() : r.left - 10 - R(), r.top + r.height / 2];
     function R() {
       return s.width < 700 ? 27 : Math.max(34, Math.min(50, s.height * 0.095));

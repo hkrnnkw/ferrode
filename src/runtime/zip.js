@@ -12,8 +12,8 @@ function crc32(data) {
 
 /** @param {string} name 英数字の名前 @param {Uint8Array} data @returns {Uint8Array[]} つなげると ZIP になる断片 */
 export function zipOne(name, data, when = new Date()) {
-  const label = new TextEncoder().encode(name),
-    crc = crc32(data);
+  const label = new TextEncoder().encode(name);
+  const crc = crc32(data);
   const time = (when.getHours() << 11) | (when.getMinutes() << 5) | (when.getSeconds() >> 1);
   const date = ((when.getFullYear() - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
   const pack = fields => {

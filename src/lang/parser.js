@@ -101,8 +101,8 @@ class Reader {
   }
   name(what) {
     this.ws();
-    const from = this.pos,
-      m = this.re(NAME);
+    const from = this.pos;
+    const m = this.re(NAME);
     if (!m) this.fail(`Expected ${what}`);
     return { v: m[0], from, to: this.pos };
   }
@@ -115,15 +115,15 @@ const KIND = { '[': 'group', '<': 'alt', '{': 'pick' };
 
 /** カンマで重ねた並び */
 function readStack(r, stop) {
-  const from = r.pos,
-    items = [readSeq(r, stop)];
+  const from = r.pos;
+  const items = [readSeq(r, stop)];
   while (r.eat(',')) items.push(readSeq(r, stop));
   return items.length === 1 ? items[0] : { k: 'stack', items, from, to: r.pos };
 }
 
 function readSeq(r, stop) {
-  const items = [],
-    start = r.ws().pos;
+  const items = [];
+  const start = r.ws().pos;
   for (;;) {
     r.ws();
     const c = r.ch;
@@ -166,8 +166,8 @@ function readSeq(r, stop) {
 
 /** 音 1 つに付く修飾 *n /n (k,n) ? @n !n を読む */
 function weigh(r, node) {
-  let w = 1,
-    copies = 1;
+  let w = 1;
+  let copies = 1;
   for (;;) {
     const from = r.pos;
     if (r.eat('*')) node = { k: 'fast', node, arg: readFactor(r), from: node.from, to: r.pos };
@@ -194,8 +194,8 @@ function weigh(r, node) {
 }
 
 function readPositive(r, op) {
-  const from = r.pos,
-    m = r.re(NUM);
+  const from = r.pos;
+  const m = r.re(NUM);
   if (!m || Number(m[0]) <= 0) r.fail(`"${op}" needs a positive number after it`, from);
   return Number(m[0]);
 }
@@ -209,8 +209,8 @@ function readFactor(r) {
 }
 
 function readAtom(r) {
-  const from = r.pos,
-    open = r.ch;
+  const from = r.pos;
+  const open = r.ch;
   if (CLOSE[open]) {
     r.pos++;
     const body = readStack(r, CLOSE[open]);
@@ -233,16 +233,16 @@ function readAtom(r) {
   }
   if ((m = r.re(NOTE))) return { k: 'note', v: noteToMidi(m[1], m[2], m[3]), from, to: r.pos };
   if ((m = r.re(NAME))) {
-    const v = m[0],
-      to = r.pos;
+    const v = m[0];
+    const to = r.pos;
     if (v === 'x' || v === 'X') return { k: 'hit', v: v === 'X' ? 1.3 : 1, from, to };
     if (SIGNALS.has(v)) {
       const args = [];
       if (r.eat('(')) {
         do {
           r.ws();
-          const f = r.pos,
-            n = r.re(NUM);
+          const f = r.pos;
+          const n = r.re(NUM);
           if (!n) r.fail(`${v}(low, high, bars) takes numbers`, f);
           args.push(Number(n[0]));
           r.ws();
@@ -269,9 +269,9 @@ function readStages(r, stop) {
     const args = [];
     for (const kind of kinds) {
       r.ws();
-      const optional = kind.endsWith('?'),
-        from = r.pos,
-        c = r.ch;
+      const optional = kind.endsWith('?');
+      const from = r.pos;
+      const c = r.ch;
       const none = !c || c === '|' || c === ')';
       if (none) {
         if (optional) break;
@@ -292,8 +292,8 @@ function readStages(r, stop) {
       } else if (base === 'part') {
         // もう一つの並び。トラックの行と同じように、音の並びから始まる
         if (!r.eat('(')) r.fail(`Wrap the other pattern of ${n.v} in ( ) (${usage(n.v)})`, from);
-        const head = readStack(r, ')'),
-          stages = readStages(r, ')');
+        const head = readStack(r, ')');
+        const stages = readStages(r, ')');
         if (!r.eat(')')) r.fail('"(" is not closed', from);
         args.push({ k: 'part', head, stages });
       } else if (base === 'word') {
@@ -321,8 +321,8 @@ function readStages(r, stop) {
     const named = [];
     for (;;) {
       r.ws();
-      const from = r.pos,
-        m = r.re(NAMED);
+      const from = r.pos;
+      const m = r.re(NAMED);
       if (!m) break;
       const to = r.pos - 1;
       if (Object.hasOwn(STAGES, n.v)) r.fail(`${n.v} takes no named arguments (${usage(n.v)})`, from, to);
@@ -427,8 +427,8 @@ function readBody(r) {
   const binds = [];
   for (;;) {
     r.ws();
-    const from = r.pos,
-      m = r.re(NAME);
+    const from = r.pos;
+    const m = r.re(NAME);
     r.ws();
     if (!m || r.ch !== '=') {
       r.pos = from;
@@ -462,8 +462,8 @@ function readParams(r, needDefault) {
     let value;
     if (r.eat('=')) {
       r.ws();
-      const f = r.pos,
-        v = r.re(NUM);
+      const f = r.pos;
+      const v = r.re(NUM);
       if (!v) r.fail('The default must be a number', f);
       value = Number(v[0]);
     } else if (needDefault) r.fail(`The argument ${p.v} needs a default, for example ${p.v}=1`, p.from, p.to);
@@ -514,8 +514,8 @@ export function split(src) {
 function readImport(r) {
   const word = what => {
     r.ws();
-    const from = r.pos,
-      m = r.re(PATH);
+    const from = r.pos;
+    const m = r.re(PATH);
     if (!m)
       r.fail(
         /["'{(]/.test(r.ch)
@@ -528,8 +528,8 @@ function readImport(r) {
   const list = [word('a file after import, for example import synths/lead')];
   while (r.ws().eat(',')) list.push(word('a name after ","'));
   r.ws();
-  let names = null,
-    path = list[0];
+  let names = null;
+  let path = list[0];
   if (r.ch) {
     const f = word('from');
     if (f.v !== 'from')
@@ -546,8 +546,8 @@ const TRACK = /([-!]?)[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/uy;
 
 /** @returns {{ statements: object[], errors: LangError[] }} */
 export function parse(src) {
-  const statements = [],
-    errors = [];
+  const statements = [];
+  const errors = [];
   for (const { from, end } of split(src)) {
     const r = new Reader(src, from, end);
     let track = null;
@@ -556,8 +556,8 @@ export function parse(src) {
       if (m) {
         track = m[2];
         const nameFrom = from + m[0].indexOf(m[2]);
-        const head = readStack(r),
-          headTo = r.done;
+        const head = readStack(r);
+        const headTo = r.done;
         const stages = readStages(r);
         statements.push({
           type: 'track',
@@ -608,8 +608,8 @@ export function parse(src) {
       } else if (SETTINGS.has(kw.v)) {
         const args = [];
         while (r.ws().ch) {
-          const f = r.pos,
-            m2 = r.re(NUM);
+          const f = r.pos;
+          const m2 = r.re(NUM);
           if (m2) {
             const a = { v: Number(m2[0]), from: f };
             if (r.eat('/')) a.den = readPositive(r, '/');

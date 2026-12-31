@@ -43,8 +43,8 @@ function checkFxName({ name, from, to }, params, synths) {
 export const BUILTIN = (() => {
   const { statements, errors } = parse(PRELUDE);
   if (errors.length) throw errors[0];
-  const fns = new Map(),
-    of = t => statements.filter(s => s.type === t);
+  const fns = new Map();
+  const of = t => statements.filter(s => s.type === t);
   for (const s of of('fn')) fns.set(s.name, defineFn(s, fns));
   return {
     fns,
@@ -73,16 +73,16 @@ export const attempts = (errors, failed) => (owner, f) => {
  *   broken は、書いてはあるが使えない音色
  */
 export function define({ statements, errors, prev, get, files }) {
-  const failed = new Set(errors.map(e => e.owner).filter(Boolean)),
-    attempt = attempts(errors, failed),
-    of = t => statements.filter(s => s.type === t);
+  const failed = new Set(errors.map(e => e.owner).filter(Boolean));
+  const attempt = attempts(errors, failed);
+  const of = t => statements.filter(s => s.type === t);
   const scope = {
-      fns: new Map(BUILTIN.fns),
-      synths: new Map(BUILTIN.synths),
-      fx: new Map(BUILTIN.fx),
-      broken: new Set(),
-    },
-    own = { fn: new Map(), synth: new Map(), fx: new Map() };
+    fns: new Map(BUILTIN.fns),
+    synths: new Map(BUILTIN.synths),
+    fx: new Map(BUILTIN.fx),
+    broken: new Set(),
+  };
+  const own = { fn: new Map(), synth: new Map(), fx: new Map() };
   const lost = kind => [...failed].filter(f => f.startsWith(`${kind} `)).map(f => f.slice(kind.length + 1));
 
   const brought = new Map();
@@ -169,9 +169,9 @@ function bring(st, { files, get, scope, brought }) {
   });
   st.paths = found;
   const add = (m, kind, name, at) => {
-    const def = m.own[kind].get(name),
-      key = `${kind} ${name}`,
-      was = brought.get(key);
+    const def = m.own[kind].get(name);
+    const key = `${kind} ${name}`;
+    const was = brought.get(key);
     if (was && was.def !== def)
       throw new LangError(
         `"${name}" already comes from ${was.path}. Import only what you need, like import ${name} from ${m.path}`,
@@ -212,8 +212,8 @@ let count = 0;
 export function link(files, prev = null) {
   const hit = MEMO.get(files);
   if (hit && (!prev || prev.id === hit.id || prev.id === hit.after)) return hit;
-  const made = new Map(),
-    open = [];
+  const made = new Map();
+  const open = [];
   const get = path => {
     if (made.has(path)) return made.get(path);
     if (open.includes(path))
@@ -222,9 +222,9 @@ export function link(files, prev = null) {
         0,
       );
     open.push(path);
-    const src = files.get(path),
-      { statements, errors } = parse(src),
-      mine = statements.filter(s => s.type === 'import' || DEFS.includes(s.type));
+    const src = files.get(path);
+    const { statements, errors } = parse(src);
+    const mine = statements.filter(s => s.type === 'import' || DEFS.includes(s.type));
     for (const s of statements)
       if (!mine.includes(s))
         errors.push(
@@ -274,10 +274,10 @@ export function pointOut(errors, modules, self = null) {
     for (const e of errors) {
       const name = /^(?:No (?:transform, sound, fx or parameter|sound|function) named )?"(.+?)"/.exec(e.message)?.[1];
       if (!name || !/^No |is not defined/.test(e.message)) continue;
-      const fns = /function|not defined/.test(e.message),
-        m = [...modules.values()].find(
-          x => x.path !== self && (fns ? ['fn'] : ['synth', 'fx']).some(k => x.own[k].has(name)),
-        );
+      const fns = /function|not defined/.test(e.message);
+      const m = [...modules.values()].find(
+        x => x.path !== self && (fns ? ['fn'] : ['synth', 'fx']).some(k => x.own[k].has(name)),
+      );
       if (m) e.message = `"${name}" is in ${m.path}. To use it here, add the line: import ${m.path}`;
     }
 }

@@ -22,8 +22,8 @@ const sound = code => {
   let s = it.next();
   while (!s.done) s = it.next();
   const x = s.value.left;
-  let all = 0,
-    edge = 0;
+  let all = 0;
+  let edge = 0;
   for (let i = 1; i < x.length; i++) {
     assert.ok(Number.isFinite(x[i]));
     all += x[i] ** 2;
@@ -33,12 +33,12 @@ const sound = code => {
 };
 
 test('density: 少しずつ動かすと、音も一つずつ出入りする', () => {
-  const line = 'a: 0 . 3 . 5 5 . 7 | acid',
-    own = at(line);
+  const line = 'a: 0 . 3 . 5 5 . 7 | acid';
+  const own = at(line);
   let last = null;
   for (let d = -1; d <= 1.001; d += 0.05) {
-    const v = Math.round(d * 100) / 100,
-      now = v ? at(`${line} | density ${v}`) : own;
+    const v = Math.round(d * 100) / 100;
+    const now = v ? at(`${line} | density ${v}`) : own;
     if (last)
       assert.ok(
         last.every(t => now.includes(t)),
@@ -80,12 +80,12 @@ test('頼み方は、円の位置と Strange から決まる', () => {
   assert.match(wishOf(0, 0, 0.9), /^Vary .*Break an expectation/s);
 });
 test('toward: 二つの並びの拍がかみ合わなくても、途中で無音にならない', () => {
-  const line = a => `a: [. x]*4 | hh | swing 0.2 8 | toward ${a} (. x . x | cp)`,
-    clap = at('a: . x . x | cp');
+  const line = a => `a: [. x]*4 | hh | swing 0.2 8 | toward ${a} (. x . x | cp)`;
+  const clap = at('a: . x . x | cp');
   let least = Infinity;
   for (let i = 0; i <= 20; i++) {
-    const now = at(line(i / 20)),
-      hats = now.filter(t => !clap.includes(t)).length;
+    const now = at(line(i / 20));
+    const hats = now.filter(t => !clap.includes(t)).length;
     assert.ok(now.length > 0, `${i / 20}`);
     assert.ok(hats <= least, `${i / 20}`); // 元の音は、減る一方で戻らない
     least = hats;

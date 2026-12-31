@@ -2,8 +2,8 @@ import { PORT, OUT } from './env.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 async function launchEn(o) {
-  const b = await chromium.launch(o),
-    n = b.newPage.bind(b);
+  const b = await chromium.launch(o);
+  const n = b.newPage.bind(b);
   b.newPage = async x => {
     const p = await n(x);
     await p.addInitScript(() => {
@@ -21,9 +21,9 @@ async function launchEn(o) {
   };
   return b;
 }
-const S = OUT,
-  b = await launchEn({ args: ['--autoplay-policy=no-user-gesture-required'] }),
-  errs = [];
+const S = OUT;
+const b = await launchEn({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const errs = [];
 let bad = 0;
 const eq = (n, a, w) => {
   const ok = JSON.stringify(a) === JSON.stringify(w);
@@ -31,8 +31,8 @@ const eq = (n, a, w) => {
   console.log(ok ? 'ok  ' : 'BAD ', n, ok ? '' : JSON.stringify(a) + ' want ' + JSON.stringify(w));
 };
 const open = async o => {
-  const c = await b.newContext(o),
-    p = await c.newPage();
+  const c = await b.newContext(o);
+  const p = await c.newPage();
   p.on('pageerror', e => errs.push(e.stack));
   await p.goto(`http://localhost:${PORT}/`);
   await p.waitForTimeout(500);
@@ -44,12 +44,12 @@ await p.keyboard.press('Control+a');
 await p.keyboard.insertText('tempo 300\nk: bd*4\nm: <0 1 2 3 4 5 6 7> | pluck\n');
 await p.keyboard.press('Escape');
 await p.keyboard.press('Control+Shift+Enter');
-const src = await p.inputValue('#code'),
-  bar = () => p.evaluate(() => Number(document.querySelector('#pos').firstChild.data)),
-  msg = () => p.textContent('#msg');
+const src = await p.inputValue('#code');
+const bar = () => p.evaluate(() => Number(document.querySelector('#pos').firstChild.data));
+const msg = () => p.textContent('#msg');
 const seen = async ms => {
-  const s = new Set(),
-    t = Date.now();
+  const s = new Set();
+  const t = Date.now();
   while (Date.now() - t < ms) {
     s.add(await bar());
     await p.waitForTimeout(25);
@@ -60,9 +60,9 @@ const until = async f => {
   for (let i = 0; i < 400 && !f(await bar()); i++) await p.waitForTimeout(15);
 };
 const ruler = async (i, j) => {
-  const r = await p.locator('#ruler').boundingBox(),
-    x = k => r.x + (r.width * (k + 0.5)) / 4,
-    y = r.y + 15;
+  const r = await p.locator('#ruler').boundingBox();
+  const x = k => r.x + (r.width * (k + 0.5)) / 4;
+  const y = r.y + 15;
   await p.mouse.move(x(i), y);
   await p.mouse.down();
   if (j !== undefined) await p.mouse.move(x(j), y, { steps: 4 });
@@ -83,8 +83,8 @@ await p.keyboard.press('Control+Shift+Period');
 eq('キーで外す', await msg(), 'Loop off');
 await until(b => b >= 6);
 await p.click('#loop [value="1"]');
-const m = await msg(),
-  n = Number(m.match(/\d+/)[0]);
+const m = await msg();
+const n = Number(m.match(/\d+/)[0]);
 await p.waitForTimeout(900);
 eq('いまの1小節 ' + m, await seen(1800), [n]);
 await p.click('#loop [value="4"]');

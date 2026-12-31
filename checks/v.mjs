@@ -2,8 +2,8 @@ import { PORT, OUT } from './env.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 async function launchEn(o) {
-  const b = await chromium.launch(o),
-    n = b.newPage.bind(b);
+  const b = await chromium.launch(o);
+  const n = b.newPage.bind(b);
   b.newPage = async x => {
     const p = await n(x);
     await p.addInitScript(() => {
@@ -13,9 +13,9 @@ async function launchEn(o) {
   };
   return b;
 }
-const S = OUT,
-  b = await launchEn({ args: ['--autoplay-policy=no-user-gesture-required'] }),
-  errs = [];
+const S = OUT;
+const b = await launchEn({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const errs = [];
 const mk = async (n, w, h, scheme, f) => {
   const p = await b.newPage({ viewport: { width: w, height: h }, colorScheme: scheme });
   p.on('pageerror', e => errs.push(n + ' ' + e.stack.slice(0, 300)));

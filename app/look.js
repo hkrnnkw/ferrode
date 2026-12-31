@@ -2,8 +2,8 @@
 
 import { ICONS } from './icons.js';
 
-const KEY = 'ferrode.look',
-  root = document.documentElement;
+const KEY = 'ferrode.look';
+const root = document.documentElement;
 const LOOKS = [
   ['auto', 'Auto', 'Follow this device'],
   ['light', 'Light', 'Light'],
@@ -11,8 +11,8 @@ const LOOKS = [
 ];
 
 export function buildLook(box) {
-  let look = 'auto',
-    outer = root.dataset.outer || null; // outer は、このページを表示している側の指定
+  let look = 'auto';
+  let outer = root.dataset.outer || null; // outer は、このページを表示している側の指定
   try {
     look =
       localStorage.getItem(KEY) ?? localStorage.getItem('temper.look') ?? localStorage.getItem('frond.look') ?? 'auto';
@@ -34,8 +34,8 @@ export function buildLook(box) {
     apply();
   });
   for (const [value, name, title] of LOOKS) {
-    const b = document.createElement('button'),
-      s = document.createElement('span');
+    const b = document.createElement('button');
+    const s = document.createElement('span');
     b.value = value;
     b.title = title;
     b.innerHTML = ICONS[value];

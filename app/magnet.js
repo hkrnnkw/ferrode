@@ -12,8 +12,8 @@ import { analyze } from '../src/lang/assist.js';
 import { Sand } from './sand.js';
 import { dial, shape, compare, range, TURN } from './dial.js';
 
-const SIDES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] },
-  WORDS = { left: 'Darker', right: 'Brighter', up: 'Busier', down: 'Simpler' };
+const SIDES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+const WORDS = { left: 'Darker', right: 'Brighter', up: 'Busier', down: 'Simpler' };
 const EMPTY = { events: () => [] };
 const el = (tag, cls, ...kids) => {
   const e = document.createElement(tag);
@@ -25,9 +25,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** そのトラックだけを鳴らして、明るさ(高い成分の割合)と音の数を測る */
 async function listen(program, name) {
-  const t = program.tracks.get(name),
-    solo = Object.assign(Object.create(Object.getPrototypeOf(program)), program),
-    rate = 22050;
+  const t = program.tracks.get(name);
+  const solo = Object.assign(Object.create(Object.getPrototypeOf(program)), program);
+  const rate = 22050;
   Object.assign(solo, {
     _controls: undefined,
     song: null,
@@ -37,10 +37,10 @@ async function listen(program, name) {
       [name, { ...t, mute: false, solo: false, route: { ...t.route, to: null, sends: [], duck: null } }],
     ]),
   });
-  const count = program.events(F(0), F(4), { all: true, curves: false }).filter(e => e.track === name).length,
-    it = renderSteps(solo, { bars: TURN, sampleRate: rate, tail: 0 });
-  let s = it.next(),
-    at = performance.now();
+  const count = program.events(F(0), F(4), { all: true, curves: false }).filter(e => e.track === name).length;
+  const it = renderSteps(solo, { bars: TURN, sampleRate: rate, tail: 0 });
+  let s = it.next();
+  let at = performance.now();
   while (!s.done) {
     if (performance.now() - at > 10) {
       await new Promise(r => setTimeout(r));
@@ -49,8 +49,8 @@ async function listen(program, name) {
     s = it.next();
   }
   const x = s.value.left;
-  let all = 0,
-    edge = 0;
+  let all = 0;
+  let edge = 0;
   for (let i = 1; i < x.length; i++) {
     all += x[i] * x[i];
     edge += (x[i] - x[i - 1]) ** 2;
@@ -213,8 +213,8 @@ export class Magnet {
     this.rebase();
   }
   rebase() {
-    const src = this.hooks.base(),
-      line = this.name && this.hooks.line(this.name);
+    const src = this.hooks.base();
+    const line = this.name && this.hooks.line(this.name);
     const changed = this.line !== line;
     this.line = line;
     this.takes = this.takes
@@ -254,16 +254,16 @@ export class Magnet {
       }
     }
     if (this.takes.length || !this.name) this.home(); // 案を待つ間は、いま作った音のまま聞いていられる
-    const ctl = (this.busy = new AbortController()),
-      src = this.hooks.base(),
-      scene = this.hooks.scene();
+    const ctl = (this.busy = new AbortController());
+    const src = this.hooks.base();
+    const scene = this.hooks.scene();
     Object.assign(this, { takes: [], near: [], asked: label, where: { ...this.where, scene } });
     this.list();
     this.layout();
     this.breathe();
     this.hooks.say('Claude is listening to the tune. This can take up to a minute');
-    let read = 0,
-      chain = Promise.resolve();
+    let read = 0;
+    let chain = Promise.resolve();
     const seen = new Set();
     const take = (text, done) => {
       if (this.busy !== ctl) return;
@@ -364,26 +364,26 @@ export class Magnet {
   }
   /** 待っている間は、頼んだ方向への引きがゆっくり強弱する */
   breathe() {
-    const t0 = performance.now(),
-      f = now => {
-        if (!this.busy) {
-          this.wait = 0;
-          this.paint();
-          return;
-        }
-        this.wait = calm.matches ? 1 : 1 + 0.45 * Math.sin((now - t0) / 700);
-        if (this.shown) this.paint();
-        setTimeout(() => requestAnimationFrame(f), 30);
-      };
+    const t0 = performance.now();
+    const f = now => {
+      if (!this.busy) {
+        this.wait = 0;
+        this.paint();
+        return;
+      }
+      this.wait = calm.matches ? 1 : 1 + 0.45 * Math.sin((now - t0) / 700);
+      if (this.shown) this.paint();
+      setTimeout(() => requestAnimationFrame(f), 30);
+    };
     requestAnimationFrame(f);
   }
 
   /* ---------- 置き場所 ---------- */
 
   measure() {
-    const w = this.stage.clientWidth,
-      h = this.stage.clientHeight,
-      small = w < 700;
+    const w = this.stage.clientWidth;
+    const h = this.stage.clientHeight;
+    const small = w < 700;
     Object.assign(this, {
       w,
       h,
@@ -395,16 +395,16 @@ export class Magnet {
   }
   /** 中心から angle の向きへ、枠に届くまでの距離 */
   room(angle) {
-    const mx = this.w / 2 - (this.small ? 62 : this.w < 1100 ? 250 : 310),
-      my = this.h / 2 - this.r - (this.small ? 94 : 52),
-      c = Math.abs(Math.cos(angle)),
-      s = Math.abs(Math.sin(angle));
+    const mx = this.w / 2 - (this.small ? 62 : this.w < 1100 ? 250 : 310);
+    const my = this.h / 2 - this.r - (this.small ? 94 : 52);
+    const c = Math.abs(Math.cos(angle));
+    const s = Math.abs(Math.sin(angle));
     return Math.min(c > 1e-3 ? mx / c : Infinity, s > 1e-3 ? my / s : Infinity);
   }
   /** (x, y) に置いた案が、説明も含めて占める範囲 [左, 上, 右, 下] */
   area(x, y, note) {
-    const r = this.r + 8,
-      long = [...note].reduce((n, c) => n + (c > '\u2fff' ? 15.5 : 8), 8);
+    const r = this.r + 8;
+    const long = [...note].reduce((n, c) => n + (c > '\u2fff' ? 15.5 : 8), 8);
     if (this.small) {
       const t = 14 + Math.ceil(long / 124) * 17;
       return [x - 66, y - (y < 0 ? r + t : r), x + 66, y + (y < 0 ? r : r + t)];
@@ -417,47 +417,47 @@ export class Magnet {
       this.told();
       return;
     }
-    const base = this.hooks.draw().program ?? EMPTY,
-      was = this.name ? shape(base, this.name, 0) : [],
-      done = [],
-      hw = this.w / 2,
-      hh = this.h / 2;
-    const half = this.small ? 48 : 70,
-      keep = [
-        [-half, -hh, half, -hh + 46],
-        [-half, hh - 46, half, hh],
-        [-hw, -60, -hw + 46, 60],
-        [hw - 46, -60, hw, 60],
-      ];
+    const base = this.hooks.draw().program ?? EMPTY;
+    const was = this.name ? shape(base, this.name, 0) : [];
+    const done = [];
+    const hw = this.w / 2;
+    const hh = this.h / 2;
+    const half = this.small ? 48 : 70;
+    const keep = [
+      [-half, -hh, half, -hh + 46],
+      [-half, hh - 46, half, hh],
+      [-hw, -60, -hw + 46, 60],
+      [hw - 46, -60, hw, 60],
+    ];
     for (const t of this.takes) {
-      const now = shape(t.program, t.name, 0),
-        far = compare(was, now).ratio,
-        o = this.own;
+      const now = shape(t.program, t.name, 0);
+      const far = compare(was, now).ratio;
+      const o = this.own;
       if (t.want === undefined || this.own !== t.from) {
-        const x = o?.bright && t.heard?.bright ? Math.log2(t.heard.bright / o.bright) / 1.1 : 0,
-          y = o?.count && t.heard?.count ? -Math.log2(t.heard.count / o.count) : 0;
+        const x = o?.bright && t.heard?.bright ? Math.log2(t.heard.bright / o.bright) / 1.1 : 0;
+        const y = o?.count && t.heard?.count ? -Math.log2(t.heard.count / o.count) : 0;
         t.want = Math.hypot(x, y) > 0.08 ? Math.atan2(y, x) : -0.6 + (this.takes.indexOf(t) * Math.PI) / 2;
         t.from = this.own;
       }
       // 測った向きを中心に、四辺の言葉や先に置いた案と重ならない所を探す
       let best = Infinity;
       for (let i = 0; i < 64; i++) {
-        const a = t.want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.1,
-          lo = this.R + this.r + 26,
-          hi = Math.max(lo, this.room(a));
+        const a = t.want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.1;
+        const lo = this.R + this.r + 26;
+        const hi = Math.max(lo, this.room(a));
         for (const k of [this.name ? Math.min(1, 0.25 + far * 0.75) : 0.8, 0.6, 1]) {
-          const d = lo + (hi - lo) * k,
-            x = Math.cos(a) * d,
-            y = Math.sin(a) * d,
-            box = this.area(x, y, t.note),
-            hit = [...keep, ...done].reduce(
-              (n, b) =>
-                n +
-                Math.max(0, Math.min(box[2], b[2]) - Math.max(box[0], b[0])) *
-                  Math.max(0, Math.min(box[3], b[3]) - Math.max(box[1], b[1])),
-              0,
-            ),
-            cost = (hit > 0) * 10 + hit / 500 + Math.ceil(i / 2) * 0.1 + (k === 1 || k === 0.6) * 0.3;
+          const d = lo + (hi - lo) * k;
+          const x = Math.cos(a) * d;
+          const y = Math.sin(a) * d;
+          const box = this.area(x, y, t.note);
+          const hit = [...keep, ...done].reduce(
+            (n, b) =>
+              n +
+              Math.max(0, Math.min(box[2], b[2]) - Math.max(box[0], b[0])) *
+                Math.max(0, Math.min(box[3], b[3]) - Math.max(box[1], b[1])),
+            0,
+          );
+          const cost = (hit > 0) * 10 + hit / 500 + Math.ceil(i / 2) * 0.1 + (k === 1 || k === 0.6) * 0.3;
           if (cost < best) {
             best = cost;
             Object.assign(t, { x, y, box });
@@ -468,16 +468,16 @@ export class Magnet {
     }
     this.labels.replaceChildren(
       ...this.takes.map((t, i) => {
-        const b = el('button', 'tag'),
-          left = !this.small && t.x < 0;
+        const b = el('button', 'tag');
+        const left = !this.small && t.x < 0;
         b.append(t.note || '…');
         b.onclick = () => this.glide([t.x, t.y]);
         b.setAttribute('aria-label', t.note);
         b.dataset.i = i;
         // 狭い画面では、中央から見て外側の上か下に置く。引き寄せた円に隠れない
-        const half = 70,
-          x = Math.max(half, Math.min(this.w - half, this.w / 2 + t.x)),
-          up = t.y < 0;
+        const half = 70;
+        const x = Math.max(half, Math.min(this.w - half, this.w / 2 + t.x));
+        const up = t.y < 0;
         Object.assign(
           b.style,
           this.small
@@ -514,14 +514,14 @@ export class Magnet {
   /** 円が案に重なる分だけ、案の説明を外へ逃がす */
   dodge() {
     this.boxes = this.spots?.map((s, i) => {
-      const t = this.takes[i],
-        b = this.labels.children[i];
+      const t = this.takes[i];
+      const b = this.labels.children[i];
       if (!t || !b) return s;
       const push = Math.min(
-          this.R - this.r,
-          Math.max(0, this.R + this.r - Math.hypot(this.p[0] - t.x, this.p[1] - t.y)),
-        ),
-        [x, y] = this.small ? [0, Math.sign(t.y) * push] : [(t.x < 0 ? -1 : 1) * push, 0];
+        this.R - this.r,
+        Math.max(0, this.R + this.r - Math.hypot(this.p[0] - t.x, this.p[1] - t.y)),
+      );
+      const [x, y] = this.small ? [0, Math.sign(t.y) * push] : [(t.x < 0 ? -1 : 1) * push, 0];
       b.style.translate = `${x}px ${y}px`;
       return [s[0] + x, s[1] + y, s[2], s[3]];
     });
@@ -561,10 +561,10 @@ export class Magnet {
       }
     });
     this.stage.addEventListener('click', e => {
-      const r = this.stage.getBoundingClientRect(),
-        x = e.clientX - r.left - this.w / 2,
-        y = e.clientY - r.top - this.h / 2,
-        t = this.takes.find(t => Math.hypot(t.x - x, t.y - y) < this.r * 1.2);
+      const r = this.stage.getBoundingClientRect();
+      const x = e.clientX - r.left - this.w / 2;
+      const y = e.clientY - r.top - this.h / 2;
+      const t = this.takes.find(t => Math.hypot(t.x - x, t.y - y) < this.r * 1.2);
       if (t && !e.target.closest('.tag, .side')) this.glide([t.x, t.y]);
     });
   }
@@ -579,20 +579,20 @@ export class Magnet {
   }
   /** 端の言葉を押した。もう一方の軸はそのままで、その方向へ少しずつ進む */
   nudge(side) {
-    const [dx, dy] = SIDES[side],
-      [rx, ry] = this.span,
-      step = (v, room, d) => (d ? Math.max(-room, Math.min(room, v + (d * room) / 3)) : v);
+    const [dx, dy] = SIDES[side];
+    const [rx, ry] = this.span;
+    const step = (v, room, d) => (d ? Math.max(-room, Math.min(room, v + (d * room) / 3)) : v);
     this.glide([step(this.p[0], rx, dx), step(this.p[1], ry, dy)], 300);
   }
   to(x, y) {
     this.stir = performance.now();
-    const mx = this.w / 2 - 40,
-      my = this.h / 2 - 40;
+    const mx = this.w / 2 - 40;
+    const my = this.h / 2 - 40;
     this.p = [Math.max(-mx, Math.min(mx, x)), Math.max(-my, Math.min(my, y))];
-    const snap = this.r * 0.55,
-      gap = t => Math.hypot(this.p[0] - t.x, this.p[1] - t.y),
-      hit = this.takes.findIndex(t => gap(t) < snap),
-      here = Math.hypot(...this.p) < snap * 0.7;
+    const snap = this.r * 0.55;
+    const gap = t => Math.hypot(this.p[0] - t.x, this.p[1] - t.y);
+    const hit = this.takes.findIndex(t => gap(t) < snap);
+    const here = Math.hypot(...this.p) < snap * 0.7;
     const near = this.takes.map((t, i) =>
       here
         ? 0
@@ -601,13 +601,13 @@ export class Magnet {
           : Math.round(Math.max(0, Math.min(0.99, 1 - (gap(t) - snap) / (Math.hypot(t.x, t.y) - snap))) * 100) / 100,
     );
     // 円の位置そのものが音を変える。案に近づくほど、案の音に場所をゆずる
-    const left = 1 - Math.max(0, ...near),
-      pull = (v, room) => {
-        const a = Math.max(-1, Math.min(1, v / room)) * left;
-        return here || !this.name || this.brief || Math.abs(a) < 0.04 ? 0 : Math.round(a * 100) / 100;
-      };
-    const [rx, ry] = this.span,
-      force = [pull(this.p[0], rx), pull(-this.p[1], ry)];
+    const left = 1 - Math.max(0, ...near);
+    const pull = (v, room) => {
+      const a = Math.max(-1, Math.min(1, v / room)) * left;
+      return here || !this.name || this.brief || Math.abs(a) < 0.04 ? 0 : Math.round(a * 100) / 100;
+    };
+    const [rx, ry] = this.span;
+    const force = [pull(this.p[0], rx), pull(-this.p[1], ry)];
     const same = near.every((n, i) => n === this.near[i]) && force.every((n, i) => n === this.force[i]);
     this.near = near;
     this.force = force;
@@ -625,15 +625,15 @@ export class Magnet {
   glide([x, y], time = 900) {
     cancelAnimationFrame(this.run);
     if (x || y) this.hooks.wake();
-    const [a, b] = this.p,
-      t0 = performance.now(),
-      ms = calm.matches ? 1 : time,
-      f = now => {
-        const k = Math.min(1, Math.max(0, (now - t0) / ms)),
-          e = k * k * (3 - 2 * k);
-        this.to(a + (x - a) * e, b + (y - b) * e);
-        if (k < 1) this.run = requestAnimationFrame(f);
-      };
+    const [a, b] = this.p;
+    const t0 = performance.now();
+    const ms = calm.matches ? 1 : time;
+    const f = now => {
+      const k = Math.min(1, Math.max(0, (now - t0) / ms));
+      const e = k * k * (3 - 2 * k);
+      this.to(a + (x - a) * e, b + (y - b) * e);
+      if (k < 1) this.run = requestAnimationFrame(f);
+    };
     this.run = requestAnimationFrame(f);
   }
   /** いまの寄せ方を、曲の文字にしたもの */
@@ -643,16 +643,16 @@ export class Magnet {
 
   keep() {
     if (!this.moved) return;
-    const code = this.text,
-      top = this.near.indexOf(Math.max(...this.near)),
-      t = this.takes[top],
-      old = this.name && {
-        name: this.name,
-        code: this.hooks.line(this.name),
-        note: lang === 'ja' ? '前の形' : 'Before',
-        old: true,
-        up: 1,
-      };
+    const code = this.text;
+    const top = this.near.indexOf(Math.max(...this.near));
+    const t = this.takes[top];
+    const old = this.name && {
+      name: this.name,
+      code: this.hooks.line(this.name),
+      note: lang === 'ja' ? '前の形' : 'Before',
+      old: true,
+      up: 1,
+    };
     this.keeping = true;
     this.hooks.keep({ name: this.name ?? t.name, code }, this.where);
     this.keeping = false;
@@ -664,22 +664,22 @@ export class Magnet {
       return;
     }
     // 前の形も磁石として残すので、いつでも引き返せる
-    const near = new Map(this.takes.map((x, i) => [x, this.near[i]])),
-      most = this.w > 1100 && this.h > 500 ? 4 : 3; // 狭い画面では、遠かった案から外す
+    const near = new Map(this.takes.map((x, i) => [x, this.near[i]]));
+    const most = this.w > 1100 && this.h > 500 ? 4 : 3; // 狭い画面では、遠かった案から外す
     const far = [...near]
-        .filter(([x, n]) => !x.old && n < 1)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, most)
-        .map(([x]) => x),
-      rest = this.takes.filter(x => far.includes(x));
+      .filter(([x, n]) => !x.old && n < 1)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, most)
+      .map(([x]) => x);
+    const rest = this.takes.filter(x => far.includes(x));
     this.takes = this.takes.length ? [...rest, old] : [];
     this.line = null;
     this.home(true);
     this.rebase();
   }
   async remeasure() {
-    const own = (this.own = await listen(this.hooks.draw().program, this.name)),
-      list = this.takes;
+    const own = (this.own = await listen(this.hooks.draw().program, this.name));
+    const list = this.takes;
     for (const t of list) t.heard ??= await listen(t.program, t.name);
     if (this.takes === list && this.own === own) this.layout();
   }
@@ -687,8 +687,8 @@ export class Magnet {
   /* ---------- 表示 ---------- */
 
   list() {
-    const names = this.hooks.names(),
-      had = document.activeElement?.closest?.('.rail') && document.activeElement.textContent;
+    const names = this.hooks.names();
+    const had = document.activeElement?.closest?.('.rail') && document.activeElement.textContent;
     this.tabs.replaceChildren(
       ...[...names, null].map(n => {
         const b = el('button', n ? '' : 'part');
@@ -727,12 +727,12 @@ export class Magnet {
 
   /** 下の帯と、中央の数字 */
   told() {
-    const on = this.moved,
-      line = this.name ? this.hooks.line(this.name) : '',
-      text = on ? this.text : (line ?? ''),
-      top = Math.max(0, ...this.near),
-      i = this.near.indexOf(top),
-      t = this.takes[i];
+    const on = this.moved;
+    const line = this.name ? this.hooks.line(this.name) : '';
+    const text = on ? this.text : (line ?? '');
+    const top = Math.max(0, ...this.near);
+    const i = this.near.indexOf(top);
+    const t = this.takes[i];
     this.bar.classList.toggle('on', on);
     this.ok.disabled = this.drop.disabled = !on;
     let at = on ? 0 : text.length;
@@ -745,17 +745,17 @@ export class Magnet {
     this.pct.textContent = pulled ? Math.round(top * 100) : '';
     this.me.setAttribute('aria-label', pulled ? `${Math.round(top * 100)}%` : 'Current sound');
     for (const b of this.labels.children) b.classList.toggle('near', this.near[b.dataset.i] >= 0.5);
-    const [x, y] = this.force,
-      sides = { left: -x, right: x, up: y, down: -y };
+    const [x, y] = this.force;
+    const sides = { left: -x, right: x, up: y, down: -y };
     for (const b of this.compass) {
       const v = Math.round(Math.max(0, sides[b.classList[1]]) * 100);
       if (v) b.dataset.n = v;
       else delete b.dataset.n;
     }
     if (!on) return;
-    const pg = this.hooks.draw().program,
-      d = compare(this.name ? shape(pg, this.name, 0) : [], this.heard(0)),
-      quiet = this.hooks.silent(this.name);
+    const pg = this.hooks.draw().program;
+    const d = compare(this.name ? shape(pg, this.name, 0) : [], this.heard(0));
+    const quiet = this.hooks.silent(this.name);
     this.hooks.say(
       quiet !== null
         ? `${this.name} is silent in ${quiet ? `the scene "${quiet}"` : 'this mix'}, so you will not hear it here`
@@ -773,8 +773,8 @@ export class Magnet {
   heard(bar) {
     const pg = this.hooks.draw().program ?? EMPTY;
     if (!this.moved) return this.name ? shape(pg, this.name, bar) : [];
-    const text = this.text,
-      name = this.name ?? this.takes[this.near.indexOf(Math.max(...this.near))].name;
+    const text = this.text;
+    const name = this.name ?? this.takes[this.near.indexOf(Math.max(...this.near))].name;
     if (this.memo?.text !== text) {
       const src = this.hooks.base();
       this.memo = {
@@ -787,8 +787,8 @@ export class Magnet {
   }
 
   colors() {
-    const css = getComputedStyle(document.documentElement),
-      v = k => css.getPropertyValue(`--${k}`).trim();
+    const css = getComputedStyle(document.documentElement);
+    const v = k => css.getPropertyValue(`--${k}`).trim();
     return (this.c ??= { ink: v('ink'), soft: v('soft'), mine: v('mine'), on: v('on-ink'), spark: v('spark') });
   }
   paint() {
@@ -797,25 +797,25 @@ export class Magnet {
   /** 画面の書き直し。砂鉄は動いたときだけ、針は鳴っている間だけ */
   frame() {
     if (!this.shown || !this.w || !this.front.offsetParent) return;
-    const { program, pos, live } = this.hooks.draw(),
-      bar = Math.floor(pos / TURN) * TURN;
+    const { program, pos, live } = this.hooks.draw();
+    const bar = Math.floor(pos / TURN) * TURN;
     if (this.still && !live && this.last === bar) return;
-    const c = this.colors(),
-      { g, w, h, R, r } = this,
-      d = Math.min(2, devicePixelRatio || 1),
-      X = w / 2,
-      Y = h / 2,
-      [px, py] = this.p;
+    const c = this.colors();
+    const { g, w, h, R, r } = this;
+    const d = Math.min(2, devicePixelRatio || 1);
+    const X = w / 2;
+    const Y = h / 2;
+    const [px, py] = this.p;
     if (!this.still) {
       this.dodge();
       const poles = this.takes.map((t, i) => [X + t.x, Y + t.y, (0.75 + this.near[i] * 1.1) * t.up, this.near[i], r]);
       // 案がまだなければ、四辺が弱い磁石になる。引いた分だけ強く、青くなる。待っている間は、頼んだ方向がゆっくり脈を打つ
-      const [fx, fy] = this.force,
-        still = !fx && !fy;
+      const [fx, fy] = this.force;
+      const still = !fx && !fy;
       if (this.name && !poles.length && !this.brief)
         for (const [k, [x, y]] of Object.entries(SIDES)) {
-          const n = Math.max(0, x * fx - y * fy),
-            beat = this.busy ? this.wait * (still ? 0.42 : n ? 1 : 0) : 0;
+          const n = Math.max(0, x * fx - y * fy);
+          const beat = this.busy ? this.wait * (still ? 0.42 : n ? 1 : 0) : 0;
           poles.push([
             X + x * (w / 2 + 8),
             Y + y * (h / 2 + 8),
@@ -848,10 +848,10 @@ export class Magnet {
     }
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, w, h);
-    const base = this.name ? shape(program ?? EMPTY, this.name, bar) : [],
-      lists = this.takes.map(t => shape(t.program, t.name, bar)),
-      now = this.heard(bar),
-      head = live ? pos : null;
+    const base = this.name ? shape(program ?? EMPTY, this.name, bar) : [];
+    const lists = this.takes.map(t => shape(t.program, t.name, bar));
+    const now = this.heard(bar);
+    const head = live ? pos : null;
     this.takes.forEach((t, i) => {
       const color = this.near[i] >= 0.5 ? c.mine : c.ink;
       dial(g, X + t.x, Y + t.y, r, lists[i], {
@@ -867,10 +867,10 @@ export class Magnet {
     g.beginPath();
     g.arc(X + px, Y + py, R, 0, Math.PI * 2);
     g.fill();
-    const diff = compare(base, now),
-      open = Math.min(1, Math.max(0, ...this.near) / 0.12); // 案に近づくと中央が開いて、数字が入る
-    const top = this.near.indexOf(Math.max(...this.near)),
-      span = range([base, now, ...(open ? [lists[top]] : [])]); // 近い案の高さも含めておき、引いている途中で位置が動かないようにする
+    const diff = compare(base, now);
+    const open = Math.min(1, Math.max(0, ...this.near) / 0.12); // 案に近づくと中央が開いて、数字が入る
+    const top = this.near.indexOf(Math.max(...this.near));
+    const span = range([base, now, ...(open ? [lists[top]] : [])]); // 近い案の高さも含めておき、引いている途中で位置が動かないようにする
     dial(g, X + px, Y + py, R, now, {
       ink: c.on,
       mark: c.spark,

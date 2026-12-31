@@ -10,8 +10,8 @@ const { min, max, abs, exp, tanh, floor, cos, sin, PI, round, pow } = Math;
 /** 数値、または音の長さにわたる値の列を、いまの位置で読む */
 const read = (v, x) => {
   if (typeof v === 'number') return v;
-  const p = min(1, max(0, x)) * (v.length - 1),
-    i = floor(p);
+  const p = min(1, max(0, x)) * (v.length - 1);
+  const i = floor(p);
   return i + 1 < v.length ? v[i] + (v[i + 1] - v[i]) * (p - i) : v[i];
 };
 
@@ -61,18 +61,18 @@ class Voice {
 
   /** a から b までを計算して、トラックの通り道 ch と共通のエコー・残響に足す。鳴り終わったら false */
   render(a, b, bus, ch) {
-    const { ev, sr, inputs, def } = this,
-      p = ev.p,
-      n = b - a;
+    const { ev, sr, inputs, def } = this;
+    const p = ev.p;
+    const n = b - a;
     this.base = this.age - a; // 添字 i のサンプルは、発音から base + i 番目
-    const x0 = this.age / this.len,
-      x1 = (this.age + n) / this.len;
+    const x0 = this.age / this.len;
+    const x1 = (this.age + n) / this.len;
     for (const { name, value } of def.params) {
-      const buf = inputs[name],
-        v = p[name];
+      const buf = inputs[name];
+      const v = p[name];
       if (Array.isArray(v)) {
-        const s = read(v, x0),
-          d = (read(v, x1) - s) / n;
+        const s = read(v, x0);
+        const d = (read(v, x1) - s) / n;
         for (let i = a; i < b; i++) buf[i] = s + d * (i - a);
       } else buf.fill(v ?? value, a, b);
     }
@@ -103,25 +103,25 @@ class Voice {
     this.strip(this.strips[0], this.out, this.mix, a, b, x0, x1);
     if (this.outR) this.strip(this.strips[1], this.outR, this.mixR, a, b, x0, x1);
 
-    const g1 = read(p.gain ?? 1, x1) * ev.vel,
-      g0 = this.g0 ?? read(p.gain ?? 1, x0) * ev.vel;
-    const pan = min(1, max(-1, read(p.pan ?? 0, x0))),
-      pl = cos(((pan + 1) * PI) / 4),
-      pr = sin(((pan + 1) * PI) / 4);
-    const room = read(p.room ?? 0, x0),
-      echo = read(p.echo ?? 0, x0),
-      duck = bus.ducks.get(this.track)?.buf;
-    const fade = 0.005 * sr,
-      x = this.mix,
-      y = this.mixR ?? this.mix;
+    const g1 = read(p.gain ?? 1, x1) * ev.vel;
+    const g0 = this.g0 ?? read(p.gain ?? 1, x0) * ev.vel;
+    const pan = min(1, max(-1, read(p.pan ?? 0, x0)));
+    const pl = cos(((pan + 1) * PI) / 4);
+    const pr = sin(((pan + 1) * PI) / 4);
+    const room = read(p.room ?? 0, x0);
+    const echo = read(p.echo ?? 0, x0);
+    const duck = bus.ducks.get(this.track)?.buf;
+    const fade = 0.005 * sr;
+    const x = this.mix;
+    const y = this.mixR ?? this.mix;
     let peak = 0;
     for (let i = a; i < b; i++) {
       let g = g0 + ((g1 - g0) * (i - a)) / n;
       const left = this.endAt - (this.age + i - a);
       if (left < fade) g *= max(0, left / fade);
-      const L = x[i] * g * pl,
-        R = y[i] * g * pr,
-        m = abs(L) + abs(R);
+      const L = x[i] * g * pl;
+      const R = y[i] * g * pr;
+      const m = abs(L) + abs(R);
       if (!(m < 16)) continue; // 発散した音色が全体を壊さないように
       if (m > peak) peak = m;
       ch.L[i] += L;
@@ -145,15 +145,15 @@ class Voice {
 
   /** どの音色にも付く drive・crush・lpf・hpf */
   strip(s, src, dst, a, b, x0, x1) {
-    const { p } = this.ev,
-      n = b - a;
-    const drive = p.drive !== undefined ? read(p.drive, x0) : 0,
-      crush = p.crush !== undefined ? read(p.crush, x0) : 0;
-    const lpf = p.lpf !== undefined,
-      hpf = p.hpf !== undefined,
-      res = p.res !== undefined ? read(p.res, x0) : 0;
-    const l0 = lpf && read(p.lpf, x0),
-      l1 = lpf && read(p.lpf, x1);
+    const { p } = this.ev;
+    const n = b - a;
+    const drive = p.drive !== undefined ? read(p.drive, x0) : 0;
+    const crush = p.crush !== undefined ? read(p.crush, x0) : 0;
+    const lpf = p.lpf !== undefined;
+    const hpf = p.hpf !== undefined;
+    const res = p.res !== undefined ? read(p.res, x0) : 0;
+    const l0 = lpf && read(p.lpf, x0);
+    const l1 = lpf && read(p.lpf, x1);
     if (hpf) s.hp.set(read(p.hpf, x0), 0);
     for (let i = a; i < b; i++) {
       let v = src[i];
@@ -195,13 +195,13 @@ class Echo {
   run(inL, inR, L, R, n) {
     for (let i = 0; i < n; i++) {
       this.time += (this.goal - this.time) * 0.0002;
-      const p = this.w - this.time + this.n,
-        k = floor(p),
-        f = p - k,
-        a = k % this.n,
-        b = (k + 1) % this.n;
-      const l = this.l[a] * (1 - f) + this.l[b] * f,
-        r = this.r[a] * (1 - f) + this.r[b] * f;
+      const p = this.w - this.time + this.n;
+      const k = floor(p);
+      const f = p - k;
+      const a = k % this.n;
+      const b = (k + 1) % this.n;
+      const l = this.l[a] * (1 - f) + this.l[b] * f;
+      const r = this.r[a] * (1 - f) + this.r[b] * f;
       this.fl += (l - this.fl) * 0.45;
       this.fr += (r - this.fr) * 0.45;
       this.l[this.w] = inL[i] + inR[i] * 0.3 + this.fr * this.fb;
@@ -235,8 +235,8 @@ class Reverb {
       this.pre[this.pp] = x[i];
       if (++this.pp === this.pre.length) this.pp = 0;
       for (const a of this.ap) {
-        const d = a.b[a.i],
-          y = d - 0.6 * s;
+        const d = a.b[a.i];
+        const y = d - 0.6 * s;
         a.b[a.i] = s + 0.6 * y;
         if (++a.i === a.b.length) a.i = 0;
         s = y;
@@ -311,8 +311,8 @@ export class Engine {
     this.level = cfg.master;
     this.bus.time = { bar: cfg.bar, beat: cfg.beat, pos: 0, step: 1 / (cfg.bar * this.sr) };
     this.origin = { at, pos: cfg.pos };
-    const next = new Map(),
-      wanted = new Set(cfg.channels.map(c => c.name));
+    const next = new Map();
+    const wanted = new Set(cfg.channels.map(c => c.name));
     // 消えたトラックは、鳴り終わるまで fx ごと残す。先頭に置けば送り先より必ず前になる
     for (const [k, c] of this.channels)
       if (!wanted.has(k)) {
@@ -351,8 +351,8 @@ export class Engine {
 
   /** n は BLOCK 以下 */
   process(L, R, n) {
-    const { bus, sr } = this,
-      end = this.frame + n;
+    const { bus, sr } = this;
+    const end = this.frame + n;
     for (const k of ['L', 'R', 'room', 'eL', 'eR']) bus[k].fill(0);
 
     const fresh = [];
@@ -409,9 +409,9 @@ export class Engine {
     // 全体の音量と、割れを防ぐリミッター
     for (let i = 0; i < n; i++) {
       this.master += (this.level - this.master) * 0.001;
-      const l = bus.L[i] * this.master,
-        r = bus.R[i] * this.master,
-        m = max(abs(l), abs(r));
+      const l = bus.L[i] * this.master;
+      const r = bus.R[i] * this.master;
+      const m = max(abs(l), abs(r));
       this.env = m > this.env ? this.env + (m - this.env) * 0.2 : this.env * 0.99992;
       const g = this.env > 0.85 ? 0.85 / this.env : 1;
       L[i] = softclip(l * g);

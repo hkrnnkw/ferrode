@@ -12,9 +12,9 @@ const LIB = {
   'fx/dirt': 'import half from fn/math\nfx dirt(k=2) = in | drive(k) | half',
   'fn/math': 'fn half(x) = x*0.2\nfn third(x) = x/3',
 };
-const map = o => new Map(Object.entries(o)),
-  said = (src, files = LIB, prev = null) =>
-    compile(src, prev, map(files)).errors.map(e => `${e.file ?? 'main'}: ${e.message}`);
+const map = o => new Map(Object.entries(o));
+const said = (src, files = LIB, prev = null) =>
+  compile(src, prev, map(files)).errors.map(e => `${e.file ?? 'main'}: ${e.message}`);
 const sound = a =>
   a.program
     .events(F(0), F(4))
@@ -33,11 +33,11 @@ test('import した定義を使える。ファイルごと、名前を選んで�
 });
 test('同じ名前の部品は、書いたファイルのものを使う', () => {
   const p = compile(
-      'import synths/lead\nfn half(x) = x*9\nsynth z = half(saw(freq))\na: 0 | wob\nb: 0 | z',
-      null,
-      map(LIB),
-    ).program,
-    json = n => JSON.stringify(p.synths.get(n).body);
+    'import synths/lead\nfn half(x) = x*9\nsynth z = half(saw(freq))\na: 0 | wob\nb: 0 | z',
+    null,
+    map(LIB),
+  ).program;
+  const json = n => JSON.stringify(p.synths.get(n).body);
   assert.match(json('wob'), /0\.5/);
   assert.match(json('z'), /"v":9/);
   assert.match(JSON.stringify(compile('import fx\na: 0 | dirt', null, map(LIB)).program.fx.get('dirt').body), /0\.2/);
@@ -75,9 +75,9 @@ test('import の誤り', () => {
   }
 });
 test('取り込んだファイルを書き損じても、前の音で鳴り続ける', () => {
-  const src = 'import synths/lead\na: 0 | wob',
-    one = compile(src, null, map(LIB)).program,
-    two = compile(src, one, map({ ...LIB, 'synths/lead': 'synth wob(rate=3) = sawx(freq)' }));
+  const src = 'import synths/lead\na: 0 | wob';
+  const one = compile(src, null, map(LIB)).program;
+  const two = compile(src, one, map({ ...LIB, 'synths/lead': 'synth wob(rate=3) = sawx(freq)' }));
   assert.equal(two.errors.length, 1);
   assert.equal(two.errors[0].file, 'synths/lead');
   assert.equal(two.program.tracks.get('a').stale, false);
@@ -91,16 +91,16 @@ test('使っていないものの知らせ', () => {
   assert.deepEqual(warns('a: 0', 'synths/lead'), []);
 });
 test('説明・候補・定義の場所は、開いているファイルから見たもの', () => {
-  const src = 'import synths/lead\na: 0 | wob',
-    a = analyze(src, null, map(LIB)),
-    at = src.lastIndexOf('wob');
+  const src = 'import synths/lead\na: 0 | wob';
+  const a = analyze(src, null, map(LIB));
+  const at = src.lastIndexOf('wob');
   assert.equal(describe(a, at).text, 'A wobble');
   assert.equal(describe(a, at).note, 'Defined in synths/lead, line 3');
   assert.match(describe(a, 9).text, /Defines: wob half/);
   assert.equal(origin(a, at).file, 'synths/lead');
   assert.equal(origin(a, 9).file, 'synths/lead');
-  const m = look(a, 'fx/dirt'),
-    i = m.src.lastIndexOf('half');
+  const m = look(a, 'fx/dirt');
+  const i = m.src.lastIndexOf('half');
   assert.equal(origin(m, i).file, 'fn/math');
   assert.equal(describe(m, i).note ?? '', '');
   const offer = (s, p = s.length) => complete(analyze(s, null, map(LIB)), p)?.items ?? [];
@@ -132,12 +132,12 @@ test('import の行を足す場所', () => {
 });
 test('曲例の定義を一つずつファイルへ移しても、鳴る音は変わらない', () => {
   for (const e of EXAMPLES) {
-    let src = e.code,
-      files = map(e.files ?? {});
+    let src = e.code;
+    let files = map(e.files ?? {});
     const first = sound(analyze(src, null, files));
     for (let k = 0; ; k++) {
-      const a = analyze(src, null, files),
-        st = a.statements.find(s => definitionAt([s], s.from));
+      const a = analyze(src, null, files);
+      const st = a.statements.find(s => definitionAt([s], s.from));
       if (!st) break;
       const m = moveOut(src, a.statements, st, files);
       src = patch(src, m.edit);

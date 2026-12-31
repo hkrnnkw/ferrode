@@ -2,6 +2,6 @@
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-export const PORT = process.env.FERRODE_PORT ?? 4321,
-  OUT = join(process.env.FERRODE_SHOTS ?? join(tmpdir(), 'ferrode-checks'), '/');
+export const PORT = process.env.FERRODE_PORT ?? 4321;
+export const OUT = join(process.env.FERRODE_SHOTS ?? join(tmpdir(), 'ferrode-checks'), '/');
 mkdirSync(OUT, { recursive: true });

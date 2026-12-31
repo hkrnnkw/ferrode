@@ -23,9 +23,9 @@ const offer = s => {
 const labels = s => offer(s)?.items.map(i => i.label) ?? [];
 /** 候補を選んだ後の文字。カーソルの位置に ¦ を入れる */
 const accept = (s, label) => {
-  const [src] = cursor(s),
-    c = offer(s),
-    it = c.items.find(i => i.label === label);
+  const [src] = cursor(s);
+  const c = offer(s);
+  const it = c.items.find(i => i.label === label);
   assert.ok(it, `${label} が候補にない: ${s}`);
   return `${src.slice(0, c.from)}${it.insert.slice(0, it.caret)}¦${it.insert.slice(it.caret)}${src.slice(c.to)}`;
 };
@@ -98,8 +98,8 @@ test('説明は場所によって変わる', () => {
   assert.equal(hover('a: 0 | every 4 (re¦v)').kind, 'transform');
 });
 test('自作の定義は、上の注釈が説明になる', () => {
-  const src = '# 波のような音\nsynth nami(cut=800) = saw(freq) | lpf(cut)\n\na: 0 | na¦mi',
-    c = hover(src);
+  const src = '# 波のような音\nsynth nami(cut=800) = saw(freq) | lpf(cut)\n\na: 0 | na¦mi';
+  const c = hover(src);
   assert.equal(c.text, '波のような音');
   assert.equal(c.note, 'Defined on line 2');
   assert.equal(c.args[0].name, 'cut');
@@ -164,9 +164,9 @@ test('候補を選んだ結果は、そこが原因の誤りにならない', ()
     ['k: x\nr: in\na: 0 | off 1/8 (¦)', '0.5'],
   ])
     for (const it of offer(s).items) {
-      const [src, pos] = cursor(accept(s, it.label)),
-        words = { duck: 'k', send: 'r', to: 'r', scale: 'c', arp: 'up' },
-        v = it.label === 'toward' ? '0 3 | rev' : CHAINS.has(it.label) ? 'rev' : (words[it.label] ?? fill);
+      const [src, pos] = cursor(accept(s, it.label));
+      const words = { duck: 'k', send: 'r', to: 'r', scale: 'c', arp: 'up' };
+      const v = it.label === 'toward' ? '0 3 | rev' : CHAINS.has(it.label) ? 'rev' : (words[it.label] ?? fill);
       const full = `${src.slice(0, pos)}${it.insert.endsWith(' ') || CHAINS.has(it.label) ? v : ''}${src.slice(pos)}`;
       assert.deepEqual(
         analyze(full).errors.map(e => e.message),
@@ -318,8 +318,8 @@ test('でたらめな文字でも落ちない', () => {
       const a = analyze(src, prev);
       prev = a.program;
       for (let i = 0; i <= src.length; i += 1 + rnd(3)) {
-        const d = describe(a, i),
-          c = complete(a, i);
+        const d = describe(a, i);
+        const c = complete(a, i);
         if (d) assert.ok(d.from <= i && i < d.to && d.title);
         if (c) assert.ok(c.from <= i && i <= c.to);
       }

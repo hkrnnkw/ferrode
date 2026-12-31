@@ -48,8 +48,8 @@ export function resolveBody(st, table) {
         case 'num':
           return e;
         case 'let': {
-          const inner = new Set(scope),
-            binds = [];
+          const inner = new Set(scope);
+          const binds = [];
           inner.own = new Set(scope.own);
           for (const b of e.binds) {
             check(b.name, b.from, b.to);
@@ -90,8 +90,8 @@ export function resolveBody(st, table) {
 
     const call = (e, scope) => {
       tick(e.from, e.to);
-      const fn = fns.get(e.v),
-        part = !fn && Object.hasOwn(FUNCS, e.v) ? FUNCS[e.v] : null;
+      const fn = fns.get(e.v);
+      const part = !fn && Object.hasOwn(FUNCS, e.v) ? FUNCS[e.v] : null;
       if (!fn && !part)
         throw new LangError(
           `No function named "${e.v}"${suggest(e.v, [...fns.keys(), ...Object.keys(FUNCS)])}`,
@@ -151,8 +151,8 @@ export function resolveBody(st, table) {
       }
     };
 
-    const names = params.map(p => p.name),
-      scope = new Set([...AMBIENT, ...(st.type === 'fx' && !stack.length ? ['in'] : []), ...names]);
+    const names = params.map(p => p.name);
+    const scope = new Set([...AMBIENT, ...(st.type === 'fx' && !stack.length ? ['in'] : []), ...names]);
     scope.own = new Set(names);
     const out = walk(raw, scope);
     return { feeds, body: out };

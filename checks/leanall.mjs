@@ -1,8 +1,8 @@
 import { EXAMPLES } from '../examples/index.js';
 import { analyze } from '../src/lang/assist.js';
 import { lineOf, lean, checkTake } from '../app/ask.js';
-let n = 0,
-  bad = 0;
+let n = 0;
+let bad = 0;
 const own = EXAMPLES.map(x => ({ x, pg: analyze(x.code, null, new Map(Object.entries(x.files ?? {}))).program }));
 for (const { x, pg } of own) {
   const names = [...pg.tracks.values()].filter(t => !t.bus).map(t => t.name);

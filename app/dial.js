@@ -9,8 +9,8 @@ const cache = new WeakMap();
 /** program の中の name が、bar からの一周で鳴らす音 */
 export function shape(program, name, bar) {
   if (!cache.has(program)) cache.set(program, new Map());
-  const m = cache.get(program),
-    key = `${name}/${bar}`;
+  const m = cache.get(program);
+  const key = `${name}/${bar}`;
   if (!m.has(key)) {
     if (m.size > 12) m.clear();
     const track = program.tracks?.get(name); // 引いている間に何度も呼ぶので、このトラックだけを調べる
@@ -19,8 +19,8 @@ export function shape(program, name, bar) {
       (track?.pattern.onsets(F(bar), F(bar + TURN)) ?? [])
         .map(ev => program.finish(track, ev, true, true))
         .map(e => {
-          const t = e.cycle.valueOf() - bar,
-            id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;
+          const t = e.cycle.valueOf() - bar;
+          const id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;
           return {
             t,
             d: Math.min(e.dur, TURN - t),
@@ -37,10 +37,10 @@ export function shape(program, name, bar) {
 }
 /** was から now へ、入った音・抜けた音・同じ場所のまま音色や長さの変わった音 */
 export function compare(was, now) {
-  const a = new Map(was.map(e => [e.id, e])),
-    b = new Map(now.map(e => [e.id, e])),
-    n = now.filter(e => !a.has(e.id)),
-    o = was.filter(e => !b.has(e.id));
+  const a = new Map(was.map(e => [e.id, e]));
+  const b = new Map(now.map(e => [e.id, e]));
+  const n = now.filter(e => !a.has(e.id));
+  const o = was.filter(e => !b.has(e.id));
   return {
     fresh: new Set(now.filter(e => a.get(e.id)?.full !== e.full)),
     gone: o,
@@ -80,40 +80,38 @@ export function dial(
   now,
   { ink, mark, faint, span, fresh = null, gone = [], head = null, hole = 0.14, up = 1 },
 ) {
-  const n = max(6, min(18, round((r * (0.94 - hole)) / 4.6))),
-    pitch = (r * (0.94 - hole)) / n,
-    size = max(144, round((r * 3.6) / 32) * 32),
-    at = head === null ? null : ((head % TURN) + TURN) % TURN;
-  const R = i => r * hole + (i + 0.5) * pitch,
-    full = pitch * 0.84,
-    even = span.count < 2;
+  const n = max(6, min(18, round((r * (0.94 - hole)) / 4.6)));
+  const pitch = (r * (0.94 - hole)) / n;
+  const size = max(144, round((r * 3.6) / 32) * 32);
+  const at = head === null ? null : ((head % TURN) + TURN) % TURN;
+  const R = i => r * hole + (i + 0.5) * pitch;
+  const full = pitch * 0.84;
+  const even = span.count < 2;
   /** 音の集まりを、輪ごとの線の太さにする */
   const field = list => {
     const f = new Float32Array(n * size);
     for (const e of list) {
-      const long = e.flat ? 0.05 : e.d,
-        tail = e.flat ? 0.1 : min(0.05, e.d * 0.6),
-        past = at === null ? 0 : (at - e.t + TURN) % TURN,
-        live = at === null || past < long ? 1 : 0.76 + 0.24 * exp(-(past - long) * 6);
+      const long = e.flat ? 0.05 : e.d;
+      const tail = e.flat ? 0.1 : min(0.05, e.d * 0.6);
+      const past = at === null ? 0 : (at - e.t + TURN) % TURN;
+      const live = at === null || past < long ? 1 : 0.76 + 0.24 * exp(-(past - long) * 6);
       const wide = e.flat
-          ? n * (0.16 + 0.34 * min(1, e.vel))
-          : even
-            ? n * 0.34
-            : max(1.1, min(n * 0.2, (n * 0.52) / span.count)),
-        mid =
-          e.flat || even
-            ? (n - 1) / 2
-            : wide * 0.6 + (n - 1 - wide * 1.2) * (span.of.get(round(e.midi * 2) / 2) ?? 0.5);
-      const from = round((e.t / TURN) * size),
-        to = min(size, from + max(2, round(((long + tail) / TURN) * size)));
+        ? n * (0.16 + 0.34 * min(1, e.vel))
+        : even
+          ? n * 0.34
+          : max(1.1, min(n * 0.2, (n * 0.52) / span.count));
+      const mid =
+        e.flat || even ? (n - 1) / 2 : wide * 0.6 + (n - 1 - wide * 1.2) * (span.of.get(round(e.midi * 2) / 2) ?? 0.5);
+      const from = round((e.t / TURN) * size);
+      const to = min(size, from + max(2, round(((long + tail) / TURN) * size)));
       for (let i = max(0, floor(mid - wide)); i < n && i <= mid + wide + 1; i++) {
         const k = abs(i - mid) / (wide + 0.35);
         if (k >= 1) continue;
-        const thick = full * live * (0.55 + 0.45 * min(1, e.vel)) * (1 - k * k * (e.flat ? 0.75 : 0.6)),
-          short = 1 - k * k * (e.flat ? 0.6 : 0);
+        const thick = full * live * (0.55 + 0.45 * min(1, e.vel)) * (1 - k * k * (e.flat ? 0.75 : 0.6));
+        const short = 1 - k * k * (e.flat ? 0.6 : 0);
         for (let j = from; j < to; j++) {
-          const t = (((j - from) / size) * TURN) / short,
-            v = t < long ? 1 - (0.25 * t) / long : 0.75 * (1 - (t - long) / tail);
+          const t = (((j - from) / size) * TURN) / short;
+          const v = t < long ? 1 - (0.25 * t) / long : 0.75 * (1 - (t - long) / tail);
           if (v > 0) f[i * size + j] = max(f[i * size + j], v * thick);
         }
       }
@@ -131,13 +129,13 @@ export function dial(
         while (j < size && f[i * size + j] > least) j++;
         const q = R(i);
         for (let k = from; k < j; k++) {
-          const a = turn(k),
-            o = q + f[i * size + k] / 2;
+          const a = turn(k);
+          const o = q + f[i * size + k] / 2;
           g[k === from ? 'moveTo' : 'lineTo'](cos(a) * o, sin(a) * o);
         }
         for (let k = j - 1; k >= from; k--) {
-          const a = turn(k),
-            o = q - f[i * size + k] / 2;
+          const a = turn(k);
+          const o = q - f[i * size + k] / 2;
           g.lineTo(cos(a) * o, sin(a) * o);
         }
         g.closePath();

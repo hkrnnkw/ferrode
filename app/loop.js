@@ -46,8 +46,8 @@ export class Loop {
     });
     ruler.addEventListener('pointerup', () => {
       if (this.from === undefined) return;
-      const [a, b] = this.draft,
-        same = this.was && this.was[0] === a && this.was[1] === b;
+      const [a, b] = this.draft;
+      const same = this.was && this.was[0] === a && this.was[1] === b;
       this.from = this.draft = undefined;
       this.set(same ? null : [a, b]); // もう一度同じ所を押すと外れる
     });

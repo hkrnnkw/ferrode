@@ -4,8 +4,8 @@ import { compile } from '../src/lang/compile.js';
 import { Transport } from '../src/runtime/transport.js';
 import { block } from '../app/loop.js';
 
-const SR = 48000,
-  pg = src => compile(src).program;
+const SR = 48000;
+const pg = src => compile(src).program;
 const SONG = 'tempo 240\na: <0 1 2 3 4 5 6 7> | pluck\n'; // 1 小節 1 秒。何小節目が鳴ったかが高さで分かる
 /** 0.05 秒ずつ予定しながら sec 秒まで進める。plan: [[秒, する事], ...] */
 function run(t, sec, plan = []) {
@@ -37,11 +37,11 @@ test('繰り返しは、始めから範囲の頭で鳴り、隙間なく戻る',
 });
 
 test('範囲の中で繰り返しを始めると、音を切らずに続く', () => {
-  const t = new Transport(pg(SONG), SR),
-    evs = run(t, 6.5, [
-      [1.5, t => t.setLoop([1, 3])],
-      [5.5, t => t.setLoop(null)],
-    ]);
+  const t = new Transport(pg(SONG), SR);
+  const evs = run(t, 6.5, [
+    [1.5, t => t.setLoop([1, 3])],
+    [5.5, t => t.setLoop(null)],
+  ]);
   assert.deepEqual(bars(evs), [
     [0, 0],
     [1, 1],

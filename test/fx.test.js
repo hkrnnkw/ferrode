@@ -34,13 +34,13 @@ const TONE = 'synth one = 0.5\n'; // 直流 0.5。パンの中央で左右 0.353
 
 /** 曲を途中で差し替えながら鳴らす。plan: [[秒, ソース], ...] */
 function live(plan, sec) {
-  const engine = new Engine(SR),
-    broken = [],
-    L = new Float32Array(sec * SR),
-    R = new Float32Array(sec * SR);
+  const engine = new Engine(SR);
+  const broken = [];
+  const L = new Float32Array(sec * SR);
+  const R = new Float32Array(sec * SR);
   engine.onBroken = (t, fx) => broken.push(`${t}/${fx}`);
-  let pg = ok(plan[0][1]),
-    next = 1;
+  let pg = ok(plan[0][1]);
+  let next = 1;
   const t = new Transport(pg, SR);
   for (let i = 0; i + BLOCK <= L.length; i += BLOCK) {
     if (plan[next] && i / SR >= plan[next][0]) {
@@ -104,8 +104,8 @@ test('標準の fx はどれも鳴り、発散せず、やがて止む', () => {
 });
 
 test('バス: send は分け、to は送り先だけに流す', () => {
-  const at = src => audio(TONE + src).left[60000] / 0.35355,
-    near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} / ${b}`);
+  const at = src => audio(TONE + src).left[60000] / 0.35355;
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} / ${b}`);
   const rev = 'fx half = in*0.5\nrev: in | half\n';
   near(at(`${rev}a: 0 | one | send rev`), 1.5);
   near(at(`${rev}a: 0 | one | send rev 0.4`), 1.2);
@@ -126,14 +126,14 @@ test('duck は fx の余韻にも効く', () => {
 const TAIL = (size, extra = '') =>
   `tempo 60\nmaster 1\nfx r(k=0.97) = in + delay(self, 0.03 + 0*k, 0.1)*${size}\na: x${' .'.repeat(63)} | rim ${extra}| r`;
 test('fx を書き換えても残響は途切れない', () => {
-  const steady = live([[0, TAIL(0.97)]], 1).L,
-    edited = live(
-      [
-        [0, TAIL(0.97)],
-        [0.4, TAIL(0.971)],
-      ],
-      1,
-    ).L;
+  const steady = live([[0, TAIL(0.97)]], 1).L;
+  const edited = live(
+    [
+      [0, TAIL(0.97)],
+      [0.4, TAIL(0.971)],
+    ],
+    1,
+  ).L;
   assert.ok(rms(edited, 0.55 * SR, 0.7 * SR) > rms(steady, 0.55 * SR, 0.7 * SR) * 0.95);
   // 別の fx を前に足しても、あとの fx の記憶はそのまま
   const added = live(
@@ -158,34 +158,34 @@ test('fx を書き換えても残響は途切れない', () => {
 test('標準の fx も、引数や式を変えて余韻が続く', () => {
   const src = damp =>
     `tempo 60\nmaster 1\nfx hall2(size=0.8) = x = in | allpass(pair(0.005, 0.0047)); room1(x, pair(0.03, 0.031), 3, ${damp})\na: x${' .'.repeat(63)} | rim | hall2`;
-  const a = live([[0, src(0.3)]], 1).L,
-    b = live(
-      [
-        [0, src(0.3)],
-        [0.3, src(0.31)],
-      ],
-      1,
-    ).L;
+  const a = live([[0, src(0.3)]], 1).L;
+  const b = live(
+    [
+      [0, src(0.3)],
+      [0.3, src(0.31)],
+    ],
+    1,
+  ).L;
   assert.ok(rms(b, 0.4 * SR, 0.6 * SR) > rms(a, 0.4 * SR, 0.6 * SR) * 0.8);
 });
 test('書き換えや、fx の付け外しで大きな段差が出ない', () => {
-  const base = 'tempo 60\nmaster 1\nsynth s = sin(200)*0.5\n',
-    step = x => {
-      let m = 0;
-      for (let i = 0.3 * SR; i < 0.9 * SR; i++) m = Math.max(m, Math.abs(x[i + 1] - x[i]));
-      return m;
-    };
-  const plain = step(live([[0, `${base}a: 0 | s`]], 1).L),
-    swap = (p, q) =>
-      step(
-        live(
-          [
-            [0, base + p],
-            [0.4, base + q],
-          ],
-          1,
-        ).L,
-      );
+  const base = 'tempo 60\nmaster 1\nsynth s = sin(200)*0.5\n';
+  const step = x => {
+    let m = 0;
+    for (let i = 0.3 * SR; i < 0.9 * SR; i++) m = Math.max(m, Math.abs(x[i + 1] - x[i]));
+    return m;
+  };
+  const plain = step(live([[0, `${base}a: 0 | s`]], 1).L);
+  const swap = (p, q) =>
+    step(
+      live(
+        [
+          [0, base + p],
+          [0.4, base + q],
+        ],
+        1,
+      ).L,
+    );
   for (const [p, q] of [
     ['a: 0/9 | s', 'a: 0/9 | s | phaser'],
     ['a: 0/9 | s | phaser', 'a: 0/9 | s'],
@@ -206,14 +206,14 @@ test('消したトラックの音は、fx とバスを通ったまま鳴り終�
   assert.deepEqual([...engine.channels.keys()].sort(), ['b', 'rev'], '鳴り終わったら片付ける');
 });
 test('発散した fx だけを外して知らせ、直せば戻る', () => {
-  const bad = 'tempo 120\nfx boom = in + self*1.01\na: 0 | organ | boom',
-    { broken, L } = live(
-      [
-        [0, bad],
-        [1, bad.replace('1.01', '0.01')],
-      ],
-      2,
-    );
+  const bad = 'tempo 120\nfx boom = in + self*1.01\na: 0 | organ | boom';
+  const { broken, L } = live(
+    [
+      [0, bad],
+      [1, bad.replace('1.01', '0.01')],
+    ],
+    2,
+  );
   assert.deepEqual(broken, ['a/boom']);
   assert.ok(L.every(v => Math.abs(v) <= 1));
   assert.ok(rms(L, 1.5 * SR) > 0.01);
@@ -245,14 +245,14 @@ test('誤りの伝え方', () => {
     assert.match(one(src), msg, src);
 });
 test('音色の引数も名前付きで渡せる', () => {
-  const pg = ok('a: 0 | acid cut=300 reso=<0.2 0.9>'),
-    e = pg.events(F(0), F(1));
+  const pg = ok('a: 0 | acid cut=300 reso=<0.2 0.9>');
+  const e = pg.events(F(0), F(1));
   assert.deepEqual([e[0].p.cut, e[0].p.reso], [300, 0.2]);
 });
 test('書き損じた fx は前の定義のまま、経路も保たれる', () => {
-  const src = b => `fx f = in*${b}\nrev: in | f\na: bd | send rev | f`,
-    v1 = ok(src('0.5')),
-    { program, errors } = compile(src('('), v1);
+  const src = b => `fx f = in*${b}\nrev: in | f\na: bd | send rev | f`;
+  const v1 = ok(src('0.5'));
+  const { program, errors } = compile(src('('), v1);
   assert.equal(errors.length, 1);
   assert.equal(program.tracks.get('a').route.fx[0].def.id, v1.fx.get('f').id);
   const lost = compile('rev: in | hal\na: bd | send rev', ok('rev: in | hall\na: bd | send rev'));
@@ -261,54 +261,54 @@ test('書き損じた fx は前の定義のまま、経路も保たれる', () =
 });
 test('でたらめな fx と経路でも LangError 以外で落ちない', () => {
   const ex = [
-      'in',
-      'self',
-      '=',
-      ';',
-      '(',
-      ')',
-      ',',
-      '+',
-      '*',
-      '|',
-      '0.5',
-      'pair',
-      'swap',
-      'left',
-      'mono',
-      'delay',
-      'onepole',
-      'comb',
-      'bar',
-      'x',
-    ],
-    rt = [
-      '|',
-      'hall',
-      'f',
-      'send',
-      'to',
-      'level',
-      'duck',
-      'a',
-      'b',
-      'r',
-      '0.3',
-      'size=0.4',
-      'size=<1 2>',
-      'in',
-      'x',
-      '(',
-      ')',
-      'fast 2',
-      'every 2 (f)',
-      'sine(0,1)',
-    ];
+    'in',
+    'self',
+    '=',
+    ';',
+    '(',
+    ')',
+    ',',
+    '+',
+    '*',
+    '|',
+    '0.5',
+    'pair',
+    'swap',
+    'left',
+    'mono',
+    'delay',
+    'onepole',
+    'comb',
+    'bar',
+    'x',
+  ];
+  const rt = [
+    '|',
+    'hall',
+    'f',
+    'send',
+    'to',
+    'level',
+    'duck',
+    'a',
+    'b',
+    'r',
+    '0.3',
+    'size=0.4',
+    'size=<1 2>',
+    'in',
+    'x',
+    '(',
+    ')',
+    'fast 2',
+    'every 2 (f)',
+    'sine(0,1)',
+  ];
   let s = 5;
-  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n,
-    make = (b, n) => Array.from({ length: 1 + rnd(n) }, () => b[rnd(b.length)]).join(' ');
-  let prev = null,
-    engine = new Engine(SR);
+  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+  const make = (b, n) => Array.from({ length: 1 + rnd(n) }, () => b[rnd(b.length)]).join(' ');
+  let prev = null;
+  let engine = new Engine(SR);
   const out = new Float32Array(BLOCK);
   for (let i = 0; i < 12000; i++) {
     const src = `fx f(x=1) = ${make(ex, 8)}\nr: in ${make(rt, 5)}\na: x ${make(rt, 6)}\nb: hh ${make(rt, 6)}`;
@@ -327,9 +327,9 @@ test('でたらめな fx と経路でも LangError 以外で落ちない', () =>
 });
 
 test('止めると、自分で音を出す fx も静かになり、また鳴らせる', () => {
-  const engine = new Engine(SR),
-    out = new Float32Array(SR),
-    other = new Float32Array(SR);
+  const engine = new Engine(SR);
+  const out = new Float32Array(SR);
+  const other = new Float32Array(SR);
   const run = sec => {
     let m = 0;
     for (let i = 0; i + BLOCK <= sec * SR; i += BLOCK) {
@@ -349,14 +349,14 @@ test('止めると、自分で音を出す fx も静かになり、また鳴ら�
   assert.ok(run(12) < 1e-3, '消音でも静かになる');
 });
 test('発散した fx は、引数を直しただけでも戻る', () => {
-  const src = k => `tempo 120\nfx boom(k=0) = in + self*k\na: 0 | organ | boom k=${k}`,
-    { broken, L } = live(
-      [
-        [0, src(1.01)],
-        [1, src(0.1)],
-      ],
-      2,
-    );
+  const src = k => `tempo 120\nfx boom(k=0) = in + self*k\na: 0 | organ | boom k=${k}`;
+  const { broken, L } = live(
+    [
+      [0, src(1.01)],
+      [1, src(0.1)],
+    ],
+    2,
+  );
   assert.deepEqual(broken, ['a/boom']);
   assert.ok(rms(L, 1.5 * SR) > 0.01);
 });

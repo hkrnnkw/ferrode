@@ -17,8 +17,8 @@ export const grids = beats => {
 export function readChop(st) {
   const stage = st.stages.findLast(s => s.name === 'chop');
   if (!stage) return null;
-  const n = stage.args[0].k === 'num' ? stage.args[0].v : 0,
-    items = stage.args[1].k === 'seq' ? stage.args[1].items : [];
+  const n = stage.args[0].k === 'num' ? stage.args[0].v : 0;
+  const items = stage.args[1].k === 'seq' ? stage.args[1].items : [];
   const num = x => x?.k === 'num' && Number.isInteger(x.v);
   const slices = items.map(({ node, w }) => {
     if (w !== 1) return undefined;
@@ -190,8 +190,8 @@ export class Chop {
   move(e) {
     const d = this.drag;
     if (!d) return;
-    const dx = e.clientX - d.x,
-      dy = e.clientY - d.y;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
     if (!d.way && Math.hypot(dx, dy) > 7) d.way = Math.abs(dx) > Math.abs(dy) ? 'swap' : 'roll'; // 先に動いた向きで、手を決める
     if (d.way === 'swap') {
       d.over = this.at(e);
@@ -208,11 +208,11 @@ export class Chop {
     else this.commit(this.roll(d.i, Math.round((d.y - e.clientY) / STEP)));
   }
   key(e) {
-    const i = Number(e.target.dataset.i),
-      n = this.slices?.length;
+    const i = Number(e.target.dataset.i);
+    const n = this.slices?.length;
     if (!n || Number.isNaN(i) || e.ctrlKey || e.metaKey) return;
-    const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key],
-      up = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    const up = { ArrowUp: 1, ArrowDown: -1 }[e.key];
     if (e.key === 'Escape') {
       const name = this.name;
       this.toggle(name);

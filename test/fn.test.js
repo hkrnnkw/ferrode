@@ -13,15 +13,15 @@ function raw(src, n = 10, cuts = [BLOCK]) {
     errors.map(e => e.message),
     [],
   );
-  const voice = { base: 0, age: 0, gate: 1e9 },
-    freq = new Float64Array(BLOCK).fill(440),
-    t = new Float64Array(BLOCK);
+  const voice = { base: 0, age: 0, gate: 1e9 };
+  const freq = new Float64Array(BLOCK).fill(440);
+  const t = new Float64Array(BLOCK);
   const g = instantiate(program.synths.get('z').body, SR, voice, { freq, vel: new Float64Array(BLOCK).fill(1), t });
   for (const x of g.nodes) x.reset?.(1);
   const out = [];
   for (let age = 0, k = 0; age < n;) {
-    const at = age % BLOCK,
-      to = Math.min(BLOCK, at + cuts[k++ % cuts.length]);
+    const at = age % BLOCK;
+    const to = Math.min(BLOCK, at + cuts[k++ % cuts.length]);
     voice.base = age - at;
     voice.age = age;
     for (let i = at; i < to; i++) t[i] = (age + i - at) / SR;
@@ -77,8 +77,8 @@ test('comb は指定した時間で 60dB 減る', () => {
   assert.ok(Math.abs(x[480 * 10] - 0.001) < 1e-5, String(x[4800]));
 });
 test('標準の部品は fn で上書きできるが、標準の音色は影響を受けない', () => {
-  const a = compile('a: 0 | pluck'),
-    b = compile('fn lpf(x, cut, res=0) = x*0\na: 0 | pluck');
+  const a = compile('a: 0 | pluck');
+  const b = compile('fn lpf(x, cut, res=0) = x*0\na: 0 | pluck');
   assert.equal(a.program.synths.get('pluck').id, b.program.synths.get('pluck').id);
   assert.deepEqual(raw('fn lpf(x, cut) = cut\nsynth z = saw(freq) | lpf(7)', 2), [7, 7]);
 });
@@ -101,9 +101,9 @@ test('誤りの伝え方', () => {
 
 test('書き損じた fn は前の定義で鳴り続け、直すと音色が新しくなる', () => {
   const src = k => `synth z = half(saw(freq))\nfn half(x) = x * ${k}\na: 0 | z`;
-  const v1 = compile(src('0.5')).program,
-    bad = compile(src('(')),
-    v2 = compile(src('0.25'), v1).program;
+  const v1 = compile(src('0.5')).program;
+  const bad = compile(src('('));
+  const v2 = compile(src('0.25'), v1).program;
   assert.deepEqual(
     bad.errors
       .slice(0, 1)
@@ -119,8 +119,8 @@ test('書き損じた fn は前の定義で鳴り続け、直すと音色が新�
 });
 
 test('発散した音だけを止め、ほかの音は鳴り続ける', () => {
-  const src = 'tempo 120\nbad: 0 | z\ngood: a4 | organ\nsynth z = self*1.5 + 1',
-    broken = [];
+  const src = 'tempo 120\nbad: 0 | z\ngood: a4 | organ\nsynth z = self*1.5 + 1';
+  const broken = [];
   const { left } = render(compile(src).program, { bars: 1, tail: 0, onBroken: t => broken.push(t) });
   assert.deepEqual(broken, ['bad']);
   assert.ok(left.every(Number.isFinite));
@@ -129,8 +129,8 @@ test('発散した音だけを止め、ほかの音は鳴り続ける', () => {
 
 test('余韻の長さは、ブロックの途中から鳴り始めても変わらない', () => {
   for (const step of [0, 1, 3, 7]) {
-    const src = `tempo 121\na: ${Array.from({ length: 32 }, (_, i) => (i === step ? 'x' : '.')).join(' ')} | bd | length 0.35`,
-      from = Math.round((step / 32) * (240 / 121) * SR);
+    const src = `tempo 121\na: ${Array.from({ length: 32 }, (_, i) => (i === step ? 'x' : '.')).join(' ')} | bd | length 0.35`;
+    const from = Math.round((step / 32) * (240 / 121) * SR);
     const { left } = render(compile(src).program, { bars: 1, tail: 0 });
     let last = from;
     for (let i = from; i < left.length; i++) if (Math.abs(left[i]) > 1e-4) last = i;
@@ -168,15 +168,15 @@ test('でたらめな fn と synth でも LangError 以外で落ちない', () =
     '\n  ',
   ];
   let s = 11;
-  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n,
-    make = () => Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(' ');
+  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+  const make = () => Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(' ');
   for (let i = 0; i < 20000; i++) {
     const src = `fn f(x, k=1) = ${make()}\nfn g = ${make()}\nsynth z = ${make()}`;
     try {
       const z = compile(src).program.synths.get('z');
       if (z && i % 10 === 0) {
-        const zero = new Float64Array(BLOCK),
-          g = instantiate(z.body, SR, { base: 0, age: 0, gate: 10 }, { freq: zero, vel: zero, t: zero });
+        const zero = new Float64Array(BLOCK);
+        const g = instantiate(z.body, SR, { base: 0, age: 0, gate: 10 }, { freq: zero, vel: zero, t: zero });
         for (const n of g.nodes) {
           n.reset?.(1);
           n.run(0, 8);

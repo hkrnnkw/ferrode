@@ -22,9 +22,9 @@ const peak = (x, a = 0, b = x.length) => {
 /** 自己相関による音の高さ */
 const pitch = (x, a, n, lo, hi) => {
   const r = lag => {
-    let s = 0,
-      p = 0,
-      q = 0;
+    let s = 0;
+    let p = 0;
+    let q = 0;
     for (let i = a; i < a + n; i++) {
       s += x[i] * x[i + lag];
       p += x[i] ** 2;
@@ -32,8 +32,8 @@ const pitch = (x, a, n, lo, hi) => {
     }
     return s / Math.sqrt(p * q);
   };
-  const from = Math.floor(SR / hi),
-    to = Math.ceil(SR / lo);
+  const from = Math.floor(SR / hi);
+  const to = Math.ceil(SR / lo);
   let best = from;
   for (let l = from; l <= to; l++) if (r(l) > r(best)) best = l;
   const [y0, y1, y2] = [r(best - 1), r(best), r(best + 1)];
@@ -100,9 +100,9 @@ test('同時発音が多くても実時間に間に合う', () => {
     { length: 8 },
     (_, i) => `t${i}: 0..7 | chord 3 | pad | room 0.3 | echo 0.2 | lpf sine(300,3000,2)`,
   ).join('\n');
-  const t0 = performance.now(),
-    x = audio(src, 4),
-    took = (performance.now() - t0) / 1000;
+  const t0 = performance.now();
+  const x = audio(src, 4);
+  const took = (performance.now() - t0) / 1000;
   assert.ok(took < x.length / SR, `${took}s`);
   console.log(`  負荷試験: 64 音同時、実時間の ${(x.length / SR / took).toFixed(1)} 倍速`);
 });

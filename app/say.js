@@ -3,11 +3,11 @@
 
 import { JA } from './ja.js';
 
-const KEY = 'ferrode.lang',
-  LANGS = [
-    ['ja', '日本語', 'Show descriptions in Japanese'],
-    ['en', 'English', 'Show descriptions in English'],
-  ];
+const KEY = 'ferrode.lang';
+const LANGS = [
+  ['ja', '日本語', 'Show descriptions in Japanese'],
+  ['en', 'English', 'Show descriptions in English'],
+];
 export let lang = 'ja';
 try {
   if ((localStorage.getItem(KEY) ?? localStorage.getItem('temper.lang') ?? localStorage.getItem('frond.lang')) === 'en')
@@ -54,16 +54,16 @@ export const join = list =>
     .join(lang === 'ja' ? '。' : '. ');
 
 /* マウスを重ねたときの説明(title)と読み上げの名前は、どこで付けてもここで訳す */
-const was = new WeakMap(),
-  NAMES = ['title', 'aria-label'];
+const was = new WeakMap();
+const NAMES = ['title', 'aria-label'];
 function dress(el) {
   for (const k of NAMES) {
     const now = el.getAttribute(k);
     if (now === null) continue;
-    const kept = was.get(el) ?? {},
-      o = kept[k];
-    const en = o && o.shown === now ? o.en : now,
-      shown = tr(en);
+    const kept = was.get(el) ?? {};
+    const o = kept[k];
+    const en = o && o.shown === now ? o.en : now;
+    const shown = tr(en);
     was.set(el, { ...kept, [k]: { en, shown } });
     if (shown !== now) el.setAttribute(k, shown);
   }

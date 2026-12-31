@@ -86,10 +86,10 @@ export function seq(items) {
   return byCycle((b, e, c) => {
     const out = [];
     for (const { p, s, w } of spans) {
-      const from = c.add(s),
-        to = from.add(w);
-      const bb = max(b, from),
-        ee = min(e, to);
+      const from = c.add(s);
+      const to = from.add(w);
+      const bb = max(b, from);
+      const ee = min(e, to);
       if (b.eq(e) ? !(from.le(b) && b.lt(to)) : !bb.lt(ee)) continue;
       const inn = t => c.add(t.sub(from).div(w));
       const back = t => from.add(t.sub(c).mul(w));
@@ -159,8 +159,10 @@ export function divide(x, p, seed) {
 
 /** 小節の中の位置 t が、どれくらい寄せたら入れ替わるか(0〜1)。拍の弱い所ほど先で、小節の頭は最後まで残る */
 export function turn(t) {
-  const x = t.sub(t.floor()),
-    [from, to] = { 1: [0.9, 1], 2: [0.8, 0.95], 4: [0.6, 0.9], 8: [0.3, 0.75], 16: [0.05, 0.5] }[x.d] ?? [0.03, 0.35];
+  const x = t.sub(t.floor());
+  const [from, to] = { 1: [0.9, 1], 2: [0.8, 0.95], 4: [0.6, 0.9], 8: [0.3, 0.75], 16: [0.05, 0.5] }[x.d] ?? [
+    0.03, 0.35,
+  ];
   return from + (to - from) * hash(x.valueOf(), 7);
 }
 /**
@@ -172,8 +174,8 @@ export function toward(amount, p, q) {
   const start = ev => (ev.w ? ev.w.b : ev.b);
   const amountAt = t => (typeof amount === 'number' ? amount : (amount.at(t)[0]?.v ?? 0));
   const over = ev => {
-    const t = start(ev),
-      a = amountAt(t);
+    const t = start(ev);
+    const a = amountAt(t);
     return a >= 1 || a > turn(t);
   };
   const cache = new Map();
@@ -213,21 +215,21 @@ export function density(amount, p, cut, move) {
   const plan = c => {
     const k = c.n;
     if (plans.has(k)) return plans.get(k);
-    const a = Math.max(-1, Math.min(1, typeof amount === 'number' ? amount : (amount.at(c)[0]?.v ?? 0))),
-      own = groups(c),
-      out = { drop: new Set(), add: [] };
+    const a = Math.max(-1, Math.min(1, typeof amount === 'number' ? amount : (amount.at(c)[0]?.v ?? 0)));
+    const own = groups(c);
+    const out = { drop: new Set(), add: [] };
     if (a < 0)
       for (const g of [...own]
         .sort((x, y) => turn(x.t) - turn(y.t))
         .slice(0, Math.min(own.length - 1, Math.round(own.length * -a))))
         out.drop.add(String(g.t));
     if (a > 0) {
-      const last = groups(c.sub(ONE)).at(-1),
-        grid = own.length >= 12 ? 32 : 16,
-        slots = [];
+      const last = groups(c.sub(ONE)).at(-1);
+      const grid = own.length >= 12 ? 32 : 16;
+      const slots = [];
       for (let i = grid === 32 ? 1 : 0; i < grid; i += grid === 32 ? 2 : 1) {
-        const t = c.add(F(i, grid)),
-          from = own.filter(g => g.t.lt(t)).at(-1) ?? last;
+        const t = c.add(F(i, grid));
+        const from = own.filter(g => g.t.lt(t)).at(-1) ?? last;
         if (from && !own.some(g => Math.abs(g.t.valueOf() - t.valueOf()) < 0.6 / grid))
           slots.push({
             t,
@@ -303,8 +305,8 @@ export const ply = (n, p) => {
  */
 export function chop(n, order, p, cut = v => v) {
   n = Math.max(1, Math.min(64, Math.round(n)));
-  const size = ONE.div(F(n)),
-    cache = new Map();
+  const size = ONE.div(F(n));
+  const cache = new Map();
   /** 小節 c にかかる枠。{ b, e: 枠の時刻, s: 元の断片の始まり, k: 番号, loc } */
   const slots = c => {
     const key = c.valueOf();
@@ -337,22 +339,22 @@ export function chop(n, order, p, cut = v => v) {
   return byCycle(
     (b, e, c) =>
       slots(c).flatMap(o => {
-        const from = max(b, o.from),
-          to = min(e, o.to);
+        const from = max(b, o.from);
+        const to = min(e, o.to);
         if (b.eq(e) ? !(o.from.le(b) && b.lt(o.to)) : !from.lt(to)) return [];
-        const rate = o.len.div(size),
-          there = t => o.s.add(t.sub(o.b).div(rate)),
-          here = t => o.b.add(t.sub(o.s).mul(rate));
+        const rate = o.len.div(size);
+        const there = t => o.s.add(t.sub(o.b).div(rate));
+        const here = t => o.b.add(t.sub(o.s).mul(rate));
         return p.query(there(from), there(to)).map(ev => {
           if (!ev.w) return { ...mapTime(ev, here), loc: [...ev.loc, ...o.loc] };
-          let first = o,
-            last = o;
+          let first = o;
+          let last = o;
           for (let i = 0, q; i < 2048 && ev.w.b.lt(first.s) && (q = prev(first)); i++) first = q;
           for (let i = 0, q; i < 2048 && last.s.add(size).lt(ev.w.e) && (q = next(last)); i++) last = q;
-          const s = max(ev.w.b, first.s),
-            t = min(ev.w.e, last.s.add(size)),
-            whole = ev.w.e.sub(ev.w.b),
-            at = x => x.sub(ev.w.b).div(whole);
+          const s = max(ev.w.b, first.s);
+          const t = min(ev.w.e, last.s.add(size));
+          const whole = ev.w.e.sub(ev.w.b);
+          const at = x => x.sub(ev.w.b).div(whole);
           return {
             ...mapTime({ ...ev, w: { b: s, e: t } }, here),
             v: cut(ev.v, at(s), at(t)),
@@ -421,8 +423,8 @@ export function arp(mode, rate, p, pitch) {
 export function euclid(k, n, rot = 0) {
   n = Math.max(1, Math.round(n));
   k = Math.max(0, Math.min(n, Math.round(k)));
-  let a = Array.from({ length: k }, () => [1]),
-    z = Array.from({ length: n - k }, () => [0]);
+  let a = Array.from({ length: k }, () => [1]);
+  let z = Array.from({ length: n - k }, () => [0]);
   while (Math.min(a.length, z.length) > 1 || (a.length && z.length > 1)) {
     const m = Math.min(a.length, z.length);
     const rest = a.length > m ? a.slice(m) : z.slice(m);
@@ -458,8 +460,8 @@ export function curve(p, b, e) {
   if (!evs.length) return undefined;
   const one = evs.length === 1 && evs[0];
   if (one && one.w && one.b.le(b) && e.le(one.e)) return one.v;
-  const len = e.sub(b),
-    n = Math.min(128, Math.max(2, Math.ceil(len.valueOf() * 64)));
+  const len = e.sub(b);
+  const n = Math.min(128, Math.max(2, Math.ceil(len.valueOf() * 64)));
   const out = [];
   let last = evs[0].v;
   for (let i = 0; i < n; i++) {

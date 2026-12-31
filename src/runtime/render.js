@@ -11,16 +11,16 @@ const LONGEST = 12; // 余韻を待つ秒数の上限
  * 少しずつ計算する。yield のたびに進み具合(0〜1)を返し、最後に { left, right } を返す
  */
 export function* renderSteps(program, { bars, sampleRate = 48000, tail = null, onBroken = null }) {
-  const engine = new Engine(sampleRate),
-    transport = new Transport(program, sampleRate);
+  const engine = new Engine(sampleRate);
+  const transport = new Transport(program, sampleRate);
   engine.onBroken = onBroken;
-  const body = bars * program.barSec,
-    least = Math.ceil((body + (tail ?? 2)) * sampleRate),
-    total = tail === null ? Math.ceil((body + LONGEST) * sampleRate) : least;
-  let end = total,
-    loud = 0;
-  const left = new Float32Array(total),
-    right = new Float32Array(total);
+  const body = bars * program.barSec;
+  const least = Math.ceil((body + (tail ?? 2)) * sampleRate);
+  const total = tail === null ? Math.ceil((body + LONGEST) * sampleRate) : least;
+  let end = total;
+  let loud = 0;
+  const left = new Float32Array(total);
+  const right = new Float32Array(total);
   for (let i = 0, k = 0; i < total; i += BLOCK, k++) {
     if (k % 64 === 0) {
       engine.receive(transport.schedule(Math.min(body, (i + BLOCK * 65) / sampleRate)).msg);
@@ -55,9 +55,9 @@ export function render(program, options) {
 
 /** 16bit ステレオの WAV */
 export function encodeWav({ left, right }, sampleRate = 48000) {
-  const n = left.length,
-    buf = new ArrayBuffer(44 + n * 4),
-    v = new DataView(buf);
+  const n = left.length;
+  const buf = new ArrayBuffer(44 + n * 4);
+  const v = new DataView(buf);
   const text = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   text(0, 'RIFF');
   v.setUint32(4, 36 + n * 4, true);

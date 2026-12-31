@@ -2,8 +2,8 @@ import { PORT, OUT } from './env.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 async function launchEn(o) {
-  const b = await chromium.launch(o),
-    n = b.newPage.bind(b);
+  const b = await chromium.launch(o);
+  const n = b.newPage.bind(b);
   b.newPage = async x => {
     const p = await n(x);
     await p.addInitScript(() => {
@@ -13,9 +13,9 @@ async function launchEn(o) {
   };
   return b;
 }
-const b = await launchEn({ args: ['--autoplay-policy=no-user-gesture-required'] }),
-  p = await b.newPage({ viewport: { width: 1280, height: 900 } }),
-  errs = [];
+const b = await launchEn({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+const errs = [];
 p.on('pageerror', e => errs.push(e.stack));
 let bad = 0;
 const eq = (n, a, w) => {
@@ -33,8 +33,8 @@ const set = async s => {
   await p.keyboard.press('Control+Shift+Enter');
   await p.waitForTimeout(80);
 };
-const line = n => p.evaluate(n => document.querySelector('#code').value.split('\n').filter(Boolean)[n], n),
-  text = () => p.inputValue('#code');
+const line = n => p.evaluate(n => document.querySelector('#code').value.split('\n').filter(Boolean)[n], n);
+const text = () => p.inputValue('#code');
 const at = async i => {
   const r = await p.locator('#slices button').nth(i).boundingBox();
   return [r.x + r.width / 2, r.y + r.height * 0.6];

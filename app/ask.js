@@ -132,16 +132,16 @@ export const lineOf = (src, name) => {
 export function placeTake(src, { name, code }, { after = null, scene = null } = {}) {
   const old = trackIn(src, name);
   if (old) return [old.from, endOf(old), (/^[-!]/.exec(src.slice(old.from)) ?? [''])[0] + code];
-  const sts = parse(src).statements,
-    last = sts.filter(s => s.type === 'track').at(-1),
-    eol = i => {
-      const k = src.indexOf('\n', i);
-      return k < 0 ? src.length : k;
-    };
-  const at = after ?? (last ? eol(endOf(last)) : src.trimEnd().length),
-    line = `${at ? '\n' : ''}${code}`;
-  const sc = scene && sts.find(s => s.type === 'scene' && s.name === scene),
-    listed = sc?.items.some(i => !i.neg && (i.v === 'all' || i.v === name));
+  const sts = parse(src).statements;
+  const last = sts.filter(s => s.type === 'track').at(-1);
+  const eol = i => {
+    const k = src.indexOf('\n', i);
+    return k < 0 ? src.length : k;
+  };
+  const at = after ?? (last ? eol(endOf(last)) : src.trimEnd().length);
+  const line = `${at ? '\n' : ''}${code}`;
+  const sc = scene && sts.find(s => s.type === 'scene' && s.name === scene);
+  const listed = sc?.items.some(i => !i.neg && (i.v === 'all' || i.v === name));
   if (!sc || listed) return [at, at, line];
   const end = sc.items.at(-1).to;
   return end >= at
@@ -160,8 +160,8 @@ const flatten = s =>
     .replace(/\s+/g, ' ')
     .trim();
 const pieces = (code, pg) => {
-  const st = parse(code).statements[0],
-    cut = (a, b) => flatten(code.slice(a, b));
+  const st = parse(code).statements[0];
+  const cut = (a, b) => flatten(code.slice(a, b));
   return {
     head: cut(code.indexOf(':', st.nameFrom) + 1, st.headTo),
     inner: st.stages.filter(s => !routes(s, pg)).map(s => cut(s.from, s.to)),
@@ -171,10 +171,10 @@ const pieces = (code, pg) => {
 /** 円の位置を文に足す。前に足したものが末尾にあれば、数だけを動かす */
 export function pour(line, x, y) {
   if (!x && !y) return line;
-  const m = /(?:\s*\|\s*density (-?\d*\.?\d+))?(?:\s*\|\s*tilt (-?\d*\.?\d+))?$/.exec(line),
-    sum = (a, b) => Math.round(Math.max(-1, Math.min(1, Number(a ?? 0) + b)) * 100) / 100,
-    d = sum(m[1], y),
-    t = sum(m[2], x);
+  const m = /(?:\s*\|\s*density (-?\d*\.?\d+))?(?:\s*\|\s*tilt (-?\d*\.?\d+))?$/.exec(line);
+  const sum = (a, b) => Math.round(Math.max(-1, Math.min(1, Number(a ?? 0) + b)) * 100) / 100;
+  const d = sum(m[1], y);
+  const t = sum(m[2], x);
   return `${line.slice(0, m.index)}${d || t ? '\n ' : ''}${d ? ` | density ${d}` : ''}${t ? ` | tilt ${t}` : ''}`;
 }
 /**
@@ -182,11 +182,11 @@ export function pour(line, x, y) {
  * 1 なら案そのもの。途中なら、いまの文の後ろに | toward を足す。いまの文がない新しいパートは、休みから寄せる
  */
 export function lean(line, takes, near, pg, [x, y] = [0, 0]) {
-  const full = near.findIndex(n => n >= 1),
-    strong = near
-      .map((n, i) => [n, i])
-      .filter(([n]) => n >= 0.03)
-      .sort((a, b) => b[0] - a[0]);
+  const full = near.findIndex(n => n >= 1);
+  const strong = near
+    .map((n, i) => [n, i])
+    .filter(([n]) => n >= 0.03)
+    .sort((a, b) => b[0] - a[0]);
   if (full >= 0) return takes[full].code;
   if (line) line = pour(line, x, y);
   if (!strong.length) return line;
@@ -200,10 +200,10 @@ export function lean(line, takes, near, pg, [x, y] = [0, 0]) {
       .slice(0, 2)
       .sort((a, b) => a[0] - b[0])
       .reduce((s, x) => {
-        const p = part(x),
-          body = p.slice(p.indexOf(' (')),
-          i = s.indexOf(body),
-          m = i >= 0 && /toward ([\d.]+)$/.exec(s.slice(0, i));
+        const p = part(x);
+        const body = p.slice(p.indexOf(' ('));
+        const i = s.indexOf(body);
+        const m = i >= 0 && /toward ([\d.]+)$/.exec(s.slice(0, i));
         return m
           ? `${s.slice(0, i - m[1].length)}${Math.round((Number(m[1]) + (1 - m[1]) * x[0]) * 100) / 100}${s.slice(i)}`
           : s + p;
@@ -218,9 +218,9 @@ export const splice = (src, [a, b, s]) => src.slice(0, a) + s + src.slice(b);
 
 /** テイクが、この曲の中で誤りなく鳴るか。鳴るなら { name, code, note, program } */
 export function checkTake(src, take, { name = null, prev = null, files, ...where } = {}) {
-  const code = take.code.replace(/^[-!]\s*/, ''),
-    sts = parse(code),
-    st = sts.statements[0];
+  const code = take.code.replace(/^[-!]\s*/, '');
+  const sts = parse(code);
+  const st = sts.statements[0];
   if (
     sts.errors.length ||
     sts.statements.length !== 1 ||
@@ -229,9 +229,9 @@ export function checkTake(src, take, { name = null, prev = null, files, ...where
   )
     return null;
   const good = { name: st.name, code: code.slice(st.from, endOf(st)), note: take.note };
-  const next = splice(src, placeTake(src, good, where)),
-    a = analyze(next, prev, files),
-    t = a.program.tracks.get(st.name);
+  const next = splice(src, placeTake(src, good, where));
+  const a = analyze(next, prev, files);
+  const t = a.program.tracks.get(st.name);
   if (!t || t.stale || t.bus || a.errors.some(e => !e.file && e.owner === st.name)) return null;
   const evs = a.program.events(F(0), F(8), { all: true, curves: false }).filter(e => e.track === st.name);
   return evs.length

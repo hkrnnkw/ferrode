@@ -4,24 +4,24 @@
 
 const BLUR = 13; // にじみの強さ。題字の幅が 880px のときの目安
 
-const root = document.documentElement,
-  $ = q => document.querySelector(q);
+const root = document.documentElement;
+const $ = q => document.querySelector(q);
 const canvas = document.body.insertBefore(document.createElement('canvas'), document.body.firstChild);
 canvas.id = 'behind';
 canvas.setAttribute('aria-hidden', 'true');
-const word = new Path2D($('#logo path').getAttribute('d')),
-  [bx, by, bw, bh] = $('#logo').getAttribute('viewBox').split(' ').map(Number);
+const word = new Path2D($('#logo path').getAttribute('d'));
+const [bx, by, bw, bh] = $('#logo').getAttribute('viewBox').split(' ').map(Number);
 
 /** 縮めてから引き伸ばしてぼかす。canvas の filter が使えないブラウザでも同じ見え方になる */
 function melt(src, radius) {
-  let from = src,
-    w = src.width,
-    h = src.height;
-  const steps = Math.max(1, Math.round(Math.log2(radius))),
-    sizes = [];
+  let from = src;
+  let w = src.width;
+  let h = src.height;
+  const steps = Math.max(1, Math.round(Math.log2(radius)));
+  const sizes = [];
   const next = (nw, nh) => {
-    const c = new OffscreenCanvas(nw, nh),
-      g = c.getContext('2d');
+    const c = new OffscreenCanvas(nw, nh);
+    const g = c.getContext('2d');
     g.imageSmoothingQuality = 'high';
     g.drawImage(from, 0, 0, nw, nh);
     from = c;
@@ -38,9 +38,9 @@ function melt(src, radius) {
 
 /** 砂を当てた面の粒。明るい粒と暗い粒を、ごく薄く散らす */
 const sand = (() => {
-  const c = new OffscreenCanvas(256, 256),
-    g = c.getContext('2d'),
-    im = g.createImageData(256, 256);
+  const c = new OffscreenCanvas(256, 256);
+  const g = c.getContext('2d');
+  const im = g.createImageData(256, 256);
   let s = 11;
   for (let i = 0; i < im.data.length; i += 4) {
     s = (s * 1103515245 + 12345) % 2147483648;
@@ -53,16 +53,16 @@ const sand = (() => {
 })();
 
 function draw() {
-  const w = innerWidth,
-    h = innerHeight,
-    d = Math.min(2, devicePixelRatio || 1),
-    css = getComputedStyle(root),
-    c = k => css.getPropertyValue(`--${k}`).trim();
+  const w = innerWidth;
+  const h = innerHeight;
+  const d = Math.min(2, devicePixelRatio || 1);
+  const css = getComputedStyle(root);
+  const c = k => css.getPropertyValue(`--${k}`).trim();
   canvas.width = w * d;
   canvas.height = h * d;
-  const back = new OffscreenCanvas(w * d, h * d),
-    b = back.getContext('2d'),
-    g = canvas.getContext('2d');
+  const back = new OffscreenCanvas(w * d, h * d);
+  const b = back.getContext('2d');
+  const g = canvas.getContext('2d');
   const letters = (x, y, width, color) => {
     const k = width / bw;
     b.save();
@@ -81,8 +81,8 @@ function draw() {
   const ref = $('#ref').getBoundingClientRect();
   if (ref.width) letters(ref.left - ref.width * 0.2, ref.top + 60, ref.width * 3.4, c('deep')); // 早見表の奥は、題字の大写し
   g.drawImage(back, 0, 0);
-  const soft = melt(back, BLUR * d * Math.max(0.5, wide / 880)),
-    grain = g.createPattern(sand, 'repeat');
+  const soft = melt(back, BLUR * d * Math.max(0.5, wide / 880));
+  const grain = g.createPattern(sand, 'repeat');
 
   for (const el of document.querySelectorAll('#pos, #views, #more, #score, #magnet, #tree, #ref')) {
     const r = el.getBoundingClientRect();

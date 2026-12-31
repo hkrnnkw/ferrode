@@ -2,8 +2,8 @@
 // 自分でサーバーを立て、三つずつ並べて走らせ、一つでも通らなければ 1 で終わる。Playwright と Chromium が要る。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-const here = fileURLToPath(new URL('.', import.meta.url)),
-  port = process.env.FERRODE_PORT ?? '4399';
+const here = fileURLToPath(new URL('.', import.meta.url));
+const port = process.env.FERRODE_PORT ?? '4399';
 const JOBS = [
   'all',
   'leanall',
@@ -34,8 +34,8 @@ for (let i = 0; ; i++) {
 }
 const run = job =>
   new Promise(done => {
-    const [name, ...args] = job.split(' '),
-      t = Date.now();
+    const [name, ...args] = job.split(' ');
+    const t = Date.now();
     let out = '';
     const p = spawn(process.execPath, [here + name + '.mjs', ...args], {
       env: { ...process.env, FERRODE_PORT: port },

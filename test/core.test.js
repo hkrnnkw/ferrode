@@ -74,8 +74,8 @@ test('複数の小節にまたがる音を刻んでも重複しない', () => {
 });
 
 test('maybe は選んだ音だけを変え、元の音と重ならない', () => {
-  const src = 'a: 0*4 | maybe 0.5 (ply 3)',
-    { program } = compile(src);
+  const src = 'a: 0*4 | maybe 0.5 (ply 3)';
+  const { program } = compile(src);
   const evs = program.events(F(0), F(32)).sort((a, b) => a.cycle - b.cycle);
   evs.slice(1).forEach((e, i) => assert.ok(evs[i].cycle.valueOf() + evs[i].dur <= e.cycle.valueOf() + 1e-9));
   assert.ok(evs.length > 128 && evs.length < 384, String(evs.length));
@@ -111,9 +111,9 @@ test('乱数は決定的で、小節ごとに変わる', () => {
 
 test('細かく区切って問い合わせても結果は同じ', () => {
   const src = `a: <0 [3 5]>*3 {1 2} 4(3,8) | every 3 (rev | add 2) | off 1/6 (add 4) | swing 0.3 8 | ply <1 2>`;
-  const whole = run(src, 0, 6),
-    { program } = compile(src),
-    parts = [];
+  const whole = run(src, 0, 6);
+  const { program } = compile(src);
+  const parts = [];
   for (let i = 0; i < 6 * 97; i++)
     parts.push(...program.events(F(i, 97), F(i + 1, 97)).map(e => [e.cycle.valueOf(), e.midi]));
   assert.deepEqual(
@@ -202,8 +202,8 @@ test('chop は、元の順に並ぶ所では音を切らない', () => {
     ],
   );
   // 番号は小節ごとに替えられる。細かく分けて問い合わせても、同じ音は一度だけ
-  const src = 'a: 0 2 _ 4 | chop 8 <0 4> 1 2*2 3 4 5 . 7',
-    { program } = compile(src);
+  const src = 'a: 0 2 _ 4 | chop 8 <0 4> 1 2*2 3 4 5 . 7';
+  const { program } = compile(src);
   const all = program.events(F(0), F(4)).length;
   assert.equal(
     Array.from({ length: 4 * 48 }, (_, i) => program.events(F(i, 48), F(i + 1, 48)).length).reduce((x, y) => x + y),
@@ -220,11 +220,11 @@ test('chop した音は、引数の動きも切り取った所のものになる
 });
 
 test('toward は、弱い拍から順にもう一つの並びへ入れ替わる', () => {
-  const src = a => `a: 0*16 | bd | toward ${a} (7*16 | sd)`,
-    swapped = a =>
-      run(src(a), 0, 2, e => e.synth.name)
-        .filter(x => x[1] === 'sd')
-        .map(x => x[0]);
+  const src = a => `a: 0*16 | bd | toward ${a} (7*16 | sd)`;
+  const swapped = a =>
+    run(src(a), 0, 2, e => e.synth.name)
+      .filter(x => x[1] === 'sd')
+      .map(x => x[0]);
   assert.equal(swapped(0).length, 0);
   assert.equal(swapped(1).length, 32);
   let was = [];
