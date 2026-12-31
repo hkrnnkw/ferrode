@@ -12,6 +12,68 @@ const OUT = 64; // いちばん下の、出力の波形を残す帯の高さ
 const STRIP = 84; // 切り分けるために開いた帯の高さ
 const FONT = "Archivo, 'Noto Sans JP', sans-serif";
 
+/** ボタンを 1 つ作る。label は、文字のないボタンの読み上げ */
+function button(className, { icon = '', text = '', title, label, ...aria }) {
+  const b = document.createElement('button');
+  b.className = className;
+  b.innerHTML = icon;
+  if (text) b.append(text);
+  if (title) b.title = title;
+  if (label) b.setAttribute('aria-label', label);
+  for (const [k, v] of Object.entries(aria)) b.setAttribute(`aria-${k}`, v);
+  return b;
+}
+
+/** 左の列の、トラック 1 つ分。chop で開いているトラックには、刻みの道具も並べる */
+function trackRow(t, chop) {
+  const li = document.createElement('li');
+  li.dataset.name = t.name;
+  li.className = [t.mute && 'off', t.solo && 'solo', t.stale && 'stale', t.bus && 'bus'].filter(Boolean).join(' ');
+  li.append(button('mute', { text: t.name, title: t.mute ? 'Unmute' : 'Mute', pressed: t.mute }));
+  if (t.bus) return li; // バスは音を鳴らさないので、独奏も切り分けもできない
+  const open = t.name === chop.name;
+  li.append(
+    button('solo', { icon: ICONS.solo, title: 'Solo', label: `Solo ${t.name}`, pressed: t.solo }),
+    button('chop', { icon: ICONS.chop, title: 'Chop', label: `Chop ${t.name}`, expanded: open }),
+    button('spark', { icon: ICONS.spark, title: 'Takes from Claude', label: `Takes of ${t.name}` }),
+  );
+  if (open) {
+    li.append(chopTools(chop));
+    li.classList.add('open');
+  }
+  return li;
+}
+/** 刻みの幅と、断片を元に戻すボタン */
+function chopTools({ grids, grid, edited }) {
+  const tools = document.createElement('div');
+  tools.className = 'tools';
+  for (const n of grids) {
+    const b = button('grid', { text: n, title: `Cut the bar into ${n}`, pressed: n === grid });
+    b.value = n;
+    tools.append(b);
+  }
+  const clear = button('clear', { icon: ICONS.reset, title: 'Put every slice back', label: 'Reset the slices' });
+  clear.disabled = !edited;
+  tools.append(clear);
+  return tools;
+}
+/** 左の列のいちばん下。新しいパートと、全体の消音 */
+function outRow(quiet) {
+  const li = document.createElement('li');
+  li.className = 'out';
+  li.style.height = `${OUT}px`;
+  li.append(
+    button('spark', { icon: ICONS.spark, text: 'Part', title: 'A new part from Claude' }),
+    button('hush', {
+      icon: quiet ? ICONS.silent : ICONS.output,
+      title: quiet ? 'Turn the sound back on' : 'Turn all sound off',
+      label: 'Mute all',
+      pressed: quiet,
+    }),
+  );
+  return li;
+}
+
 export class Score {
   constructor(canvas, list, onToggle) {
     Object.assign(this, { canvas, list, onToggle, cache: new Map(), lane: 34, open: -1 });
@@ -26,7 +88,7 @@ export class Score {
     new ResizeObserver(() => this.fit()).observe(canvas.parentElement);
   }
 
-  /** 色は style.css に合わせる */
+  /** 色は style/base.css に合わせる */
   ink() {
     const css = getComputedStyle(document.documentElement);
     this.c = Object.fromEntries(
@@ -106,80 +168,7 @@ export class Score {
     this.list.parentElement.style.setProperty('--lane', `${this.lane}px`);
     this.list.parentElement.style.setProperty('--strip', `${STRIP}px`);
     this.list.style.paddingTop = `${RULER}px`;
-    this.list.replaceChildren(
-      ...tracks.map(t => {
-        const li = document.createElement('li');
-        const name = document.createElement('button');
-        const solo = document.createElement('button');
-        li.dataset.name = t.name;
-        li.className = [t.mute && 'off', t.solo && 'solo', t.stale && 'stale', t.bus && 'bus']
-          .filter(Boolean)
-          .join(' ');
-        name.className = 'mute';
-        name.textContent = t.name;
-        name.title = t.mute ? 'Unmute' : 'Mute';
-        name.setAttribute('aria-pressed', t.mute);
-        solo.className = 'solo';
-        solo.innerHTML = ICONS.solo;
-        solo.title = 'Solo';
-        solo.setAttribute('aria-label', `Solo ${t.name}`);
-        solo.setAttribute('aria-pressed', t.solo);
-        li.append(name);
-        if (t.bus) return li; // バスは音を鳴らさないので、独奏も切り分けもできない
-        const cut = document.createElement('button');
-        const on = t.name === chop.name;
-        cut.className = 'chop';
-        cut.title = 'Chop';
-        cut.setAttribute('aria-label', `Chop ${t.name}`);
-        cut.setAttribute('aria-expanded', on);
-        cut.innerHTML = ICONS.chop;
-        const ask = document.createElement('button');
-        ask.className = 'spark';
-        ask.innerHTML = ICONS.spark;
-        ask.title = 'Takes from Claude';
-        ask.setAttribute('aria-label', `Takes of ${t.name}`);
-        li.append(solo, cut, ask);
-        if (on) {
-          const tools = document.createElement('div');
-          tools.className = 'tools';
-          for (const n of chop.grids) {
-            const b = document.createElement('button');
-            b.className = 'grid';
-            b.value = n;
-            b.textContent = n;
-            b.title = `Cut the bar into ${n}`;
-            b.setAttribute('aria-pressed', n === chop.grid);
-            tools.append(b);
-          }
-          const clear = document.createElement('button');
-          clear.className = 'clear';
-          clear.innerHTML = ICONS.reset;
-          clear.title = 'Put every slice back';
-          clear.setAttribute('aria-label', 'Reset the slices');
-          clear.disabled = !chop.edited;
-          tools.append(clear);
-          li.append(tools);
-          li.classList.add('open');
-        }
-        return li;
-      }),
-    );
-    const out = document.createElement('li');
-    out.className = 'out';
-    out.style.height = `${OUT}px`;
-    const all = document.createElement('button');
-    all.className = 'hush';
-    all.innerHTML = quiet ? ICONS.silent : ICONS.output;
-    all.title = quiet ? 'Turn the sound back on' : 'Turn all sound off';
-    all.setAttribute('aria-label', 'Mute all');
-    all.setAttribute('aria-pressed', quiet);
-    const part = document.createElement('button');
-    part.className = 'spark';
-    part.innerHTML = ICONS.spark;
-    part.append('Part');
-    part.title = 'A new part from Claude';
-    out.append(part, all);
-    this.list.append(out);
+    this.list.replaceChildren(...tracks.map(t => trackRow(t, chop)), outRow(quiet));
     // バスは音を鳴らさないので、譜面の代わりにどこから受け取っているかを示す
     this.buses = tracks
       .map((t, i) => [i, t])
