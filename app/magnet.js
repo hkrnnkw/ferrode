@@ -5,8 +5,8 @@
 
 import { ICONS } from './icons.js';
 import { lang, join } from './say.js';
-import { F } from '../src/core/fraction.js';
-import { renderSteps } from '../src/runtime/render.js';
+import { listen } from './ear.js';
+import { frameOf, wanted, settleAt } from './orbit.js';
 import { wishOf, PARTS, TAKES, prompt, readTakes, checkTake, placeTake, splice, lean } from './ask.js';
 import { analyze } from '../src/lang/assist.js';
 import { Sand } from './sand.js';
@@ -14,6 +14,12 @@ import { dial, shape, compare, range, TURN } from './dial.js';
 
 const SIDES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 const WORDS = { left: 'Darker', right: 'Brighter', up: 'Busier', down: 'Simpler' };
+// Claude に頼めないと分かる理由と、もう一度頼めるしくじりの伝え方
+const LOST = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
+const FAILED = {
+  rate_limited: 'Claude is busy or your usage limit is reached. Try again later',
+  session_expired: 'Sign in to Claude again, then retry',
+};
 const EMPTY = { events: () => [] };
 const el = (tag, cls, ...kids) => {
   const e = document.createElement(tag);
@@ -22,41 +28,6 @@ const el = (tag, cls, ...kids) => {
   return e;
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-
-/** そのトラックだけを鳴らして、明るさ(高い成分の割合)と音の数を測る */
-async function listen(program, name) {
-  const t = program.tracks.get(name);
-  const solo = Object.assign(Object.create(Object.getPrototypeOf(program)), program);
-  const rate = 22050;
-  Object.assign(solo, {
-    _controls: undefined,
-    song: null,
-    anySolo: false,
-    order: [name],
-    tracks: new Map([
-      [name, { ...t, mute: false, solo: false, route: { ...t.route, to: null, sends: [], duck: null } }],
-    ]),
-  });
-  const count = program.events(F(0), F(4), { all: true, curves: false }).filter(e => e.track === name).length;
-  const it = renderSteps(solo, { bars: TURN, sampleRate: rate, tail: 0 });
-  let s = it.next();
-  let at = performance.now();
-  while (!s.done) {
-    if (performance.now() - at > 10) {
-      await new Promise(r => setTimeout(r));
-      at = performance.now();
-    }
-    s = it.next();
-  }
-  const x = s.value.left;
-  let all = 0;
-  let edge = 0;
-  for (let i = 1; i < x.length; i++) {
-    all += x[i] * x[i];
-    edge += (x[i] - x[i - 1]) ** 2;
-  }
-  return { count, bright: all > 1e-6 ? Math.sqrt(edge / all) : null };
-}
 
 export class Magnet {
   /**
@@ -84,31 +55,45 @@ export class Magnet {
       still: true,
       run: 0,
     });
-    this.tabs = el('div', 'tabs');
-    this.chips = el('div', 'chips');
+    this.buildStage();
+    this.buildRail();
+    this.buildBar();
+    this.grab();
+    this.watch();
+  }
+
+  /** 砂鉄と円と、四辺の言葉 */
+  buildStage() {
+    const back = el('canvas', 'sand');
     this.stage = el('div', 'stage');
     this.labels = el('div', 'labels');
-    this.tabs.setAttribute('role', 'group');
-    this.tabs.setAttribute('aria-label', 'Track');
-    const back = el('canvas', 'sand');
     this.front = el('canvas', 'dials');
     this.g = this.front.getContext('2d');
-    this.me = el('button', 'me');
     this.pct = el('b');
-    this.me.append(this.pct);
+    this.me = el('button', 'me', this.pct);
     this.compass = Object.entries(WORDS).map(([side, label]) => {
       const b = el('button', `side ${side}`, label);
       b.onclick = () => this.nudge(side);
       return b;
     });
+    this.stage.append(back, this.front, ...this.compass, this.me, this.labels);
+    this.sand = new Sand(back);
+  }
+
+  /** 上の帯。トラックの切り替えと、Claude への頼み方 */
+  buildRail() {
+    this.tabs = el('div', 'tabs');
+    this.tabs.setAttribute('role', 'group');
+    this.tabs.setAttribute('aria-label', 'Track');
+    this.chips = el('div', 'chips');
     this.odd = Object.assign(el('input'), { type: 'range', min: 0, max: 100, value: 25 });
     this.odd.title = 'Left stays close to the current sound. The further right, the further away';
     this.level = el('output', '', '25');
+    this.slope = el('span', 'slope', this.odd);
     const fill = () => {
       this.level.textContent = this.odd.value;
       this.slope.style.setProperty('--v', `${this.odd.value}%`);
     };
-    this.slope = el('span', 'slope', this.odd);
     fill();
     this.odd.oninput = () => {
       fill();
@@ -118,28 +103,26 @@ export class Magnet {
     };
     this.seek = el('button', 'seek');
     this.seek.onclick = () => this.ask();
-    this.stage.append(back, this.front, ...this.compass, this.me, this.labels);
-    box.append(
-      el(
-        'div',
-        'rail',
-        this.tabs,
-        el('div', 'wish', this.chips, el('label', 'odd', 'Strange', this.slope, this.level), this.seek),
-      ),
-      this.stage,
-    );
+    const strange = el('label', 'odd', 'Strange', this.slope, this.level);
+    this.box.append(el('div', 'rail', this.tabs, el('div', 'wish', this.chips, strange, this.seek)), this.stage);
+  }
+
+  /** 下の帯。いまの寄せ方の文と、戻す・残す */
+  buildBar() {
     this.code = el('code', 'line');
     this.drop = el('button', 'drop');
     this.drop.innerHTML = ICONS.reset;
     this.drop.title = 'Back to the current sound (Esc)';
     this.drop.setAttribute('aria-label', 'Reset');
+    this.drop.onclick = () => this.glide([0, 0]);
     this.ok = el('button', 'keep', 'Keep');
     this.ok.insertAdjacentHTML('afterbegin', ICONS.keep);
     this.ok.onclick = () => this.keep();
-    this.drop.onclick = () => this.glide([0, 0]);
-    bar.append(this.code, this.drop, this.ok);
-    this.sand = new Sand(back);
-    this.grab();
+    this.bar.append(this.code, this.drop, this.ok);
+  }
+
+  /** 舞台の大きさと、明暗の切り替えに付いていく */
+  watch() {
     new ResizeObserver(() => {
       if (this.shown) {
         this.measure();
@@ -300,21 +283,9 @@ export class Magnet {
         );
     } catch (e) {
       if (this.busy !== ctl || e?.code === 'cancelled') return;
-      const lost = [
-        'not_granted',
-        'sampling_disabled',
-        'not_declared',
-        'capability_disabled',
-        'capability_removed',
-      ].includes(e?.code);
+      const lost = LOST.has(e?.code);
       this.hooks.say(
-        lost
-          ? 'Claude is not available on this page'
-          : e?.code === 'rate_limited'
-            ? 'Claude is busy or your usage limit is reached. Try again later'
-            : e?.code === 'session_expired'
-              ? 'Sign in to Claude again, then retry'
-              : 'Claude could not finish. Try again',
+        lost ? 'Claude is not available on this page' : (FAILED[e?.code] ?? 'Claude could not finish. Try again'),
       );
       if (lost) {
         this.busy = null;
@@ -381,36 +352,8 @@ export class Magnet {
   /* ---------- 置き場所 ---------- */
 
   measure() {
-    const w = this.stage.clientWidth;
-    const h = this.stage.clientHeight;
-    const small = w < 700;
-    Object.assign(this, {
-      w,
-      h,
-      small,
-      R: small ? 58 : Math.max(62, Math.min(104, h * 0.2)),
-      r: small ? 29 : Math.max(36, Math.min(58, h * 0.105)),
-    });
+    Object.assign(this, frameOf(this.stage.clientWidth, this.stage.clientHeight));
     this.layout();
-  }
-  /** 中心から angle の向きへ、枠に届くまでの距離 */
-  room(angle) {
-    const mx = this.w / 2 - (this.small ? 62 : this.w < 1100 ? 250 : 310);
-    const my = this.h / 2 - this.r - (this.small ? 94 : 52);
-    const c = Math.abs(Math.cos(angle));
-    const s = Math.abs(Math.sin(angle));
-    return Math.min(c > 1e-3 ? mx / c : Infinity, s > 1e-3 ? my / s : Infinity);
-  }
-  /** (x, y) に置いた案が、説明も含めて占める範囲 [左, 上, 右, 下] */
-  area(x, y, note) {
-    const r = this.r + 8;
-    const long = [...note].reduce((n, c) => n + (c > '\u2fff' ? 15.5 : 8), 8);
-    if (this.small) {
-      const t = 14 + Math.ceil(long / 124) * 17;
-      return [x - 66, y - (y < 0 ? r + t : r), x + 66, y + (y < 0 ? r : r + t)];
-    }
-    const t = r + Math.min(194, long);
-    return [x - (x < 0 ? t : r), y - r, x + (x < 0 ? r : t), y + r];
   }
   layout() {
     if (!this.w) {
@@ -420,84 +363,17 @@ export class Magnet {
     const base = this.hooks.draw().program ?? EMPTY;
     const was = this.name ? shape(base, this.name, 0) : [];
     const done = [];
-    const hw = this.w / 2;
-    const hh = this.h / 2;
-    const half = this.small ? 48 : 70;
-    const keep = [
-      [-half, -hh, half, -hh + 46],
-      [-half, hh - 46, half, hh],
-      [-hw, -60, -hw + 46, 60],
-      [hw - 46, -60, hw, 60],
-    ];
-    for (const t of this.takes) {
-      const now = shape(t.program, t.name, 0);
-      const far = compare(was, now).ratio;
-      const o = this.own;
+    this.takes.forEach((t, i) => {
       if (t.want === undefined || this.own !== t.from) {
-        const x = o?.bright && t.heard?.bright ? Math.log2(t.heard.bright / o.bright) / 1.1 : 0;
-        const y = o?.count && t.heard?.count ? -Math.log2(t.heard.count / o.count) : 0;
-        t.want = Math.hypot(x, y) > 0.08 ? Math.atan2(y, x) : -0.6 + (this.takes.indexOf(t) * Math.PI) / 2;
+        t.want = wanted(this.own, t.heard, i);
         t.from = this.own;
       }
-      // 測った向きを中心に、四辺の言葉や先に置いた案と重ならない所を探す
-      let best = Infinity;
-      for (let i = 0; i < 64; i++) {
-        const a = t.want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.1;
-        const lo = this.R + this.r + 26;
-        const hi = Math.max(lo, this.room(a));
-        for (const k of [this.name ? Math.min(1, 0.25 + far * 0.75) : 0.8, 0.6, 1]) {
-          const d = lo + (hi - lo) * k;
-          const x = Math.cos(a) * d;
-          const y = Math.sin(a) * d;
-          const box = this.area(x, y, t.note);
-          const hit = [...keep, ...done].reduce(
-            (n, b) =>
-              n +
-              Math.max(0, Math.min(box[2], b[2]) - Math.max(box[0], b[0])) *
-                Math.max(0, Math.min(box[3], b[3]) - Math.max(box[1], b[1])),
-            0,
-          );
-          const cost = (hit > 0) * 10 + hit / 500 + Math.ceil(i / 2) * 0.1 + (k === 1 || k === 0.6) * 0.3;
-          if (cost < best) {
-            best = cost;
-            Object.assign(t, { x, y, box });
-          }
-        }
-      }
+      const far = compare(was, shape(t.program, t.name, 0)).ratio;
+      const reach = this.name ? Math.min(1, 0.25 + far * 0.75) : 0.8;
+      Object.assign(t, settleAt(this, { want: t.want, reach, note: t.note }, done));
       done.push(t.box);
-    }
-    this.labels.replaceChildren(
-      ...this.takes.map((t, i) => {
-        const b = el('button', 'tag');
-        const left = !this.small && t.x < 0;
-        b.append(t.note || '…');
-        b.onclick = () => this.glide([t.x, t.y]);
-        b.setAttribute('aria-label', t.note);
-        b.dataset.i = i;
-        // 狭い画面では、中央から見て外側の上か下に置く。引き寄せた円に隠れない
-        const half = 70;
-        const x = Math.max(half, Math.min(this.w - half, this.w / 2 + t.x));
-        const up = t.y < 0;
-        Object.assign(
-          b.style,
-          this.small
-            ? {
-                left: `${x}px`,
-                [up ? 'bottom' : 'top']: `${this.h / 2 + (up ? -t.y : t.y) + this.r + 6}px`,
-                transform: 'translateX(-50%)',
-                textAlign: 'center',
-              }
-            : {
-                [left ? 'right' : 'left']:
-                  `${left ? this.w / 2 - t.x + this.r + 10 : this.w / 2 + t.x + this.r + 10}px`,
-                top: `${this.h / 2 + t.y}px`,
-                transform: 'translateY(-50%)',
-                textAlign: left ? 'right' : 'left',
-              },
-        );
-        return b;
-      }),
-    );
+    });
+    this.labels.replaceChildren(...this.takes.map((t, i) => this.tag(t, i)));
     for (const b of this.labels.children) b.style.translate = 'none';
     const at = this.stage.getBoundingClientRect();
     this.spots = [...this.labels.children, ...this.compass]
@@ -509,6 +385,36 @@ export class Magnet {
     this.near = this.takes.map((_, i) => this.near[i] ?? 0);
     this.told();
     this.paint();
+  }
+
+  /** 案の説明。押せば、その案へ滑る */
+  tag(t, i) {
+    const b = el('button', 'tag', t.note || '…');
+    b.onclick = () => this.glide([t.x, t.y]);
+    b.setAttribute('aria-label', t.note);
+    b.dataset.i = i;
+    const X = this.w / 2;
+    const Y = this.h / 2;
+    if (this.small) {
+      // 狭い画面では、中央から見て外側の上か下に置く。引き寄せた円に隠れない
+      const half = 70;
+      const up = t.y < 0;
+      Object.assign(b.style, {
+        left: `${Math.max(half, Math.min(this.w - half, X + t.x))}px`,
+        [up ? 'bottom' : 'top']: `${Y + (up ? -t.y : t.y) + this.r + 6}px`,
+        transform: 'translateX(-50%)',
+        textAlign: 'center',
+      });
+    } else {
+      const left = t.x < 0;
+      Object.assign(b.style, {
+        [left ? 'right' : 'left']: `${(left ? X - t.x : X + t.x) + this.r + 10}px`,
+        top: `${Y + t.y}px`,
+        transform: 'translateY(-50%)',
+        textAlign: left ? 'right' : 'left',
+      });
+    }
+    return b;
   }
 
   /** 円が案に重なる分だけ、案の説明を外へ逃がす */
@@ -725,23 +631,13 @@ export class Magnet {
     this.tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  /** 下の帯と、中央の数字 */
+  /** 下の帯と、中央の数字と、四辺の数字。音を変えていれば、変わり方を言葉でも伝える */
   told() {
-    const on = this.moved;
-    const line = this.name ? this.hooks.line(this.name) : '';
-    const text = on ? this.text : (line ?? '');
     const top = Math.max(0, ...this.near);
-    const i = this.near.indexOf(top);
-    const t = this.takes[i];
-    this.bar.classList.toggle('on', on);
-    this.ok.disabled = this.drop.disabled = !on;
-    let at = on ? 0 : text.length;
-    if (on && line) while (at < line.length && line[at] === text[at]) at++; // 変わった所から先を青くする
-    const mark = el('mark', '', text.slice(at));
-    this.code.replaceChildren(text.slice(0, at), ...(at < text.length ? [mark] : []));
-    if (at && at < text.length) this.code.scrollTop = this.code.scrollHeight;
-    else this.code.scrollTop = 0;
     const pulled = top >= 0.03;
+    this.bar.classList.toggle('on', this.moved);
+    this.ok.disabled = this.drop.disabled = !this.moved;
+    this.write();
     this.pct.textContent = pulled ? Math.round(top * 100) : '';
     this.me.setAttribute('aria-label', pulled ? `${Math.round(top * 100)}%` : 'Current sound');
     for (const b of this.labels.children) b.classList.toggle('near', this.near[b.dataset.i] >= 0.5);
@@ -752,22 +648,33 @@ export class Magnet {
       if (v) b.dataset.n = v;
       else delete b.dataset.n;
     }
-    if (!on) return;
-    const pg = this.hooks.draw().program;
-    const d = compare(this.name ? shape(pg, this.name, 0) : [], this.heard(0));
+    if (this.moved) this.hooks.say(this.story(top));
+  }
+  /** いまの文。もとの文から変わった所から先を青くする */
+  write() {
+    const line = this.name ? this.hooks.line(this.name) : '';
+    const text = this.moved ? this.text : (line ?? '');
+    let at = this.moved ? 0 : text.length;
+    if (this.moved && line) while (at < line.length && line[at] === text[at]) at++;
+    const rest = at < text.length;
+    this.code.replaceChildren(text.slice(0, at), ...(rest ? [el('mark', '', text.slice(at))] : []));
+    this.code.scrollTop = at && rest ? this.code.scrollHeight : 0;
+  }
+  /** いまの寄せ方を伝える言葉。top は、いちばん近い案への近さ */
+  story(top) {
     const quiet = this.hooks.silent(this.name);
-    this.hooks.say(
-      quiet !== null
-        ? `${this.name} is silent in ${quiet ? `the scene "${quiet}"` : 'this mix'}, so you will not hear it here`
-        : !pulled
-          ? join([
-              x && `${WORDS[x > 0 ? 'right' : 'left']} ${Math.round(Math.abs(x) * 100)}%`,
-              y && `${WORDS[y > 0 ? 'up' : 'down']} ${Math.round(Math.abs(y) * 100)}%`,
-            ])
-          : this.small
-            ? `${Math.round(top * 100)}%. ${d.came} in, ${d.left} out`
-            : `${t.note || 'Take'}: ${Math.round(top * 100)}%. ${d.came} in, ${d.left} out`,
-    );
+    if (quiet !== null)
+      return `${this.name} is silent in ${quiet ? `the scene "${quiet}"` : 'this mix'}, so you will not hear it here`;
+    if (top < 0.03) {
+      const [x, y] = this.force;
+      return join([
+        x && `${WORDS[x > 0 ? 'right' : 'left']} ${Math.round(Math.abs(x) * 100)}%`,
+        y && `${WORDS[y > 0 ? 'up' : 'down']} ${Math.round(Math.abs(y) * 100)}%`,
+      ]);
+    }
+    const { came, left } = compare(this.name ? shape(this.hooks.draw().program, this.name, 0) : [], this.heard(0));
+    const change = `${Math.round(top * 100)}%. ${came} in, ${left} out`;
+    return this.small ? change : `${this.takes[this.near.indexOf(top)].note || 'Take'}: ${change}`;
   }
   /** いまの寄せ方で鳴る音。鳴っている曲が追いつく前でも、同じ結果になるように文から作る */
   heard(bar) {
@@ -787,9 +694,10 @@ export class Magnet {
   }
 
   colors() {
+    if (this.c) return this.c;
     const css = getComputedStyle(document.documentElement);
     const v = k => css.getPropertyValue(`--${k}`).trim();
-    return (this.c ??= { ink: v('ink'), soft: v('soft'), mine: v('mine'), on: v('on-ink'), spark: v('spark') });
+    return (this.c = { ink: v('ink'), soft: v('soft'), mine: v('mine'), on: v('on-ink'), spark: v('spark') });
   }
   paint() {
     this.still = false;
@@ -800,58 +708,69 @@ export class Magnet {
     const { program, pos, live } = this.hooks.draw();
     const bar = Math.floor(pos / TURN) * TURN;
     if (this.still && !live && this.last === bar) return;
-    const c = this.colors();
-    const { g, w, h, R, r } = this;
-    const d = Math.min(2, devicePixelRatio || 1);
-    const X = w / 2;
-    const Y = h / 2;
-    const [px, py] = this.p;
     if (!this.still) {
       this.dodge();
-      const poles = this.takes.map((t, i) => [X + t.x, Y + t.y, (0.75 + this.near[i] * 1.1) * t.up, this.near[i], r]);
-      // 案がまだなければ、四辺が弱い磁石になる。引いた分だけ強く、青くなる。待っている間は、頼んだ方向がゆっくり脈を打つ
-      const [fx, fy] = this.force;
-      const still = !fx && !fy;
-      if (this.name && !poles.length && !this.brief)
-        for (const [k, [x, y]] of Object.entries(SIDES)) {
-          const n = Math.max(0, x * fx - y * fy);
-          const beat = this.busy ? this.wait * (still ? 0.42 : n ? 1 : 0) : 0;
-          poles.push([
-            X + x * (w / 2 + 8),
-            Y + y * (h / 2 + 8),
-            0.55 + n * 1.1,
-            Math.min(1, Math.max(n * 0.95, beat * (still ? 1 : 0.35 + n * 0.5))),
-            0,
-          ]);
-        }
-      this.sand.draw({
-        me: [X + px, Y + py, R],
-        poles,
-        boxes: this.boxes ?? [],
-        ink: c.ink,
-        hot: c.mine,
-        twist: this.strange ** 1.5 * 1.15,
-      });
-      Object.assign(this.me.style, {
-        left: `${X + px - R}px`,
-        top: `${Y + py - R}px`,
-        width: `${R * 2}px`,
-        height: `${R * 2}px`,
-        fontSize: `${R * (this.near.includes(1) ? 0.27 : 0.33)}px`,
-      });
+      this.drawSand();
+      this.moveMe();
     }
     this.still = true;
     this.last = bar;
-    if (this.front.width !== Math.round(w * d) || this.front.height !== Math.round(h * d)) {
-      this.front.width = Math.round(w * d);
-      this.front.height = Math.round(h * d);
-    }
-    g.setTransform(d, 0, 0, d, 0, 0);
-    g.clearRect(0, 0, w, h);
-    const base = this.name ? shape(program ?? EMPTY, this.name, bar) : [];
+    this.drawDials(program, bar, live ? pos : null);
+  }
+
+  /** 砂鉄を引くもの [x, y, 強さ, 青さ, 半径] */
+  poles() {
+    const X = this.w / 2;
+    const Y = this.h / 2;
+    const poles = this.takes.map((t, i) => [
+      X + t.x,
+      Y + t.y,
+      (0.75 + this.near[i] * 1.1) * t.up,
+      this.near[i],
+      this.r,
+    ]);
+    if (!this.name || poles.length || this.brief) return poles;
+    // 案がまだなければ、四辺が弱い磁石になる。引いた分だけ強く、青くなる。待っている間は、頼んだ方向がゆっくり脈を打つ
+    const [fx, fy] = this.force;
+    const still = !fx && !fy;
+    return Object.values(SIDES).map(([x, y]) => {
+      const n = Math.max(0, x * fx - y * fy);
+      const beat = this.busy ? this.wait * (still ? 0.42 : n ? 1 : 0) : 0;
+      const hot = Math.min(1, Math.max(n * 0.95, beat * (still ? 1 : 0.35 + n * 0.5)));
+      return [X + x * (X + 8), Y + y * (Y + 8), 0.55 + n * 1.1, hot, 0];
+    });
+  }
+  drawSand() {
+    const c = this.colors();
+    this.sand.draw({
+      me: [this.w / 2 + this.p[0], this.h / 2 + this.p[1], this.R],
+      poles: this.poles(),
+      boxes: this.boxes ?? [],
+      ink: c.ink,
+      hot: c.mine,
+      twist: this.strange ** 1.5 * 1.15,
+    });
+  }
+  /** つかむ所を、描いた円に重ねる */
+  moveMe() {
+    const { R } = this;
+    Object.assign(this.me.style, {
+      left: `${this.w / 2 + this.p[0] - R}px`,
+      top: `${this.h / 2 + this.p[1] - R}px`,
+      width: `${R * 2}px`,
+      height: `${R * 2}px`,
+      fontSize: `${R * (this.near.includes(1) ? 0.27 : 0.33)}px`,
+    });
+  }
+  /** 案の円と、中央の円。head は鳴っている位置で、止まっていれば null */
+  drawDials(program, bar, head) {
+    const c = this.colors();
+    const { g, w, h, R, r } = this;
+    const X = w / 2;
+    const Y = h / 2;
+    const [px, py] = this.p;
+    this.clear();
     const lists = this.takes.map(t => shape(t.program, t.name, bar));
-    const now = this.heard(bar);
-    const head = live ? pos : null;
     this.takes.forEach((t, i) => {
       const color = this.near[i] >= 0.5 ? c.mine : c.ink;
       dial(g, X + t.x, Y + t.y, r, lists[i], {
@@ -867,10 +786,12 @@ export class Magnet {
     g.beginPath();
     g.arc(X + px, Y + py, R, 0, Math.PI * 2);
     g.fill();
+    const base = this.name ? shape(program ?? EMPTY, this.name, bar) : [];
+    const now = this.heard(bar);
     const diff = compare(base, now);
-    const open = Math.min(1, Math.max(0, ...this.near) / 0.12); // 案に近づくと中央が開いて、数字が入る
-    const top = this.near.indexOf(Math.max(...this.near));
-    const span = range([base, now, ...(open ? [lists[top]] : [])]); // 近い案の高さも含めておき、引いている途中で位置が動かないようにする
+    const top = Math.max(0, ...this.near);
+    const open = Math.min(1, top / 0.12); // 案に近づくと中央が開いて、数字が入る
+    const span = range([base, now, ...(open ? [lists[this.near.indexOf(top)]] : [])]); // 近い案の高さも含めておき、引いている途中で位置が動かないようにする
     dial(g, X + px, Y + py, R, now, {
       ink: c.on,
       mark: c.spark,
@@ -881,5 +802,15 @@ export class Magnet {
       gone: this.moved ? diff.gone : [],
       head,
     });
+  }
+  /** 描く面を舞台の大きさに合わせて、消す */
+  clear() {
+    const { g, w, h, front } = this;
+    const d = Math.min(2, devicePixelRatio || 1);
+    const width = Math.round(w * d);
+    const height = Math.round(h * d);
+    if (front.width !== width || front.height !== height) Object.assign(front, { width, height });
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.clearRect(0, 0, w, h);
   }
 }
