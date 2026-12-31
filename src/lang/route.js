@@ -1,0 +1,122 @@
+// トラックの音の通り道: fx・send・to・level・duck・tilt
+
+import { build } from './build.js';
+import { BUILTIN, defineSynth } from './modules.js';
+import { LangError, parse, STAGES, suggest } from './parser.js';
+
+/** tilt の中身。暗い側は低い音だけを残し、明るい側は低音を絞って高い音を持ち上げる。明るさだけが変わるように、音量は元の音に合わせ続ける */
+export const TILT = defineSynth(
+  parse(
+    'fx tilter(amount=0) = low = max(0, 0 - amount); high = max(0, amount); x = in | lpf(18000 * pow(2, 0 - low*5)) | hpf(15 * pow(2, high*4)); y = x + (x - mem(x))*high*4; y * min(16, (smooth(abs(mono(in)), 0.12) + 0.0001) / (smooth(abs(mono(y)), 0.12) + 0.0001))',
+  ).statements[0],
+  BUILTIN.fns,
+);
+
+/** トラック全体にかかる値。動かないなら数、動くならパターン */
+function control(node, cx) {
+  const only = node.k === 'seq' && node.items.length === 1 ? node.items[0].node : node;
+  return only.k === 'num' ? only.v : build(node, 'num', cx);
+}
+
+/** 「| fx の名前 混ぜる量 引数=値」を、その fx の使い方ひとつにする。key は、書き換えても同じ fx だと分かるための名前 */
+function useFx(st, cx) {
+  const { name, args } = st;
+  const def = cx.fx.get(name);
+  if (def.broken)
+    throw new LangError(`The definition of fx "${name}" has an error, so it cannot be used`, st.from, st.nameTo);
+  const params = Object.fromEntries(def.params.map(p => [p.name, p.value]));
+  for (const a of st.named) {
+    if (!Object.hasOwn(params, a.name))
+      throw new LangError(
+        `fx "${name}" has no argument ${a.name}${suggest(a.name, Object.keys(params)) || (def.params.length ? `. Available: ${Object.keys(params).join(' ')}` : '')}`,
+        a.from,
+        a.to,
+      );
+    params[a.name] = control(a.node, cx);
+  }
+  const n = cx.route.fx.filter(f => f.def.name === name).length;
+  return { key: `${name}#${n}`, def, mix: args[0]?.items.length ? control(args[0], cx) : 1, params };
+}
+
+/** fx・send・to・level・duck。音の並びではなく、トラックの通り道を変える。当てはまらなければ false */
+export function applyRoute(st, cx, top) {
+  const { name, args } = st;
+  const { route } = cx;
+  const isFx = !Object.hasOwn(STAGES, name) && !cx.params.has(name) && cx.fx.has(name);
+  if (!isFx && !['send', 'to', 'level', 'duck', 'tilt'].includes(name)) return false;
+  if (!top) throw new LangError(`${name} only works directly on a track`, st.from, st.to);
+  const target = a => {
+    if (!cx.trackNames.has(a.v))
+      throw new LangError(`No track named "${a.v}"${suggest(a.v, cx.trackNames)}`, a.from, a.to);
+    return a.v;
+  };
+  const bus = a => {
+    if (!cx.buses.has(target(a)))
+      throw new LangError(`"${a.v}" is not a bus. Make one with ${a.v}: in | …`, a.from, a.to);
+    if (a.v === cx.name) throw new LangError('A track cannot send to itself', a.from, a.to);
+    return a.v;
+  };
+  if (isFx) route.fx.push(useFx(st, cx));
+  else if (name === 'tilt')
+    route.fx.push({
+      key: `tilt#${route.fx.filter(f => f.def === TILT).length}`,
+      def: TILT,
+      mix: 1,
+      params: { amount: control(args[0], cx) },
+    });
+  else if (name === 'send') {
+    const to = bus(args[0]);
+    if (route.sends.some(s => s.to === to)) throw new LangError(`Already sending to ${to}`, st.from, st.to);
+    route.sends.push({ to, amount: args[1]?.items.length ? control(args[1], cx) : 1, at: args[0] });
+  } else if (name === 'to') route.to = { to: bus(args[0]), at: args[0] };
+  else if (name === 'level') route.level = control(args[0], cx);
+  else {
+    const bad = args.slice(1).find(a => a.k !== 'num');
+    if (bad) throw new LangError('The depth and time of duck must be numbers', bad.from, bad.to);
+    if (cx.buses.has(target(args[0])))
+      throw new LangError('duck needs a track that plays sound', args[0].from, args[0].to);
+    route.duck = {
+      by: args[0].v,
+      depth: Math.min(1, Math.max(0, args[1]?.v ?? 0.8)),
+      time: Math.max(0.01, args[2]?.v ?? 0.3),
+    };
+  }
+  return true;
+}
+
+/** 送り元が送り先より前に来るよう並べる。輪になっていたら、その送りを外して知らせる */
+export function sortRoutes(pg) {
+  const done = new Set();
+  const path = [];
+  const order = [];
+  let error = null;
+  const visit = t => {
+    if (done.has(t.name)) return;
+    path.push(t.name);
+    const go = (link, drop) => {
+      const next = link && pg.tracks.get(link.to);
+      if (!next) return;
+      if (path.includes(link.to)) {
+        drop();
+        error ??= new LangError(
+          `The buses feed each other in a loop: ${[...path.slice(path.indexOf(link.to)), link.to].join(' → ')}`,
+          link.at.from,
+          link.at.to,
+        );
+      } else visit(next);
+    };
+    go(t.route.to, () => {
+      t.route = { ...t.route, to: null };
+    });
+    for (const s of t.route.sends)
+      go(s, () => {
+        t.route = { ...t.route, sends: t.route.sends.filter(x => x !== s) };
+      });
+    path.pop();
+    done.add(t.name);
+    order.push(t.name);
+  };
+  for (const t of pg.tracks.values()) visit(t);
+  pg.order = order.reverse();
+  if (error) throw error;
+}
