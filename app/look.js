@@ -1,6 +1,7 @@
 // 外観の切り替え。選んだものは次に開いたときも残る。最初の一瞬の色は index.html の先頭で決める。
 
 import { ICONS } from './icons.js';
+import { recall, remember } from './storage.js';
 
 const KEY = 'ferrode.look';
 const root = document.documentElement;
@@ -11,14 +12,8 @@ const LOOKS = [
 ];
 
 export function buildLook(box) {
-  let look = 'auto';
+  let look = recall(KEY, 'temper.look', 'frond.look') ?? 'auto';
   let outer = root.dataset.outer || null; // outer は、このページを表示している側の指定
-  try {
-    look =
-      localStorage.getItem(KEY) ?? localStorage.getItem('temper.look') ?? localStorage.getItem('frond.look') ?? 'auto';
-  } catch {
-    /* 保存できない環境では毎回 Auto から */
-  }
   const apply = () => {
     const want = look === 'auto' ? outer : look;
     if ((root.getAttribute('data-theme') || null) !== want) {
@@ -43,11 +38,7 @@ export function buildLook(box) {
     b.append(s);
     b.onclick = () => {
       look = value;
-      try {
-        localStorage.setItem(KEY, value);
-      } catch {
-        /* 同上 */
-      }
+      remember(KEY, value);
       apply();
     };
     box.append(b);

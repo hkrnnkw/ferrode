@@ -2,19 +2,14 @@
 // Play や Mute のような表のラベルは訳さない。訳すのは、マウスを重ねたときの説明や、下に出る知らせだけ。
 
 import { JA } from './ja.js';
+import { recall, remember } from './storage.js';
 
 const KEY = 'ferrode.lang';
 const LANGS = [
   ['ja', '日本語', 'Show descriptions in Japanese'],
   ['en', 'English', 'Show descriptions in English'],
 ];
-export let lang = 'ja';
-try {
-  if ((localStorage.getItem(KEY) ?? localStorage.getItem('temper.lang') ?? localStorage.getItem('frond.lang')) === 'en')
-    lang = 'en';
-} catch {
-  /* 保存できない環境では毎回日本語から */
-}
+export let lang = recall(KEY, 'temper.lang', 'frond.lang') === 'en' ? 'en' : 'ja';
 
 /** {0} のある文は、当てはまる形を探す。決まった文字の多いものから先に見る */
 const FORMS = Object.entries(JA)
@@ -92,11 +87,7 @@ export function buildLang(box, change) {
     b.lang = value;
     b.onclick = () => {
       lang = value;
-      try {
-        localStorage.setItem(KEY, value);
-      } catch {
-        /* 同上 */
-      }
+      remember(KEY, value);
       show();
       change();
     };
