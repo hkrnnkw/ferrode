@@ -123,7 +123,7 @@ const jobs = {
   heavy: async () => {
     const p = await openMagnet(1024, 700, 'dark');
     await p.click('#more');
-    await p.click('#examples button:has-text("Amen")');
+    await p.click('#examples button:has-text("Jungle")');
     await W(p, 300);
     await p.click('#to-magnet');
     await W(p, 300);

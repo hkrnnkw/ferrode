@@ -156,7 +156,7 @@ song intro@8 build@8 drop@16 wide@16
   },
   {
     id: 'jungle',
-    name: 'Amen',
+    name: 'Jungle',
     about: 'Jungle. One drum break, sliced up over a deep dub bass',
     code: `# Jungle. One drum break lives on one line, so a single chop
 # cuts kick, snare and ride together, the way a sampler would
