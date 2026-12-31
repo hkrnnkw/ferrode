@@ -164,9 +164,9 @@ const hints = new Hints(editor, {
 });
 const diagnosis = new Diagnosis(editor, work, message, { hinting: () => hints.open, redraw: redrawTree });
 
-/** 譜面の左にある、トラック name のボタン */
-function lane(name, kind) {
-  return $('lanes').querySelector(`li[data-name="${name}"] .${kind}`);
+/** 譜面の左にある、トラック name のボタン。刻みの幅のように同じ kind が並ぶ所は、value で選ぶ */
+function lane(name, kind, value) {
+  return $('lanes').querySelector(`li[data-name="${name}"] .${kind}${value ? `[value="${value}"]` : ''}`);
 }
 /** いま聞こえている位置(小節)。止まっていれば、次に再生を始める所 */
 function position() {
@@ -258,9 +258,9 @@ function rewrite(from, to, s) {
   const was = document.activeElement;
   const slot = was?.closest('#slices') && was.dataset.i;
   const name = was?.closest('#lanes li')?.dataset.name;
-  const kind = was?.className;
+  const { className: kind, value } = was ?? {};
   editor.write('main', from, to, s);
-  if (slot || name) setTimeout(() => (slot ? $('slices').children[slot] : lane(name, kind))?.focus(quietly));
+  if (slot || name) setTimeout(() => (slot ? $('slices').children[slot] : lane(name, kind, value))?.focus(quietly));
 }
 
 /** 入力欄の外で Ctrl+Z を押したときも、画面の操作による書き換えを一つ戻して鳴らす */
@@ -350,7 +350,10 @@ function press(name, kind, value) {
   if (kind === 'hush') hush();
   else if (kind === 'spark') askFor({ name: name ?? null });
   else if (kind === 'chop') chop.toggle(name);
-  else if (kind === 'grid') chop.setGrid(Number(value));
+  else if (kind === 'grid') {
+    chop.setGrid(Number(value));
+    lane(name, kind, value)?.focus(quietly);
+  }
   else if (kind === 'clear') chop.clear();
   else toggle(name, kind);
 }
