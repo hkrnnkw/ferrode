@@ -20,7 +20,7 @@ const blep = (p, d) => {
   return 0;
 };
 
-/** TPT 状態変数フィルター。cutoff を速く動かしても安定する */
+/** TPT 状態変数フィルター。cutoff を速く動かしても安定する。式は Andrew Simper(Cytomic)が公開したもの */
 export class SVF {
   constructor(sr) {
     this.sr = sr;
@@ -174,6 +174,7 @@ export const FUNCS = {
   super: {
     params: [['freq'], ['detune', 0.3]],
     make: (o, [f, det], sr) => {
+      // ずれの比は Adam Szabo, How to Emulate the Super Saw の測定値を丸めたもの
       const off = [0, -0.11, 0.11, -0.063, 0.063, -0.02, 0.02];
       const p = new Float64Array(7);
       return {

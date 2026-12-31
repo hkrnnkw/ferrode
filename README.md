@@ -99,6 +99,16 @@ mimium-rs(4.2.0)のソースとテスト、SuperCollider の公式ヘルプの�
 
 演奏も WAV 書き出しも同じ Transport と Engine を通るので、聞こえたものがそのまま書き出されます。乱数も小節の位置から決まるため、何度書き出しても同じ音になります。
 
+## 参考にしたものと権利の表示
+
+- 言語の設計: [TidalCycles](https://tidalcycles.org)(GPL-3.0)、[SuperCollider](https://supercollider.github.io)(GPL-3.0)、[mimium](https://github.com/mimium-org/mimium-rs)(MPL-2.0)
+- フィルター: Andrew Simper(Cytomic)が公開した、台形積分の状態変数フィルターの式
+- `super` の音程のずれ: Adam Szabo "How to Emulate the Super Saw" の測定値を丸めたもの
+- 乱数: 混ぜ合わせの定数は Chris Wellons の [hash-prospector](https://github.com/skeeto/hash-prospector)(Unlicense)、雑音は George Marsaglia の xorshift
+- 書体: [Archivo](https://github.com/Omnibus-Type/Archivo)、Noto Sans JP、[M PLUS 1 Code](https://github.com/coz-m/MPLUS_FONTS)。どれも SIL Open Font License 1.1 で、Google Fonts から読み込む。題字は Archivo の輪郭
+
+TB-303 と TR-808 は Roland の製品です。名前は音の傾向を伝えるために使っていて、Ferrode は Roland とは関係がありません。
+
 ## まだないもの
 
 バスの輪(送り合い)、`self` に左右より多くの値を持たせること、条件分岐、サンプル(録音素材)の再生、MIDI と OSC の入出力、複数人での同時演奏。

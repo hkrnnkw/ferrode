@@ -51,7 +51,7 @@ function byCycle(query, steps) {
   }, steps);
 }
 
-/** 0〜1 の決定的な乱数。同じ場所からは必ず同じ値が出る */
+/** 0〜1 の決定的な乱数。同じ場所からは必ず同じ値が出る。仕上げの定数は hash-prospector(Chris Wellons, Unlicense)の prospector32 */
 export function hash(x, seed = 0) {
   let h =
     Math.imul(Math.floor(x) | 0, 0x9e3779b1) ^

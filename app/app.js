@@ -353,8 +353,7 @@ function press(name, kind, value) {
   else if (kind === 'grid') {
     chop.setGrid(Number(value));
     lane(name, kind, value)?.focus(quietly);
-  }
-  else if (kind === 'clear') chop.clear();
+  } else if (kind === 'clear') chop.clear();
   else toggle(name, kind);
 }
 function hush() {
