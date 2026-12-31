@@ -1,0 +1,4 @@
+/** エンジンが発散した音や fx を止めたときの知らせ */
+export const brokenNotice = (track, fx) => (fx
+  ? `fx "${fx}" on ${track} blew up and was removed. Multiply self by something smaller than 1`
+  : `The sound of ${track} blew up and was stopped. Multiply self by something smaller than 1`);
