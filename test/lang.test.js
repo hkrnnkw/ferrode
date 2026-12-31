@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { F } from '../src/core/fraction.js';
 import { compile } from '../src/lang/compile.js';
 
-const err = src => { const { errors } = compile(src); assert.equal(errors.length, 1, JSON.stringify(errors.map(e => e.message))); return { msg: errors[0].message, text: src.slice(errors[0].from, errors[0].to) }; };
+const err = src => {
+  const { errors } = compile(src);
+  assert.equal(errors.length, 1, JSON.stringify(errors.map(e => e.message)));
+  return { msg: errors[0].message, text: src.slice(errors[0].from, errors[0].to) };
+};
 
 test('誤りは場所と直し方を伝える', () => {
   for (const [src, msg, text] of [
@@ -22,7 +26,11 @@ test('誤りは場所と直し方を伝える', () => {
     ['synth z = lpf(saw(freq))', /cut/, 'lpf'],
     ['synth z(gain=1) = saw(freq)', /cannot name/, 'gain'],
     ['a: bd | gain', /needs a value/, 'gain'],
-  ]) { const e = err(src); assert.match(e.msg, msg, src); assert.equal(e.text, text, src); }
+  ]) {
+    const e = err(src);
+    assert.match(e.msg, msg, src);
+    assert.equal(e.text, text, src);
+  }
 });
 
 test('誤りのある行だけ前の内容を引き継ぎ、ほかの行は更新される', () => {
@@ -30,7 +38,10 @@ test('誤りのある行だけ前の内容を引き継ぎ、ほかの行は更�
   const { program, errors } = compile('a: bd*\nb: hh*2', v1);
   assert.equal(errors.length, 1);
   const ev = program.events(F(0), F(1));
-  assert.deepEqual(ev.map(e => e.track), ['a', 'b', 'b']);
+  assert.deepEqual(
+    ev.map(e => e.track),
+    ['a', 'b', 'b'],
+  );
   assert.equal(program.tracks.get('a').stale, true);
 });
 
@@ -49,15 +60,62 @@ test('日本語のトラック名・注釈・続きの行', () => {
 
 test('位置情報は光らせる文字を正しく指す', () => {
   const src = 'a: bd [hh cp] | gain 0.5 1';
-  const texts = compile(src).program.events(F(0), F(1)).map(e => e.loc.map(([f, t]) => src.slice(f, t)).join(' '));
+  const texts = compile(src)
+    .program.events(F(0), F(1))
+    .map(e => e.loc.map(([f, t]) => src.slice(f, t)).join(' '));
   assert.deepEqual(texts, ['bd', 'hh', 'cp']);
 });
 
 test('でたらめな入力でも LangError 以外で落ちない', () => {
-  const bits = ['a:', 'bd', '[', ']', '<', '>', '{', '}', '*', '/', '3', '-', '.', '|', 'every', 'fast', '(', ')', ',', '?', '@', '!', '\n', ' ', 'x..x', 'synth', '=', 'sine', '_', '0..4', '#', 'song', 'scene', 'c4', '太鼓', '1/8', 'duck', 'arp', 'saw'];
-  let s = 7; const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+  const bits = [
+    'a:',
+    'bd',
+    '[',
+    ']',
+    '<',
+    '>',
+    '{',
+    '}',
+    '*',
+    '/',
+    '3',
+    '-',
+    '.',
+    '|',
+    'every',
+    'fast',
+    '(',
+    ')',
+    ',',
+    '?',
+    '@',
+    '!',
+    '\n',
+    ' ',
+    'x..x',
+    'synth',
+    '=',
+    'sine',
+    '_',
+    '0..4',
+    '#',
+    'song',
+    'scene',
+    'c4',
+    '太鼓',
+    '1/8',
+    'duck',
+    'arp',
+    'saw',
+  ];
+  let s = 7;
+  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
   for (let i = 0; i < 20000; i++) {
     const src = 'a:' + Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(rnd(2) ? ' ' : '');
-    try { compile(src).program.events(F(0), F(1)); } catch (e) { assert.fail(`${JSON.stringify(src)} → ${e.stack}`); }
+    try {
+      compile(src).program.events(F(0), F(1));
+    } catch (e) {
+      assert.fail(`${JSON.stringify(src)} → ${e.stack}`);
+    }
   }
 });

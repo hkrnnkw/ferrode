@@ -6,17 +6,32 @@ import { compile, degreeToMidi, SCALES } from '../src/lang/compile.js';
 /** 最初のトラックの音を [時刻, 値] の列にする */
 const run = (src, from = 0, to = 1, f = e => e.midi) => {
   const { program, errors } = compile(src);
-  assert.deepEqual(errors.map(e => e.message), []);
-  return program.events(F(from), F(to)).map(e => [e.cycle.valueOf(), f(e)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  assert.deepEqual(
+    errors.map(e => e.message),
+    [],
+  );
+  return program
+    .events(F(from), F(to))
+    .map(e => [e.cycle.valueOf(), f(e)])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 };
 const times = (src, from, to) => run(src, from, to).map(x => x[0]);
 const notes = (src, from, to) => run(src, from, to).map(x => x[1]);
-const near = (a, b) => { assert.equal(a.length, b.length, `${a} / ${b}`); a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${a} / ${b}`)); };
+const near = (a, b) => {
+  assert.equal(a.length, b.length, `${a} / ${b}`);
+  a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${a} / ${b}`));
+};
 
 test('並び・休符・伸ばし・入れ子', () => {
   near(times('a: bd . bd bd'), [0, 0.5, 0.75]);
   near(times('a: bd [bd bd]'), [0, 0.5, 0.75]);
-  assert.deepEqual(run('a: 0 _ _ 1', 0, 1, e => e.dur), [[0, 0.75], [0.75, 0.25]]);
+  assert.deepEqual(
+    run('a: 0 _ _ 1', 0, 1, e => e.dur),
+    [
+      [0, 0.75],
+      [0.75, 0.25],
+    ],
+  );
   near(times('a: bd@3 bd'), [0, 0.75]);
   near(times('a: bd!3 .'), [0, 0.25, 0.5]);
   near(times('a: x..x x.x.'), [0, 3 / 8, 4 / 8, 6 / 8]);
@@ -59,7 +74,8 @@ test('複数の小節にまたがる音を刻んでも重複しない', () => {
 });
 
 test('maybe は選んだ音だけを変え、元の音と重ならない', () => {
-  const src = 'a: 0*4 | maybe 0.5 (ply 3)', { program } = compile(src);
+  const src = 'a: 0*4 | maybe 0.5 (ply 3)',
+    { program } = compile(src);
   const evs = program.events(F(0), F(32)).sort((a, b) => a.cycle - b.cycle);
   evs.slice(1).forEach((e, i) => assert.ok(evs[i].cycle.valueOf() + evs[i].dur <= e.cycle.valueOf() + 1e-9));
   assert.ok(evs.length > 128 && evs.length < 384, String(evs.length));
@@ -78,9 +94,11 @@ test('和音・分散和音・音階', () => {
 test('パラメータは音の途中でも動く', () => {
   const { program } = compile('a: 0 | cut 100 200 | pluck\nb: 0 | cut sine(0,1)\nc: 0*2 | cut 100 200');
   const [a, b, c1, c2] = program.events(F(0), F(1));
-  assert.equal(a.p.cut[0], 100); assert.equal(a.p.cut.at(-1), 200);
+  assert.equal(a.p.cut[0], 100);
+  assert.equal(a.p.cut.at(-1), 200);
   assert.ok(b.p.cut.length > 16);
-  assert.equal(c1.p.cut, 100); assert.equal(c2.p.cut, 200);
+  assert.equal(c1.p.cut, 100);
+  assert.equal(c2.p.cut, 200);
 });
 
 test('乱数は決定的で、小節ごとに変わる', () => {
@@ -93,18 +111,43 @@ test('乱数は決定的で、小節ごとに変わる', () => {
 
 test('細かく区切って問い合わせても結果は同じ', () => {
   const src = `a: <0 [3 5]>*3 {1 2} 4(3,8) | every 3 (rev | add 2) | off 1/6 (add 4) | swing 0.3 8 | ply <1 2>`;
-  const whole = run(src, 0, 6), { program } = compile(src), parts = [];
-  for (let i = 0; i < 6 * 97; i++) parts.push(...program.events(F(i, 97), F(i + 1, 97)).map(e => [e.cycle.valueOf(), e.midi]));
-  assert.deepEqual(parts.sort((a, b) => a[0] - b[0] || a[1] - b[1]), whole);
+  const whole = run(src, 0, 6),
+    { program } = compile(src),
+    parts = [];
+  for (let i = 0; i < 6 * 97; i++)
+    parts.push(...program.events(F(i, 97), F(i + 1, 97)).map(e => [e.cycle.valueOf(), e.midi]));
+  assert.deepEqual(
+    parts.sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+    whole,
+  );
 });
 
 test('場面と曲の構成・ミュート・ソロ', () => {
   const src = 'k: bd\nh: hh\nscene a = k\nscene b = all -k\nsong a@2 b';
   const { program, errors } = compile(src);
-  assert.equal(errors.length, 0); assert.equal(program.songBars, 3);
-  assert.deepEqual([0, 1, 2, 3].map(c => program.events(F(c), F(c + 1)).map(e => e.track).join()), ['k', 'k', 'h', 'k']);
-  assert.deepEqual(compile('-k: bd\nh: hh').program.events(F(0), F(1)).map(e => e.track), ['h']);
-  assert.deepEqual(compile('!k: bd\nh: hh').program.events(F(0), F(1)).map(e => e.track), ['k']);
+  assert.equal(errors.length, 0);
+  assert.equal(program.songBars, 3);
+  assert.deepEqual(
+    [0, 1, 2, 3].map(c =>
+      program
+        .events(F(c), F(c + 1))
+        .map(e => e.track)
+        .join(),
+    ),
+    ['k', 'k', 'h', 'k'],
+  );
+  assert.deepEqual(
+    compile('-k: bd\nh: hh')
+      .program.events(F(0), F(1))
+      .map(e => e.track),
+    ['h'],
+  );
+  assert.deepEqual(
+    compile('!k: bd\nh: hh')
+      .program.events(F(0), F(1))
+      .map(e => e.track),
+    ['k'],
+  );
 });
 
 test('chop は小節を切り分けて並べ替える', () => {
@@ -115,41 +158,104 @@ test('chop は小節を切り分けて並べ替える', () => {
   assert.deepEqual(notes('a: 0 1 2 3 | scale c chromatic | chop 4 3 2 1 0'), [63, 62, 61, 60]);
   // 連打: 一つの断片を縮めてくり返す
   near(times('a: x... | bd | chop 4 0*3 . . .'), [0, 1 / 12, 2 / 12]);
-  assert.deepEqual(run('a: 0 | chop 4 0 0*2 . .', 0, 1, e => e.dur), [[0, 0.25], [0.25, 0.125], [0.375, 0.125]]);
+  assert.deepEqual(
+    run('a: 0 | chop 4 0 0*2 . .', 0, 1, e => e.dur),
+    [
+      [0, 0.25],
+      [0.25, 0.125],
+      [0.375, 0.125],
+    ],
+  );
 });
 
 test('chop は、元の順に並ぶ所では音を切らない', () => {
-  assert.deepEqual(run('a: 0 | chop 4 0 1 2 3', 0, 1, e => e.dur), [[0, 1]]);
-  assert.deepEqual(run('a: 0 | chop 4 0 1 . 3', 0, 1, e => e.dur), [[0, 0.5], [0.75, 0.25]]);
-  assert.deepEqual(run('a: 0/3 | chop 4 0 1 2 3', 0, 6, e => e.dur), [[0, 3], [3, 3]]);
-  assert.deepEqual(run('a: 0/2 | chop 4 . 1 2 3', 0, 2, e => e.dur), [[0.25, 0.75], [1.25, 0.75]]);
-  assert.deepEqual(run('a: 0 | chop 4 2 3 0 1', 0, 1, e => e.dur), [[0, 0.5], [0.5, 0.5]]);
+  assert.deepEqual(
+    run('a: 0 | chop 4 0 1 2 3', 0, 1, e => e.dur),
+    [[0, 1]],
+  );
+  assert.deepEqual(
+    run('a: 0 | chop 4 0 1 . 3', 0, 1, e => e.dur),
+    [
+      [0, 0.5],
+      [0.75, 0.25],
+    ],
+  );
+  assert.deepEqual(
+    run('a: 0/3 | chop 4 0 1 2 3', 0, 6, e => e.dur),
+    [
+      [0, 3],
+      [3, 3],
+    ],
+  );
+  assert.deepEqual(
+    run('a: 0/2 | chop 4 . 1 2 3', 0, 2, e => e.dur),
+    [
+      [0.25, 0.75],
+      [1.25, 0.75],
+    ],
+  );
+  assert.deepEqual(
+    run('a: 0 | chop 4 2 3 0 1', 0, 1, e => e.dur),
+    [
+      [0, 0.5],
+      [0.5, 0.5],
+    ],
+  );
   // 番号は小節ごとに替えられる。細かく分けて問い合わせても、同じ音は一度だけ
-  const src = 'a: 0 2 _ 4 | chop 8 <0 4> 1 2*2 3 4 5 . 7', { program } = compile(src);
+  const src = 'a: 0 2 _ 4 | chop 8 <0 4> 1 2*2 3 4 5 . 7',
+    { program } = compile(src);
   const all = program.events(F(0), F(4)).length;
-  assert.equal(Array.from({ length: 4 * 48 }, (_, i) => program.events(F(i, 48), F(i + 1, 48)).length).reduce((x, y) => x + y), all);
+  assert.equal(
+    Array.from({ length: 4 * 48 }, (_, i) => program.events(F(i, 48), F(i + 1, 48)).length).reduce((x, y) => x + y),
+    all,
+  );
 });
 
 test('chop した音は、引数の動きも切り取った所のものになる', () => {
   const { program, errors } = compile('a: 0 | gain saw(0, 1, 1) | chop 2 1 0');
   assert.deepEqual(errors, []);
   const g = program.events(F(0), F(1)).map(e => e.p.gain);
-  assert.ok(Math.abs(g[0][0] - 0.5) < 0.02 && g[0].at(-1) > 0.95, String(g[0])); assert.ok(g[1][0] < 0.02 && g[1].at(-1) < 0.5);
+  assert.ok(Math.abs(g[0][0] - 0.5) < 0.02 && g[0].at(-1) > 0.95, String(g[0]));
+  assert.ok(g[1][0] < 0.02 && g[1].at(-1) < 0.5);
 });
 
 test('toward は、弱い拍から順にもう一つの並びへ入れ替わる', () => {
-  const src = a => `a: 0*16 | bd | toward ${a} (7*16 | sd)`, swapped = a => run(src(a), 0, 2, e => e.synth.name).filter(x => x[1] === 'sd').map(x => x[0]);
-  assert.equal(swapped(0).length, 0); assert.equal(swapped(1).length, 32);
+  const src = a => `a: 0*16 | bd | toward ${a} (7*16 | sd)`,
+    swapped = a =>
+      run(src(a), 0, 2, e => e.synth.name)
+        .filter(x => x[1] === 'sd')
+        .map(x => x[0]);
+  assert.equal(swapped(0).length, 0);
+  assert.equal(swapped(1).length, 32);
   let was = [];
-  for (const a of [0.1, 0.3, 0.5, 0.7, 0.9, 0.99]) { const now = swapped(a); assert.ok(was.every(t => now.includes(t)), `${a} で戻った音がある`); assert.ok(now.length > was.length || a === 0.99); assert.equal(run(src(a), 0, 2).length, 32); was = now; }
+  for (const a of [0.1, 0.3, 0.5, 0.7, 0.9, 0.99]) {
+    const now = swapped(a);
+    assert.ok(
+      was.every(t => now.includes(t)),
+      `${a} で戻った音がある`,
+    );
+    assert.ok(now.length > was.length || a === 0.99);
+    assert.equal(run(src(a), 0, 2).length, 32);
+    was = now;
+  }
   assert.ok(!swapped(0.85).includes(0)); // 小節の頭は最後まで残る
   // 1 まで寄せると、その並びだけを書いたのと同じになる。乱数も含めて
   const b = '{0 2 4}*8 | acid cut=perlin(200, 900) | prob 0.6';
   const key = e => [e.cycle.valueOf(), e.midi, e.synth.id, JSON.stringify(e.p)].join();
-  const evs = s => { const { program, errors } = compile(s); assert.deepEqual(errors, []); return program.events(F(0), F(8)).map(key).sort(); };
+  const evs = s => {
+    const { program, errors } = compile(s);
+    assert.deepEqual(errors, []);
+    return program.events(F(0), F(8)).map(key).sort();
+  };
   assert.deepEqual(evs(`a: 0 {1 2} | pad | toward 1 (${b})`), evs(`a: ${b}`));
   assert.ok(swapped('saw(0, 1, 2)').every(t => t > 0.05));
   // 休みから寄せれば、音が一つずつ入ってくる
   assert.ok(times('a: . | toward 0.5 (x*16 | hh)').length < 14 && times('a: . | toward 0.5 (x*16 | hh)').length > 2);
-  for (const [s, m] of [['a: 0 | toward 0.5 0 3', /in \( \)/], ['a: 0 | toward 0.5 (0 | hall)', /directly on a track/], ['a: 0 | toward (0)', /needs|belong/], ['a: 0 | toward bd (0)', /amount from 0 to 1/]]) assert.match(compile(s).errors[0]?.message ?? '', m, s);
+  for (const [s, m] of [
+    ['a: 0 | toward 0.5 0 3', /in \( \)/],
+    ['a: 0 | toward 0.5 (0 | hall)', /directly on a track/],
+    ['a: 0 | toward (0)', /needs|belong/],
+    ['a: 0 | toward bd (0)', /amount from 0 to 1/],
+  ])
+    assert.match(compile(s).errors[0]?.message ?? '', m, s);
 });

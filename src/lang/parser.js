@@ -1,7 +1,11 @@
 // Ferrode の構文解析。文(行)ごとに独立して読むので、1 行の誤りが他の行を止めない。
 
 export class LangError extends Error {
-  constructor(message, from, to) { super(message); this.from = from; this.to = Math.max(to ?? from + 1, from + 1); }
+  constructor(message, from, to) {
+    super(message);
+    this.from = from;
+    this.to = Math.max(to ?? from + 1, from + 1);
+  }
 }
 
 const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy;
@@ -15,20 +19,49 @@ const SETTINGS = new Set(['tempo', 'meter', 'scale', 'echo', 'room', 'master']);
 
 /** 変換ごとの引数の読み方 */
 export const STAGES = {
-  fast: ['num'], slow: ['num'], rev: [], ply: ['num'], step: ['num'], shift: ['num'],
-  prob: ['num'], swing: ['num', 'num?'], chop: ['num', 'pat'], chord: ['num'], arp: ['word?', 'num?'],
-  every: ['num', 'chain'], off: ['num', 'chain'], maybe: ['num', 'chain'], jux: ['chain'], toward: ['one', 'part'], density: ['one'],
-  beat: ['pat'], mask: ['pat'], add: ['pat'], oct: ['pat'], semi: ['pat'],
-  send: ['word', 'pat?'], to: ['word'], level: ['pat'], tilt: ['pat'],
-  scale: ['word', 'word?'], duck: ['word', 'num?', 'num?'],
+  fast: ['num'],
+  slow: ['num'],
+  rev: [],
+  ply: ['num'],
+  step: ['num'],
+  shift: ['num'],
+  prob: ['num'],
+  swing: ['num', 'num?'],
+  chop: ['num', 'pat'],
+  chord: ['num'],
+  arp: ['word?', 'num?'],
+  every: ['num', 'chain'],
+  off: ['num', 'chain'],
+  maybe: ['num', 'chain'],
+  jux: ['chain'],
+  toward: ['one', 'part'],
+  density: ['one'],
+  beat: ['pat'],
+  mask: ['pat'],
+  add: ['pat'],
+  oct: ['pat'],
+  semi: ['pat'],
+  send: ['word', 'pat?'],
+  to: ['word'],
+  level: ['pat'],
+  tilt: ['pat'],
+  scale: ['word', 'word?'],
+  duck: ['word', 'num?', 'num?'],
 };
 
 const PC = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
-export const noteToMidi = (l, acc, o) => PC[l.toLowerCase()] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + (Number(o) + 1) * 12;
+export const noteToMidi = (l, acc, o) =>
+  PC[l.toLowerCase()] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + (Number(o) + 1) * 12;
 
 class Reader {
-  constructor(src, pos, end) { this.src = src; this.pos = pos; this.end = end; }
-  get ch() { return this.pos < this.end ? this.src[this.pos] : ''; }
+  constructor(src, pos, end) {
+    this.src = src;
+    this.pos = pos;
+    this.end = end;
+  }
+  get ch() {
+    return this.pos < this.end ? this.src[this.pos] : '';
+  }
   ws() {
     if (this.pos !== this.skipped) this.tight = this.pos;
     while (this.pos < this.end) {
@@ -49,11 +82,30 @@ class Reader {
     return m;
   }
   /** 空白と注釈を除いた、読み終わりの位置 */
-  get done() { return this.pos === this.skipped ? this.tight : this.pos; }
-  eat(c) { if (this.ch === c) { this.pos++; return true; } return false; }
-  expect(c, what) { this.ws(); if (!this.eat(c)) this.fail(`Expected "${c}"${what ? ` ${what}` : ''}`); }
-  fail(msg, from = this.pos, to = from + 1) { throw new LangError(msg, from, Math.min(to, Math.max(this.end, from + 1))); }
-  name(what) { this.ws(); const from = this.pos, m = this.re(NAME); if (!m) this.fail(`Expected ${what}`); return { v: m[0], from, to: this.pos }; }
+  get done() {
+    return this.pos === this.skipped ? this.tight : this.pos;
+  }
+  eat(c) {
+    if (this.ch === c) {
+      this.pos++;
+      return true;
+    }
+    return false;
+  }
+  expect(c, what) {
+    this.ws();
+    if (!this.eat(c)) this.fail(`Expected "${c}"${what ? ` ${what}` : ''}`);
+  }
+  fail(msg, from = this.pos, to = from + 1) {
+    throw new LangError(msg, from, Math.min(to, Math.max(this.end, from + 1)));
+  }
+  name(what) {
+    this.ws();
+    const from = this.pos,
+      m = this.re(NAME);
+    if (!m) this.fail(`Expected ${what}`);
+    return { v: m[0], from, to: this.pos };
+  }
 }
 
 /* ---------- パターン ---------- */
@@ -63,13 +115,15 @@ const KIND = { '[': 'group', '<': 'alt', '{': 'pick' };
 
 /** カンマで重ねた並び */
 function readStack(r, stop) {
-  const from = r.pos, items = [readSeq(r, stop)];
+  const from = r.pos,
+    items = [readSeq(r, stop)];
   while (r.eat(',')) items.push(readSeq(r, stop));
   return items.length === 1 ? items[0] : { k: 'stack', items, from, to: r.pos };
 }
 
 function readSeq(r, stop) {
-  const items = [], start = r.ws().pos;
+  const items = [],
+    start = r.ws().pos;
   for (;;) {
     r.ws();
     const c = r.ch;
@@ -80,11 +134,20 @@ function readSeq(r, stop) {
     const from = r.pos;
     const grid = r.re(GRID);
     if (grid) {
-      [...grid[0]].forEach((g, i) => items.push({ node: g === '.' ? { k: 'rest' } : { k: 'hit', v: g === 'X' ? 1.3 : 1, from: from + i, to: from + i + 1 }, w: 1 }));
+      [...grid[0]].forEach((g, i) =>
+        items.push({
+          node: g === '.' ? { k: 'rest' } : { k: 'hit', v: g === 'X' ? 1.3 : 1, from: from + i, to: from + i + 1 },
+          w: 1,
+        }),
+      );
       if ('*/!@?('.includes(r.ch) && r.ch) r.fail('To repeat a run of x and ., wrap it in [ ]: [x..x]*2');
       continue;
     }
-    if (c === '.' && !/\d/.test(r.src[r.pos + 1] ?? '') || c === '~') { r.pos++; items.push(...weigh(r, { k: 'rest' })); continue; }
+    if ((c === '.' && !/\d/.test(r.src[r.pos + 1] ?? '')) || c === '~') {
+      r.pos++;
+      items.push(...weigh(r, { k: 'rest' }));
+      continue;
+    }
     if (c === '_') {
       r.pos++;
       if (!items.length) r.fail('"_" holds the previous note, so it cannot come first', from);
@@ -92,7 +155,10 @@ function readSeq(r, stop) {
       continue;
     }
     const n0 = readAtom(r);
-    if (n0.k === 'range') { for (const v of n0.list) items.push({ node: { k: 'num', v, from: n0.from, to: n0.to }, w: 1 }); continue; }
+    if (n0.k === 'range') {
+      for (const v of n0.list) items.push({ node: { k: 'num', v, from: n0.from, to: n0.to }, w: 1 });
+      continue;
+    }
     items.push(...weigh(r, n0));
   }
   return { k: 'seq', items, from: start, to: r.pos };
@@ -100,17 +166,24 @@ function readSeq(r, stop) {
 
 /** 音 1 つに付く修飾 *n /n (k,n) ? @n !n を読む */
 function weigh(r, node) {
-  let w = 1, copies = 1;
+  let w = 1,
+    copies = 1;
   for (;;) {
     const from = r.pos;
     if (r.eat('*')) node = { k: 'fast', node, arg: readFactor(r), from: node.from, to: r.pos };
     else if (r.eat('/')) node = { k: 'slow', node, arg: readFactor(r), from: node.from, to: r.pos };
     else if (r.eat('@')) w = readPositive(r, '@');
     else if (r.eat('!')) copies = Math.round(readPositive(r, '!'));
-    else if (r.eat('?')) { const m = r.re(NUM); node = { k: 'prob', node, x: m ? Number(m[0]) : 0.5 }; }
-    else if (r.eat('(')) {
+    else if (r.eat('?')) {
+      const m = r.re(NUM);
+      node = { k: 'prob', node, x: m ? Number(m[0]) : 0.5 };
+    } else if (r.eat('(')) {
       const args = [];
-      do { r.ws(); args.push(readFactor(r)); r.ws(); } while (r.eat(','));
+      do {
+        r.ws();
+        args.push(readFactor(r));
+        r.ws();
+      } while (r.eat(','));
       r.expect(')', 'to close (hits, steps)');
       if (args.length < 2) r.fail('Write it as (hits, steps), for example bd(3,8)', from, r.pos);
       node = { k: 'euclid', node, args };
@@ -121,7 +194,8 @@ function weigh(r, node) {
 }
 
 function readPositive(r, op) {
-  const from = r.pos, m = r.re(NUM);
+  const from = r.pos,
+    m = r.re(NUM);
   if (!m || Number(m[0]) <= 0) r.fail(`"${op}" needs a positive number after it`, from);
   return Number(m[0]);
 }
@@ -135,7 +209,8 @@ function readFactor(r) {
 }
 
 function readAtom(r) {
-  const from = r.pos, open = r.ch;
+  const from = r.pos,
+    open = r.ch;
   if (CLOSE[open]) {
     r.pos++;
     const body = readStack(r, CLOSE[open]);
@@ -149,7 +224,8 @@ function readAtom(r) {
     if (r.src.startsWith('..', r.pos) && /[-\d]/.test(r.src[r.pos + 2] ?? '')) {
       r.pos += 2;
       const to = Number(r.re(NUM)[0]);
-      if (!Number.isInteger(v) || !Number.isInteger(to) || Math.abs(to - v) > 255) r.fail('A range a..b takes whole numbers, up to 256 of them', from, r.pos);
+      if (!Number.isInteger(v) || !Number.isInteger(to) || Math.abs(to - v) > 255)
+        r.fail('A range a..b takes whole numbers, up to 256 of them', from, r.pos);
       const list = Array.from({ length: Math.abs(to - v) + 1 }, (_, i) => v + (to < v ? -i : i));
       return { k: 'range', list, from, to: r.pos };
     }
@@ -157,12 +233,20 @@ function readAtom(r) {
   }
   if ((m = r.re(NOTE))) return { k: 'note', v: noteToMidi(m[1], m[2], m[3]), from, to: r.pos };
   if ((m = r.re(NAME))) {
-    const v = m[0], to = r.pos;
+    const v = m[0],
+      to = r.pos;
     if (v === 'x' || v === 'X') return { k: 'hit', v: v === 'X' ? 1.3 : 1, from, to };
     if (SIGNALS.has(v)) {
       const args = [];
       if (r.eat('(')) {
-        do { r.ws(); const f = r.pos, n = r.re(NUM); if (!n) r.fail(`${v}(low, high, bars) takes numbers`, f); args.push(Number(n[0])); r.ws(); } while (r.eat(','));
+        do {
+          r.ws();
+          const f = r.pos,
+            n = r.re(NUM);
+          if (!n) r.fail(`${v}(low, high, bars) takes numbers`, f);
+          args.push(Number(n[0]));
+          r.ws();
+        } while (r.eat(','));
         r.expect(')', `to close ${v}( )`);
       }
       return { k: 'signal', v, args, from, to: r.pos };
@@ -185,31 +269,46 @@ function readStages(r, stop) {
     const args = [];
     for (const kind of kinds) {
       r.ws();
-      const optional = kind.endsWith('?'), from = r.pos, c = r.ch;
+      const optional = kind.endsWith('?'),
+        from = r.pos,
+        c = r.ch;
       const none = !c || c === '|' || c === ')';
-      if (none) { if (optional) break; r.fail(`${n.v} needs an argument (${usage(n.v)})`, n.from, n.to); }
+      if (none) {
+        if (optional) break;
+        r.fail(`${n.v} needs an argument (${usage(n.v)})`, n.from, n.to);
+      }
       const base = kind.replace('?', '');
       if (base === 'chain') {
         if (!r.eat('(')) r.fail(`Wrap the transform of ${n.v} in ( ) (${usage(n.v)})`, from);
         const stages = readStages(r, ')');
         if (!r.eat(')')) r.fail('"(" is not closed', from);
         args.push({ k: 'chain', stages });
-      } else if (base === 'one') { // 数か、動く値を一つ
+      } else if (base === 'one') {
+        // 数か、動く値を一つ
         const v = readAtom(r);
-        if (v.k === 'range' || v.k === 'note' || v.k === 'word') r.fail(`${n.v} needs an amount from ${n.v === 'toward' ? 0 : -1} to 1 (${usage(n.v)})`, from, r.pos);
+        if (v.k === 'range' || v.k === 'note' || v.k === 'word')
+          r.fail(`${n.v} needs an amount from ${n.v === 'toward' ? 0 : -1} to 1 (${usage(n.v)})`, from, r.pos);
         args.push(v);
-      } else if (base === 'part') { // もう一つの並び。トラックの行と同じように、音の並びから始まる
+      } else if (base === 'part') {
+        // もう一つの並び。トラックの行と同じように、音の並びから始まる
         if (!r.eat('(')) r.fail(`Wrap the other pattern of ${n.v} in ( ) (${usage(n.v)})`, from);
-        const head = readStack(r, ')'), stages = readStages(r, ')');
+        const head = readStack(r, ')'),
+          stages = readStages(r, ')');
         if (!r.eat(')')) r.fail('"(" is not closed', from);
         args.push({ k: 'part', head, stages });
       } else if (base === 'word') {
         const w = r.re(/[\p{L}_][\p{L}\p{N}_#]*/uy);
-        if (!w) { if (optional) continue; r.fail(`${n.v} needs a name (${usage(n.v)})`, from); }
+        if (!w) {
+          if (optional) continue;
+          r.fail(`${n.v} needs a name (${usage(n.v)})`, from);
+        }
         args.push({ k: 'word', v: w[0], from, to: r.pos });
       } else if (base === 'num') {
         const v = readFactor(r);
-        if (v.k === 'num' && r.eat('/')) { v.v /= readPositive(r, '/'); v.to = r.pos; }
+        if (v.k === 'num' && r.eat('/')) {
+          v.v /= readPositive(r, '/');
+          v.to = r.pos;
+        }
         args.push(v);
       } else {
         const p = readStack(r);
@@ -222,7 +321,8 @@ function readStages(r, stop) {
     const named = [];
     for (;;) {
       r.ws();
-      const from = r.pos, m = r.re(NAMED);
+      const from = r.pos,
+        m = r.re(NAMED);
       if (!m) break;
       const to = r.pos - 1;
       if (Object.hasOwn(STAGES, n.v)) r.fail(`${n.v} takes no named arguments (${usage(n.v)})`, from, to);
@@ -238,8 +338,24 @@ function readStages(r, stop) {
 }
 
 const USAGE = {
-  every: 'every 4 (rev)', off: 'off 1/8 (add 7)', maybe: 'maybe 0.3 (fast 2)', jux: 'jux (rev)', toward: 'toward 0.5 (0 . 3 | acid)', duck: 'duck kick 0.8',
-  scale: 'scale a minor', send: 'send rev 0.3', to: 'to drums', level: 'level 0.8', tilt: 'tilt -0.4', density: 'density 0.4', beat: 'beat x..x..x.', add: 'add 0 3', step: 'step 16', swing: 'swing 0.3', arp: 'arp up 16', chop: 'chop 8 0 1 2 3 3 . 6 7',
+  every: 'every 4 (rev)',
+  off: 'off 1/8 (add 7)',
+  maybe: 'maybe 0.3 (fast 2)',
+  jux: 'jux (rev)',
+  toward: 'toward 0.5 (0 . 3 | acid)',
+  duck: 'duck kick 0.8',
+  scale: 'scale a minor',
+  send: 'send rev 0.3',
+  to: 'to drums',
+  level: 'level 0.8',
+  tilt: 'tilt -0.4',
+  density: 'density 0.4',
+  beat: 'beat x..x..x.',
+  add: 'add 0 3',
+  step: 'step 16',
+  swing: 'swing 0.3',
+  arp: 'arp up 16',
+  chop: 'chop 8 0 1 2 3 3 . 6 7',
 };
 const usage = n => `for example ${USAGE[n] ?? `${n} 2`}`;
 
@@ -266,7 +382,14 @@ function readExpr(r) {
       left = { op, args: [left, next()] };
     }
   };
-  const unary = () => { r.ws(); if (r.ch === '-' && !/[\d.]/.test(r.src[r.pos + 1] ?? '')) { r.pos++; return { op: 'mul', args: [{ op: 'num', v: -1 }, unary()] }; } return primary(); };
+  const unary = () => {
+    r.ws();
+    if (r.ch === '-' && !/[\d.]/.test(r.src[r.pos + 1] ?? '')) {
+      r.pos++;
+      return { op: 'mul', args: [{ op: 'num', v: -1 }, unary()] };
+    }
+    return primary();
+  };
   const product = chain(unary, { '*': 'mul', '/': 'div' });
   const sum = chain(product, { '+': 'add', '-': 'sub' });
   const compare = chain(sum, { '<': 'lt', '>': 'gt' });
@@ -274,7 +397,8 @@ function readExpr(r) {
     if (r.eat('(')) {
       r.ws();
       if (!r.eat(')')) {
-        do args.push(pipe()); while (r.ws().eat(','));
+        do args.push(pipe());
+        while (r.ws().eat(','));
         r.expect(')', `to close ${n.v}( )`);
       }
     }
@@ -283,7 +407,11 @@ function readExpr(r) {
   const primary = () => {
     r.ws();
     const from = r.pos;
-    if (r.eat('(')) { const e = pipe(); r.expect(')', 'to close the expression'); return e; }
+    if (r.eat('(')) {
+      const e = pipe();
+      r.expect(')', 'to close the expression');
+      return e;
+    }
     const m = r.re(NUM);
     if (m) return { op: 'num', v: Number(m[0]) };
     const id = r.re(NAME);
@@ -299,13 +427,22 @@ function readBody(r) {
   const binds = [];
   for (;;) {
     r.ws();
-    const from = r.pos, m = r.re(NAME);
+    const from = r.pos,
+      m = r.re(NAME);
     r.ws();
-    if (!m || r.ch !== '=') { r.pos = from; break; }
+    if (!m || r.ch !== '=') {
+      r.pos = from;
+      break;
+    }
     r.pos++;
     const expr = readExpr(r);
     r.ws();
-    if (!r.eat(';')) r.fail(`"${m[0]} = …" needs a ";" at the end, then the resulting expression`, r.ch ? r.pos : from, r.ch ? r.pos + 1 : from + m[0].length);
+    if (!r.eat(';'))
+      r.fail(
+        `"${m[0]} = …" needs a ";" at the end, then the resulting expression`,
+        r.ch ? r.pos : from,
+        r.ch ? r.pos + 1 : from + m[0].length,
+      );
     binds.push({ name: m[0], expr, from, to: from + m[0].length });
   }
   const body = readExpr(r);
@@ -325,11 +462,13 @@ function readParams(r, needDefault) {
     let value;
     if (r.eat('=')) {
       r.ws();
-      const f = r.pos, v = r.re(NUM);
+      const f = r.pos,
+        v = r.re(NUM);
       if (!v) r.fail('The default must be a number', f);
       value = Number(v[0]);
     } else if (needDefault) r.fail(`The argument ${p.v} needs a default, for example ${p.v}=1`, p.from, p.to);
-    else if (params.some(q => q.value !== undefined)) r.fail(`The argument ${p.v} has no default, so it goes before the ones that do`, p.from, p.to);
+    else if (params.some(q => q.value !== undefined))
+      r.fail(`The argument ${p.v} has no default, so it goes before the ones that do`, p.from, p.to);
     if (params.some(q => q.name === p.v)) r.fail(`The argument ${p.v} appears twice`, p.from, p.to);
     params.push({ name: p.v, value, from: p.from, to: p.to });
     r.ws();
@@ -344,7 +483,8 @@ export function suggest(word, names) {
     let row = Array.from({ length: b.length + 1 }, (_, i) => i);
     for (let i = 1; i <= a.length; i++) {
       const next = [i];
-      for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+      for (let j = 1; j <= b.length; j++)
+        next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
       row = next;
     }
     return row[b.length];
@@ -372,15 +512,30 @@ export function split(src) {
 
 /** import synths/lead(中の定義すべて)か、import wob, glass from synths/lead(選んで) */
 function readImport(r) {
-  const word = what => { r.ws(); const from = r.pos, m = r.re(PATH); if (!m) r.fail(/["'{(]/.test(r.ch) ? 'Write the path as it is, without quotes or brackets: import synths/lead' : `Expected ${what}`, from); return { v: m[0], from, to: r.pos }; };
+  const word = what => {
+    r.ws();
+    const from = r.pos,
+      m = r.re(PATH);
+    if (!m)
+      r.fail(
+        /["'{(]/.test(r.ch)
+          ? 'Write the path as it is, without quotes or brackets: import synths/lead'
+          : `Expected ${what}`,
+        from,
+      );
+    return { v: m[0], from, to: r.pos };
+  };
   const list = [word('a file after import, for example import synths/lead')];
   while (r.ws().eat(',')) list.push(word('a name after ","'));
   r.ws();
-  let names = null, path = list[0];
+  let names = null,
+    path = list[0];
   if (r.ch) {
     const f = word('from');
-    if (f.v !== 'from') r.fail('Put "," between names, then from and the file: import wob, glass from synths/lead', f.from, f.to);
-    names = list; path = word('a file after from');
+    if (f.v !== 'from')
+      r.fail('Put "," between names, then from and the file: import wob, glass from synths/lead', f.from, f.to);
+    names = list;
+    path = word('a file after from');
   } else if (list.length > 1) r.fail('Expected from and a file after the names');
   r.ws();
   if (r.ch) r.fail(`"${r.ch}" does not belong here`);
@@ -391,7 +546,8 @@ const TRACK = /([-!]?)[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/uy;
 
 /** @returns {{ statements: object[], errors: LangError[] }} */
 export function parse(src) {
-  const statements = [], errors = [];
+  const statements = [],
+    errors = [];
   for (const { from, end } of split(src)) {
     const r = new Reader(src, from, end);
     let track = null;
@@ -400,9 +556,21 @@ export function parse(src) {
       if (m) {
         track = m[2];
         const nameFrom = from + m[0].indexOf(m[2]);
-        const head = readStack(r), headTo = r.done;
+        const head = readStack(r),
+          headTo = r.done;
         const stages = readStages(r);
-        statements.push({ type: 'track', name: track, mute: m[1] === '-', solo: m[1] === '!', head, headTo, stages, from, to: end, nameFrom });
+        statements.push({
+          type: 'track',
+          name: track,
+          mute: m[1] === '-',
+          solo: m[1] === '!',
+          head,
+          headTo,
+          stages,
+          from,
+          to: end,
+          nameFrom,
+        });
         continue;
       }
       const kw = r.name('"name:" or a setting at the start of a line');
@@ -411,14 +579,26 @@ export function parse(src) {
         track = `${kw.v} ${n.v}`;
         const params = readParams(r, kw.v !== 'fn');
         r.expect('=', 'in the definition');
-        statements.push({ type: kw.v, name: n.v, params, body: readBody(r), from, to: end, nameFrom: n.from, nameTo: n.to });
+        statements.push({
+          type: kw.v,
+          name: n.v,
+          params,
+          body: readBody(r),
+          from,
+          to: end,
+          nameFrom: n.from,
+          nameTo: n.to,
+        });
       } else if (kw.v === 'import') {
         statements.push({ type: 'import', ...readImport(r), from, to: end });
       } else if (kw.v === 'scene') {
         const n = r.name('a scene name after scene');
         r.expect('=', 'in the scene');
         const items = [];
-        while (r.ws().ch) { const neg = r.eat('-'); items.push({ ...r.name('a track name'), neg }); }
+        while (r.ws().ch) {
+          const neg = r.eat('-');
+          items.push({ ...r.name('a track name'), neg });
+        }
         statements.push({ type: 'scene', name: n.v, items, from, to: end, nameFrom: n.from, nameTo: n.to });
       } else if (kw.v === 'song') {
         const body = readSeq(r);
@@ -428,17 +608,26 @@ export function parse(src) {
       } else if (SETTINGS.has(kw.v)) {
         const args = [];
         while (r.ws().ch) {
-          const f = r.pos, m2 = r.re(NUM);
+          const f = r.pos,
+            m2 = r.re(NUM);
           if (m2) {
             const a = { v: Number(m2[0]), from: f };
             if (r.eat('/')) a.den = readPositive(r, '/');
             args.push({ ...a, to: r.pos });
-          } else { const w = r.re(/[\p{L}_][\p{L}\p{N}_#]*/uy); if (!w) r.fail(`"${r.ch}" does not belong here`); args.push({ v: w[0], from: f, to: r.pos }); }
+          } else {
+            const w = r.re(/[\p{L}_][\p{L}\p{N}_#]*/uy);
+            if (!w) r.fail(`"${r.ch}" does not belong here`);
+            args.push({ v: w[0], from: f, to: r.pos });
+          }
         }
         if (!args.length) r.fail(`${kw.v} needs a value`, kw.from, kw.to);
         statements.push({ type: 'set', key: kw.v, args, from, to: end });
       } else {
-        r.fail(`A line cannot start with "${kw.v}". To play it, add a colon: ${kw.v}: x..x${suggest(kw.v, [...SETTINGS, 'synth', 'fn', 'fx', 'import', 'scene', 'song'])}`, kw.from, kw.to);
+        r.fail(
+          `A line cannot start with "${kw.v}". To play it, add a colon: ${kw.v}: x..x${suggest(kw.v, [...SETTINGS, 'synth', 'fn', 'fx', 'import', 'scene', 'song'])}`,
+          kw.from,
+          kw.to,
+        );
       }
     } catch (e) {
       if (!(e instanceof LangError)) throw e;

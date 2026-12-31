@@ -7,35 +7,81 @@ import { EXAMPLES } from '../examples/index.js';
 import { F } from '../src/core/fraction.js';
 import { toJa } from '../app/say.js';
 
-const LIB = { 'synths/lead': 'fn half(x) = x*0.5\n# A wobble\nsynth wob(rate=3) = saw(freq*half(rate)) | amp(perc)', 'fx/dirt': 'import half from fn/math\nfx dirt(k=2) = in | drive(k) | half', 'fn/math': 'fn half(x) = x*0.2\nfn third(x) = x/3' };
-const map = o => new Map(Object.entries(o)), said = (src, files = LIB, prev = null) => compile(src, prev, map(files)).errors.map(e => `${e.file ?? 'main'}: ${e.message}`);
-const sound = a => a.program.events(F(0), F(4)).map(e => `${e.track}/${e.synth.id}/${e.midi}/${e.cycle}`).join();
+const LIB = {
+  'synths/lead': 'fn half(x) = x*0.5\n# A wobble\nsynth wob(rate=3) = saw(freq*half(rate)) | amp(perc)',
+  'fx/dirt': 'import half from fn/math\nfx dirt(k=2) = in | drive(k) | half',
+  'fn/math': 'fn half(x) = x*0.2\nfn third(x) = x/3',
+};
+const map = o => new Map(Object.entries(o)),
+  said = (src, files = LIB, prev = null) =>
+    compile(src, prev, map(files)).errors.map(e => `${e.file ?? 'main'}: ${e.message}`);
+const sound = a =>
+  a.program
+    .events(F(0), F(4))
+    .map(e => `${e.track}/${e.synth.id}/${e.midi}/${e.cycle}`)
+    .join();
 const patch = (src, [a, b, s]) => src.slice(0, a) + s + src.slice(b);
 
 test('import した定義を使える。ファイルごと、名前を選んで、フォルダごと', () => {
-  for (const src of ['import synths/lead\na: 0 | wob rate=4', 'import wob from synths/lead\na: 0 | wob', 'import synths # all\na: 0 | wob', 'a: 0 | wob | dirt\nimport synths/lead\nimport fx/dirt']) assert.deepEqual(said(src), [], src);
+  for (const src of [
+    'import synths/lead\na: 0 | wob rate=4',
+    'import wob from synths/lead\na: 0 | wob',
+    'import synths # all\na: 0 | wob',
+    'a: 0 | wob | dirt\nimport synths/lead\nimport fx/dirt',
+  ])
+    assert.deepEqual(said(src), [], src);
 });
 test('同じ名前の部品は、書いたファイルのものを使う', () => {
-  const p = compile('import synths/lead\nfn half(x) = x*9\nsynth z = half(saw(freq))\na: 0 | wob\nb: 0 | z', null, map(LIB)).program, json = n => JSON.stringify(p.synths.get(n).body);
-  assert.match(json('wob'), /0\.5/); assert.match(json('z'), /"v":9/);
+  const p = compile(
+      'import synths/lead\nfn half(x) = x*9\nsynth z = half(saw(freq))\na: 0 | wob\nb: 0 | z',
+      null,
+      map(LIB),
+    ).program,
+    json = n => JSON.stringify(p.synths.get(n).body);
+  assert.match(json('wob'), /0\.5/);
+  assert.match(json('z'), /"v":9/);
   assert.match(JSON.stringify(compile('import fx\na: 0 | dirt', null, map(LIB)).program.fx.get('dirt').body), /0\.2/);
 });
 test('取り込んでいない名前は使えず、どこにあるかを教える', () => {
-  assert.deepEqual(said('a: 0 | wob'), ['main: "wob" is in synths/lead. To use it here, add the line: import synths/lead']);
-  assert.ok(said('import synths/lead\nsynth s = third(saw(freq))\na: 0 | s').includes('main: "third" is in fn/math. To use it here, add the line: import fn/math'));
+  assert.deepEqual(said('a: 0 | wob'), [
+    'main: "wob" is in synths/lead. To use it here, add the line: import synths/lead',
+  ]);
+  assert.ok(
+    said('import synths/lead\nsynth s = third(saw(freq))\na: 0 | s').includes(
+      'main: "third" is in fn/math. To use it here, add the line: import fn/math',
+    ),
+  );
   assert.match(said('import fx/dirt\nsynth s = third(saw(freq))\na: 0 | s')[0], /"third" is in fn\/math/);
 });
 test('import の誤り', () => {
   for (const [src, files, re] of [
-    ['import synths/led', LIB, /no file "synths\/led"\. Did you mean "synths\/lead"/], ['import wub from synths/lead', LIB, /does not define "wub"\. Did you mean "wob"/], ['import main', LIB, /cannot be imported/],
-    ['import a\nimport b', { a: 'synth q = saw(freq)', b: 'synth q = sin(freq)' }, /already comes from a/], ['import a', { a: 'import b\nsynth q = saw(freq)', b: 'import a' }, /b: The files import each other in a circle: a → b → a/],
-    ['import a', { a: 'k: x | bd' }, /a: Only main plays/], ['import "a"', {}, /without quotes/], ['import x y from z', {}, /Put ","/], ['import x,', {}, /name after/],
-  ]) { const m = said(src, files); assert.match(m.join('\n'), re, src); for (const x of m) assert.match(toJa(x.replace(/^\S+: /, '')), /[ぁ-ん]/, x); }
+    ['import synths/led', LIB, /no file "synths\/led"\. Did you mean "synths\/lead"/],
+    ['import wub from synths/lead', LIB, /does not define "wub"\. Did you mean "wob"/],
+    ['import main', LIB, /cannot be imported/],
+    ['import a\nimport b', { a: 'synth q = saw(freq)', b: 'synth q = sin(freq)' }, /already comes from a/],
+    [
+      'import a',
+      { a: 'import b\nsynth q = saw(freq)', b: 'import a' },
+      /b: The files import each other in a circle: a → b → a/,
+    ],
+    ['import a', { a: 'k: x | bd' }, /a: Only main plays/],
+    ['import "a"', {}, /without quotes/],
+    ['import x y from z', {}, /Put ","/],
+    ['import x,', {}, /name after/],
+  ]) {
+    const m = said(src, files);
+    assert.match(m.join('\n'), re, src);
+    for (const x of m) assert.match(toJa(x.replace(/^\S+: /, '')), /[ぁ-ん]/, x);
+  }
 });
 test('取り込んだファイルを書き損じても、前の音で鳴り続ける', () => {
-  const src = 'import synths/lead\na: 0 | wob', one = compile(src, null, map(LIB)).program, two = compile(src, one, map({ ...LIB, 'synths/lead': 'synth wob(rate=3) = sawx(freq)' }));
-  assert.equal(two.errors.length, 1); assert.equal(two.errors[0].file, 'synths/lead');
-  assert.equal(two.program.tracks.get('a').stale, false); assert.equal(two.program.synths.get('wob').id, one.synths.get('wob').id);
+  const src = 'import synths/lead\na: 0 | wob',
+    one = compile(src, null, map(LIB)).program,
+    two = compile(src, one, map({ ...LIB, 'synths/lead': 'synth wob(rate=3) = sawx(freq)' }));
+  assert.equal(two.errors.length, 1);
+  assert.equal(two.errors[0].file, 'synths/lead');
+  assert.equal(two.program.tracks.get('a').stale, false);
+  assert.equal(two.program.synths.get('wob').id, one.synths.get('wob').id);
 });
 test('使っていないものの知らせ', () => {
   const warns = (src, path) => look(analyze(src, null, map(LIB)), path).warnings.map(w => w.message);
@@ -45,36 +91,91 @@ test('使っていないものの知らせ', () => {
   assert.deepEqual(warns('a: 0', 'synths/lead'), []);
 });
 test('説明・候補・定義の場所は、開いているファイルから見たもの', () => {
-  const src = 'import synths/lead\na: 0 | wob', a = analyze(src, null, map(LIB)), at = src.lastIndexOf('wob');
-  assert.equal(describe(a, at).text, 'A wobble'); assert.equal(describe(a, at).note, 'Defined in synths/lead, line 3');
-  assert.match(describe(a, 9).text, /Defines: wob half/); assert.equal(origin(a, at).file, 'synths/lead'); assert.equal(origin(a, 9).file, 'synths/lead');
-  const m = look(a, 'fx/dirt'), i = m.src.lastIndexOf('half'); assert.equal(origin(m, i).file, 'fn/math'); assert.equal(describe(m, i).note ?? '', '');
+  const src = 'import synths/lead\na: 0 | wob',
+    a = analyze(src, null, map(LIB)),
+    at = src.lastIndexOf('wob');
+  assert.equal(describe(a, at).text, 'A wobble');
+  assert.equal(describe(a, at).note, 'Defined in synths/lead, line 3');
+  assert.match(describe(a, 9).text, /Defines: wob half/);
+  assert.equal(origin(a, at).file, 'synths/lead');
+  assert.equal(origin(a, 9).file, 'synths/lead');
+  const m = look(a, 'fx/dirt'),
+    i = m.src.lastIndexOf('half');
+  assert.equal(origin(m, i).file, 'fn/math');
+  assert.equal(describe(m, i).note ?? '', '');
   const offer = (s, p = s.length) => complete(analyze(s, null, map(LIB)), p)?.items ?? [];
-  assert.deepEqual(offer('import sy').map(i => i.label), ['synths/lead', 'synths']); assert.ok(offer('import ').some(i => i.label === 'synths/lead'));
-  assert.deepEqual(offer('import  from synths/lead', 7).map(i => i.label), ['wob', 'half']);
-  const bring = offer('a: 0 | wo').find(i => i.label === 'wob'); assert.equal(bring.bring, 'synths/lead');
+  assert.deepEqual(
+    offer('import sy').map(i => i.label),
+    ['synths/lead', 'synths'],
+  );
+  assert.ok(offer('import ').some(i => i.label === 'synths/lead'));
+  assert.deepEqual(
+    offer('import  from synths/lead', 7).map(i => i.label),
+    ['wob', 'half'],
+  );
+  const bring = offer('a: 0 | wo').find(i => i.label === 'wob');
+  assert.equal(bring.bring, 'synths/lead');
 });
 test('import の行を足す場所', () => {
-  const add = (s, p, n) => { const e = addImport(s, p, n); return e && patch(s, e); };
-  assert.equal(add('# song\ntempo 90\nscale a minor\n\na: 0\n', 'x/y'), '# song\ntempo 90\nscale a minor\n\nimport x/y\n\na: 0\n');
-  assert.equal(add('import a\nb: 0', 'x'), 'import a\nimport x\nb: 0'); assert.equal(add('import x\nb: 0', 'x/y'), null);
-  for (const s of ['', '# a\n\nk: x', 'k: x', '# a\nk: x']) assert.deepEqual(compile(add(s, 'synths/lead'), null, map(LIB)).errors, [], s);
+  const add = (s, p, n) => {
+    const e = addImport(s, p, n);
+    return e && patch(s, e);
+  };
+  assert.equal(
+    add('# song\ntempo 90\nscale a minor\n\na: 0\n', 'x/y'),
+    '# song\ntempo 90\nscale a minor\n\nimport x/y\n\na: 0\n',
+  );
+  assert.equal(add('import a\nb: 0', 'x'), 'import a\nimport x\nb: 0');
+  assert.equal(add('import x\nb: 0', 'x/y'), null);
+  for (const s of ['', '# a\n\nk: x', 'k: x', '# a\nk: x'])
+    assert.deepEqual(compile(add(s, 'synths/lead'), null, map(LIB)).errors, [], s);
 });
 test('曲例の定義を一つずつファイルへ移しても、鳴る音は変わらない', () => {
   for (const e of EXAMPLES) {
-    let src = e.code, files = map(e.files ?? {}); const first = sound(analyze(src, null, files));
+    let src = e.code,
+      files = map(e.files ?? {});
+    const first = sound(analyze(src, null, files));
     for (let k = 0; ; k++) {
-      const a = analyze(src, null, files), st = a.statements.find(s => definitionAt([s], s.from)); if (!st) break;
-      const m = moveOut(src, a.statements, st, files); src = patch(src, m.edit); files = new Map(files).set(m.path, m.text);
-      const b = analyze(src, null, files); assert.deepEqual([...b.errors, ...b.warnings].map(x => x.message), [], `${e.id} ${m.path}`); assert.equal(sound(b), first, e.id);
+      const a = analyze(src, null, files),
+        st = a.statements.find(s => definitionAt([s], s.from));
+      if (!st) break;
+      const m = moveOut(src, a.statements, st, files);
+      src = patch(src, m.edit);
+      files = new Map(files).set(m.path, m.text);
+      const b = analyze(src, null, files);
+      assert.deepEqual(
+        [...b.errors, ...b.warnings].map(x => x.message),
+        [],
+        `${e.id} ${m.path}`,
+      );
+      assert.equal(sound(b), first, e.id);
     }
   }
 });
 test('場所の名前、木、名前の変更、保存', () => {
-  assert.equal(tidy(' my lead.ferrode', 'synths'), 'synths/my-lead'); assert.equal(tidy('/fx/a', 'synths'), 'fx/a'); assert.equal(tidy('a?b'), null); assert.equal(tidy('/'), null); assert.equal(tidy('音/低い'), '音/低い');
+  assert.equal(tidy(' my lead.ferrode', 'synths'), 'synths/my-lead');
+  assert.equal(tidy('/fx/a', 'synths'), 'fx/a');
+  assert.equal(tidy('a?b'), null);
+  assert.equal(tidy('/'), null);
+  assert.equal(tidy('音/低い'), '音/低い');
   assert.equal(free('a', new Set(['a', 'a-2'])), 'a-3');
-  const t = treeOf(['b/x', 'a', 'b/c/y'], ['e']); assert.deepEqual([t.files, t.folders.map(f => f.path), t.folders[0].files, t.folders[0].folders[0].files], [['a'], ['b', 'e'], ['b/x'], ['b/c/y']]);
-  const src = 'import wob from synths/lead\nimport fx\n'; assert.deepEqual(repoint(src, p => p.replace('synths', 'voices')), [[16, 27, 'voices/lead']]);
-  const kept = unpack(pack({ main: 'a: 0', files: map(LIB), folders: ['e'], tabs: ['fn/math', 'gone'], shut: [], at: 'gone' })); assert.deepEqual([kept.main, [...kept.files], kept.tabs, kept.at], ['a: 0', Object.entries(LIB), ['fn/math'], 'main']);
-  assert.equal(unpack('{'), null); assert.equal(unpack('{"files":{}}'), null);
+  const t = treeOf(['b/x', 'a', 'b/c/y'], ['e']);
+  assert.deepEqual(
+    [t.files, t.folders.map(f => f.path), t.folders[0].files, t.folders[0].folders[0].files],
+    [['a'], ['b', 'e'], ['b/x'], ['b/c/y']],
+  );
+  const src = 'import wob from synths/lead\nimport fx\n';
+  assert.deepEqual(
+    repoint(src, p => p.replace('synths', 'voices')),
+    [[16, 27, 'voices/lead']],
+  );
+  const kept = unpack(
+    pack({ main: 'a: 0', files: map(LIB), folders: ['e'], tabs: ['fn/math', 'gone'], shut: [], at: 'gone' }),
+  );
+  assert.deepEqual(
+    [kept.main, [...kept.files], kept.tabs, kept.at],
+    ['a: 0', Object.entries(LIB), ['fn/math'], 'main'],
+  );
+  assert.equal(unpack('{'), null);
+  assert.equal(unpack('{"files":{}}'), null);
 });

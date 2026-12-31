@@ -6,12 +6,35 @@ import { Transport } from '../src/runtime/transport.js';
 import { Engine } from '../src/dsp/engine.js';
 
 const SR = 48000;
-const audio = (src, bars = 1, tail = 0) => { const { program, errors } = compile(src); assert.deepEqual(errors.map(e => e.message), []); return render(program, { bars, tail, sampleRate: SR }).left; };
-const peak = (x, a = 0, b = x.length) => { let m = 0; for (let i = a; i < b; i++) m = Math.max(m, Math.abs(x[i])); return m; };
+const audio = (src, bars = 1, tail = 0) => {
+  const { program, errors } = compile(src);
+  assert.deepEqual(
+    errors.map(e => e.message),
+    [],
+  );
+  return render(program, { bars, tail, sampleRate: SR }).left;
+};
+const peak = (x, a = 0, b = x.length) => {
+  let m = 0;
+  for (let i = a; i < b; i++) m = Math.max(m, Math.abs(x[i]));
+  return m;
+};
 /** 自己相関による音の高さ */
 const pitch = (x, a, n, lo, hi) => {
-  const r = lag => { let s = 0, p = 0, q = 0; for (let i = a; i < a + n; i++) { s += x[i] * x[i + lag]; p += x[i] ** 2; q += x[i + lag] ** 2; } return s / Math.sqrt(p * q); };
-  const from = Math.floor(SR / hi), to = Math.ceil(SR / lo); let best = from;
+  const r = lag => {
+    let s = 0,
+      p = 0,
+      q = 0;
+    for (let i = a; i < a + n; i++) {
+      s += x[i] * x[i + lag];
+      p += x[i] ** 2;
+      q += x[i + lag] ** 2;
+    }
+    return s / Math.sqrt(p * q);
+  };
+  const from = Math.floor(SR / hi),
+    to = Math.ceil(SR / lo);
+  let best = from;
   for (let l = from; l <= to; l++) if (r(l) > r(best)) best = l;
   const [y0, y1, y2] = [r(best - 1), r(best), r(best + 1)];
   return SR / (best + (y0 - y2) / (2 * (y0 - 2 * y1 + y2)));
@@ -44,30 +67,48 @@ test('duck は相手が鳴ると音量を沈める', () => {
   assert.ok(peak(x, 2400, 4800) < peak(x, 72000, 96000) * 0.4);
 });
 
-test('音量を上げすぎても割れない', () => assert.ok(peak(audio('a: bd*4 | gain 20\nb: [0,2,4] | reese | gain 20')) <= 1));
+test('音量を上げすぎても割れない', () =>
+  assert.ok(peak(audio('a: bd*4 | gain 20\nb: [0,2,4] | reese | gain 20')) <= 1));
 
 test('差し替えは次の小節の頭で起こり、テンポが変わっても時間が飛ばない', () => {
   const t = new Transport(compile('tempo 120\na: bd*4').program, SR);
   const ev = [...t.schedule(1).shown];
   assert.equal(t.swap(compile('tempo 60\na: hh*4').program).valueOf(), 1);
   ev.push(...t.schedule(6).shown);
-  assert.deepEqual(ev.map(e => e.sec), [0, 0.5, 1, 1.5, 2, 3, 4, 5]);
+  assert.deepEqual(
+    ev.map(e => e.sec),
+    [0, 0.5, 1, 1.5, 2, 3, 4, 5],
+  );
 });
 
 test('小節の途中で何度も差し替えても、最後のものだけが次の小節で鳴る', () => {
-  const t = new Transport(compile('a: bd*4').program, SR); t.schedule(0.6);
-  t.swap(compile('a: hh*4').program); t.swap(compile('b: cp*4').program);
-  assert.deepEqual(t.schedule(2.6).shown.map(e => e.track).join(''), 'aabb');
+  const t = new Transport(compile('a: bd*4').program, SR);
+  t.schedule(0.6);
+  t.swap(compile('a: hh*4').program);
+  t.swap(compile('b: cp*4').program);
+  assert.deepEqual(
+    t
+      .schedule(2.6)
+      .shown.map(e => e.track)
+      .join(''),
+    'aabb',
+  );
 });
 
 test('同時発音が多くても実時間に間に合う', () => {
-  const src = Array.from({ length: 8 }, (_, i) => `t${i}: 0..7 | chord 3 | pad | room 0.3 | echo 0.2 | lpf sine(300,3000,2)`).join('\n');
-  const t0 = performance.now(), x = audio(src, 4), took = (performance.now() - t0) / 1000;
+  const src = Array.from(
+    { length: 8 },
+    (_, i) => `t${i}: 0..7 | chord 3 | pad | room 0.3 | echo 0.2 | lpf sine(300,3000,2)`,
+  ).join('\n');
+  const t0 = performance.now(),
+    x = audio(src, 4),
+    took = (performance.now() - t0) / 1000;
   assert.ok(took < x.length / SR, `${took}s`);
   console.log(`  負荷試験: 64 音同時、実時間の ${(x.length / SR / took).toFixed(1)} 倍速`);
 });
 
 test('WAV の見出しが正しい', () => {
   const w = encodeWav({ left: new Float32Array(10), right: new Float32Array(10) }, SR);
-  assert.equal(w.length, 84); assert.equal(new TextDecoder().decode(w.slice(0, 4)), 'RIFF');
+  assert.equal(w.length, 84);
+  assert.equal(new TextDecoder().decode(w.slice(0, 4)), 'RIFF');
 });

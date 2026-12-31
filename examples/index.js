@@ -1,6 +1,10 @@
 // 起動時の曲例。上から順に、覚えることが一つずつ増えていく。
 export const EXAMPLES = [
-  { id: 'night', name: 'Night drive', about: 'Acid techno. Patterns, sounds and moving values', code: `# Night drive. Ctrl+Enter applies from the next bar
+  {
+    id: 'night',
+    name: 'Night drive',
+    about: 'Acid techno. Patterns, sounds and moving values',
+    code: `# Night drive. Ctrl+Enter applies from the next bar
 tempo 128
 scale a phrygian
 echo 3/16 0.5
@@ -20,8 +24,13 @@ chord: <0 0 5 6> | chord 3 | beat ..x..x.. ..x...x. | stab
 
 air: <0 0 5 6> | add 0,4,8 | pad | cut sine(500, 2500, 16)
   | hpf 250 | gain 0.55 | room 0.5 | duck kick 0.9 0.35
-` },
-  { id: 'chop', name: 'Chopped break', about: 'Slices of a bar, cut, reordered and rolled', code: `# A drum break and a chord, cut into slices.
+`,
+  },
+  {
+    id: 'chop',
+    name: 'Chopped break',
+    about: 'Slices of a bar, cut, reordered and rolled',
+    code: `# A drum break and a chord, cut into slices.
 # Press the scissors next to a track, then click and drag the slices.
 # What you do there is written into the chop on that line
 tempo 168
@@ -35,8 +44,13 @@ hat:   hh*16 | gain 0.7 0.3 0.5 0.3 | chop 8 0 1 2 3 . 5 6 7*4
 pad_cut: <0 0 -2 3> | chord 4 | stab | len 1.2 | room 0.3
   | chop 16 0 1 2 3 . 0 1 . 8 9 . 0 1 2 . 0*2
 low: <0 0 -2 3> | oct -2 | reese | duck kick 0.7 0.15 | gain 0.8
-` },
-  { id: 'garage', name: 'Two-step', about: 'UK garage. Shuffled drums, dusty chords and an organ bass that answers them', code: `# UK garage after midnight. The chords move one note at a time
+`,
+  },
+  {
+    id: 'garage',
+    name: 'Two-step',
+    about: 'UK garage. Shuffled drums, dusty chords and an organ bass that answers them',
+    code: `# UK garage after midnight. The chords move one note at a time
 # and the bass answers the drums. Set every swing to 0 to hear what it does
 tempo 132
 scale g minor
@@ -85,8 +99,13 @@ scene full  = all
 scene strip = grit kick snare clap ghost shake bass bend
 
 song intro@4 tease@4 full@16 strip@4 full@8
-` },
-  { id: 'dnb', name: 'Roller', about: 'Drum and bass. A deep sub with a growling bass talking over it', code: `# Drum and bass, stripped back. Two bars of question, two of answer.
+`,
+  },
+  {
+    id: 'dnb',
+    name: 'Roller',
+    about: 'Drum and bass. A deep sub with a growling bass talking over it',
+    code: `# Drum and bass, stripped back. Two bars of question, two of answer.
 # The sub holds the floor and the reese does the talking
 tempo 174
 scale f minor
@@ -133,8 +152,13 @@ scene drop  = all -fog -rise
 scene wide  = all
 
 song intro@8 build@8 drop@16 wide@16
-` },
-  { id: 'jungle', name: 'Amen', about: 'Jungle. One drum break, sliced up over a deep dub bass', code: `# Jungle. One drum break lives on one line, so a single chop
+`,
+  },
+  {
+    id: 'jungle',
+    name: 'Amen',
+    about: 'Jungle. One drum break, sliced up over a deep dub bass',
+    code: `# Jungle. One drum break lives on one line, so a single chop
 # cuts kick, snare and ride together, the way a sampler would
 tempo 165
 scale a minor
@@ -185,8 +209,13 @@ scene roll  = all -loop -mist
 scene air   = mist horn skank bass
 
 song intro@8 build@8 drop@16 air@4 roll@16
-` },
-  { id: 'juke', name: 'Footwork', about: 'Juke at 160. Kicks in threes under chopped chords and a cold stab', code: `# Footwork at 160. The low drums run in threes, the clap waits for
+`,
+  },
+  {
+    id: 'juke',
+    name: 'Footwork',
+    about: 'Juke at 160. Kicks in threes under chopped chords and a cold stab',
+    code: `# Footwork at 160. The low drums run in threes, the clap waits for
 # the last beat, and everything else is chopped to answer the feet
 tempo 160
 scale c minor
@@ -231,8 +260,13 @@ scene warm   = soul edge tick hat clap low
 scene full   = all
 scene battle = kick tom clap snap low edge
 song intro@4 warm@4 full@16 battle@8 full@8
-` },
-  { id: 'bass', name: 'Half-time', about: 'Bass music. A growl that leaves holes around one heavy snare', code: `# Bass music at 140 that feels like 70. One heavy snare per bar, and
+`,
+  },
+  {
+    id: 'bass',
+    name: 'Half-time',
+    about: 'Bass music. A growl that leaves holes around one heavy snare',
+    code: `# Bass music at 140 that feels like 70. One heavy snare per bar, and
 # a growl that leaves holes. rate is how many times it opens in a bar
 tempo 140
 scale f phrygian
@@ -278,8 +312,13 @@ scene drop  = all -haze
 scene low   = kick snare clap hat tick skip sub stab haze boom
 
 song intro@4 build@4 drop@16 low@8 drop@8
-` },
-  { id: 'niwa', name: 'Garden', about: 'Koto patterns of different lengths, drifting apart', code: `# step gives every pattern the same stride, so patterns
+`,
+  },
+  {
+    id: 'niwa',
+    name: 'Garden',
+    about: 'Koto patterns of different lengths, drifting apart',
+    code: `# step gives every pattern the same stride, so patterns
 # of different lengths drift against each other
 tempo 84
 scale d miyako
@@ -294,8 +333,13 @@ bells: {7 9 11 12}(3,8) | oct 1 | bell | prob 0.4
   | gain 0.35 | room 0.7 | echo 0.5
 wind:  <0 3> | add 0,4 | pad | cut perlin(300, 1600, 3) | gain 0.3 | room 0.8
 drum:  x..... x..x.. | step 12 | tom | tune 62 | room 0.4 | gain 0.8
-` },
-  { id: 'kyoku', name: 'Song form', about: 'Building a whole song with scene and song', code: `# Scenes in a row make a song. Put # before the song line
+`,
+  },
+  {
+    id: 'kyoku',
+    name: 'Song form',
+    about: 'Building a whole song with scene and song',
+    code: `# Scenes in a row make a song. Put # before the song line
 # to hear every track at once
 tempo 122
 scale f minor
@@ -315,8 +359,13 @@ scene drop  = all -bed
 scene pause = bed tune
 
 song intro@4 build@4 drop@8 pause@4 drop@8
-` },
-  { id: 'oto', name: 'Make a sound', about: 'Writing your own sounds with synth', code: `# Sounds are written in the same language.
+`,
+  },
+  {
+    id: 'oto',
+    name: 'Make a sound',
+    about: 'Writing your own sounds with synth',
+    code: `# Sounds are written in the same language.
 # Try Alt+↑↓ or Alt+drag on a number
 tempo 100
 scale c dorian
@@ -337,8 +386,13 @@ hat:    hh(7,16) | gain 0.8 0.5 0.6
 wobble: <0 0 3 -1> | oct -2 | wob | rate <2 4 3 8> 6 | duck kick 0.5 0.15
 drops:  0 4 7 9 11 | step 6 | glass | ratio <2.76 1.41> | bite tri(1,6,4)
   | echo 0.5 | room 0.35 | jux (add 2)
-` },
-  { id: 'gen', name: 'Strings from scratch', about: 'Feedback with fn and self', code: `# self is what the fn returned one sample ago.
+`,
+  },
+  {
+    id: 'gen',
+    name: 'Strings from scratch',
+    about: 'Feedback with fn and self',
+    code: `# self is what the fn returned one sample ago.
 # Delay a sound and feed it back, and it rings like a string or a pipe
 tempo 92
 scale e hirajoshi
@@ -364,8 +418,13 @@ high:  {0 2 4 5 7}*8 | prob 0.8 | twine | bright perlin(0.15, 0.9, 2) | pan sine
 low:   <0 0 3 -1> | oct -1 | beat x..x..x. | twine | ring 4 | gain 1.2
 voice: <4 _ 2 [5 4]> | bowed | gain 0.7 | room 0.6
 kick:  x.....x. ..x..... | bd | tune 42 | gain 0.8
-` },
-  { id: 'oku', name: 'Depth', about: 'Effects and buses with fx, in and send', code: `# fx keep running over the whole track. Change numbers or the
+`,
+  },
+  {
+    id: 'oku',
+    name: 'Depth',
+    about: 'Effects and buses with fx, in and send',
+    code: `# fx keep running over the whole track. Change numbers or the
 # expression while it plays, and the echoes never break off
 tempo 116
 scale d dorian
@@ -388,8 +447,13 @@ chord: <0 _ 3 -2> | chord 4 | beat ..x..... ..x.x... | stab | cut sine(500, 2400
   | send space 0.6 | to group
 bass:  <0 0 3 -2> | oct -2 | beat x..x..x. | sub | gain 0.8
 stars: {0 2 4 7 9}*4 | prob 0.4 | oct 1 | bell | gain 0.9 | to space
-` },
-  { id: 'files', name: 'Dub kit', about: 'Dub techno. Its sounds and effects live in files of their own', code: `# The sounds and the echo live in the folder dub, on the left.
+`,
+  },
+  {
+    id: 'files',
+    name: 'Dub kit',
+    about: 'Dub techno. Its sounds and effects live in files of their own',
+    code: `# The sounds and the echo live in the folder dub, on the left.
 # Ctrl+click a name to open where it is written
 tempo 122
 scale f minor
@@ -406,8 +470,9 @@ bass:  <0 0 -2 <3 4>> | oct -2 | beat x..x..x. ..x.x..x | floor | duck kick 0.6 
 bell:  <7 . . [. 9]> | slab | cut 2600 | length 0.5 | gain 0.8 | send space 0.8
 
 space: in | chamber steps=3 back=<0.62 0.62 0.62 0.74> | hall 0.3 size=0.8 | level 0.8
-`, files: {
-    'dub/drums': `# A round kick that drops fast and stays short
+`,
+    files: {
+      'dub/drums': `# A round kick that drops fast and stays short
 synth thud(tune=47, length=0.34) =
   sin(tune * (1 + 4*decay(0.028)))
   | drive(1.8)
@@ -419,7 +484,7 @@ synth tick(tone=7600, length=0.045) =
   | bpf(tone, 0.3)
   | amp(perc(0.001, length) * 0.7)
 `,
-    'dub/tones': `# Two saws, pulled apart to the left and the right
+      'dub/tones': `# Two saws, pulled apart to the left and the right
 fn wide(pitch, spread=0.005) = pair(saw(pitch*(1 - spread)), saw(pitch*(1 + spread)))
 
 # A short, dark stab. Move cut to open it
@@ -434,15 +499,21 @@ synth floor(edge=2.2) =
   | drive(edge)
   | amp(adsr(0.004, 0.12, 0.7, 0.06) * 0.6)
 `,
-    'dub/space': `# Every repeat crosses to the other side and gets darker
+      'dub/space': `# Every repeat crosses to the other side and gets darker
 fx chamber(steps=3, back=0.65, dark=1500) =
   delay(in + (swap(self) | lpf(dark) | hpf(240)) * back, bar*steps/16, 4)
 `,
-  } },
-  { id: 'zero', name: 'First step', about: 'An almost empty page', code: `# x is a hit, . is a rest. This one line already plays
+    },
+  },
+  {
+    id: 'zero',
+    name: 'First step',
+    about: 'An almost empty page',
+    code: `# x is a hit, . is a rest. This one line already plays
 kick: x... x... x... x... | bd
 
 # Numbers count along the scale. 0 is the root
 # melody: 0 2 4 7 | pluck
-` },
+`,
+  },
 ];
