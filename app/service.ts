@@ -146,8 +146,8 @@ function pieceOf(data: string, wire: Wire): Piece {
   return { text: c?.delta?.content ?? '', end: !!c?.finish_reason };
 }
 
-/** 頼んで、答えが届くたびに、その分の文字を渡す */
-async function* answer(l: Link, prompt: string, signal: AbortSignal): AsyncGenerator<string> {
+/** 頼んで、答えが届くたびに、その分の文字を渡す。most は答えの長さの上限で、Anthropic だけで効く */
+async function* answer(l: Link, prompt: string, signal: AbortSignal, most = 16_000): AsyncGenerator<string> {
   const wire = wireOf(l);
   const messages = [{ role: 'user', content: prompt }];
   const r = await call(addressOf(l, wire === 'anthropic' ? '/messages' : '/chat/completions'), {
@@ -157,7 +157,7 @@ async function* answer(l: Link, prompt: string, signal: AbortSignal): AsyncGener
       model: l.model,
       stream: true,
       messages,
-      ...(wire === 'anthropic' ? { max_tokens: 16_000 } : {}), // こちらだけは、省けない
+      ...(wire === 'anthropic' ? { max_tokens: most } : {}), // Anthropic では省けない。ほかは、サーバーによって欄の名前が違う
     }),
     signal,
   });
@@ -185,5 +185,5 @@ export const sampler =
 
 /** キーとモデルが本当に使えるか、短い頼みを一つ送って確かめる。答え始めたら、そこでやめる */
 export async function probe(l: Link, signal: AbortSignal): Promise<void> {
-  for await (const _ of answer(l, 'Reply with OK.', signal)) return;
+  for await (const _ of answer(l, 'Reply with OK.', signal, 16)) return; // 料金がかかるので、短く
 }

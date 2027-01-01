@@ -142,6 +142,9 @@ test('モデルの一覧と、つながるかの確かめ', async t => {
   assert.deepEqual(await models(link('openai'), signal), []);
   serve(t, () => flow(data(chat('')))); // 一つ届けば十分で、終わりは待たない
   await probe(link('openai'), signal);
+  const calls = serve(t, () => flow(data({ type: 'message_start' })));
+  await probe(link('anthropic'), signal);
+  assert.equal(calls[0].body?.max_tokens, 16);
   serve(t, () => new Response('', { status: 404 }));
   assert.equal(await code(probe(link('openai'), signal)), 'missing');
 });
