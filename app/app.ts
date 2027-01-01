@@ -295,18 +295,15 @@ function undo(): void {
 
 /* ---------- 演奏 ---------- */
 
+let opening = false; // 音声の準備を待っている間
 /** text を渡すと、エディタの文字の代わりにそれを鳴らす(試聴) */
 async function play(text: string | null = null): Promise<void> {
   if (player.playing) {
     stop();
     return;
   }
-  try {
-    await player.open();
-  } catch (e) {
-    say(`Could not start audio: ${messageOf(e)}`);
-    return;
-  }
+  if (opening) return;
+  // 鳴らすのは、押したときの文字。準備を待つ間に打った文字は、ふだんどおり Apply を待つ
   const made = text === null ? work.study() : analyze(text, program, work.appliedFiles);
   program = made.program;
   edits.clear();
@@ -315,12 +312,21 @@ async function play(text: string | null = null): Promise<void> {
     work.take(made);
     due();
     rebase();
+    diagnosis.report(made.errors, made.warnings, '');
   }
   stage(program);
+  opening = true;
+  try {
+    await player.open();
+  } catch (e) {
+    say(`Could not start audio: ${messageOf(e)}`);
+    return;
+  } finally {
+    opening = false;
+  }
   score.clear();
-  player.start(program, loop.range);
+  player.start(program, loop.range); // 待つ間に反映していれば、program はもう新しいもの
   showPlaying(true);
-  if (text === null) diagnosis.report(made.errors, made.warnings, '');
 }
 function stop(): void {
   player.stop();
