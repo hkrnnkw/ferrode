@@ -1,9 +1,12 @@
 # check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る。
-# どちらも通ったら、publish が Cloudflare Pages に公開する。release は prod、main は stg、プルリクエストは preview
+# どちらも通ったら、publish が Cloudflare Pages に公開する。release は prod、main は stg、Preview のラベルが付いたプルリクエストは preview
 name: check
 
 on:
   pull_request:
+    # labeled は、後から Preview のラベルを付けたときのため。ほかは既定のもの。
+    # ほかのラベルでも走り直すが、飛ばすと、必須の検査が通ったものと扱われてしまう
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main, release]
 
@@ -80,7 +83,8 @@ jobs:
     if: >-
       vars.CLOUDFLARE_ACCOUNT_ID != '' &&
       (github.event_name == 'push' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'Preview') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'))
     needs: [check, screen]
     runs-on: ubuntu-latest
@@ -109,6 +113,9 @@ jobs:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.jsonl
           WRANGLER_SEND_METRICS: 'false'
         run: |
+          # 鍵を持つ所で動くので、依存も pnpm-workspace.yaml と同じく、出て 14 日たったものだけを使う
+          npm_config_before=$(date -u -d '14 days ago' +%FT%TZ)
+          export npm_config_before
           wrangler() { npx --yes wrangler@4.176.0 "$@"; }
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT"
           found=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")
