@@ -7,7 +7,7 @@ const ci = !!process.env.CI;
 export default defineConfig({
   testDir: 'checks',
   fullyParallel: true,
-  workers: 3,
+  workers: ci ? 1 : 3,
   timeout: 90_000,
   expect: { timeout: 8000 },
   // 一度失敗して二度目に通ったものは、flaky として結果に残る

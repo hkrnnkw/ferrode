@@ -54,7 +54,8 @@ export const DUE = /\bdue\b/;
 /** 決まった時間だけ待つ。何も起きないことを確かめる前と、動きが落ち着くのを待つときに使う */
 export const W = (p: Page, ms = 120) => p.waitForTimeout(ms);
 /** 見て確かめるための画像。test-results/ に残る */
-export const shot = (p: Page, name: string) => p.screenshot({ path: test.info().outputPath(`${name}.png`) });
+export const shot = (p: Page, name: string) =>
+  p.screenshot({ path: test.info().outputPath(`${name}.png`), timeout: 30_000 });
 /** 横にはみ出していない */
 export const fits = (p: Page) =>
   check.poll(() => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'はみ出し').toBe(0);
