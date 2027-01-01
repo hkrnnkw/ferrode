@@ -14,7 +14,7 @@ bass: <0 0 3 -2> | beat x.x.x.xx.x.x.x.x | oct -2 | acid | cut sine(200, 1800, 4
   | duck kick 0.5 0.15
 ```
 
-動かすだけなら、Node.js 22.18 以上のほかに入れるものはありません。TypeScript のまま動きます。
+動かすだけなら、Node.js 22.18 以上のほかに入れるものはありません。TypeScript のまま動きます。画面は、Chrome や Edge など Chromium 系のブラウザで開いてください。Firefox と Safari は対象外で、動作を確かめていません。
 
 ```bash
 node bin/ferrode.ts serve

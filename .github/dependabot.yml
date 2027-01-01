@@ -1,0 +1,28 @@
+# 依存の更新を、月に一度、npm と Actions で一つずつのプルリクエストにまとめて知らせる
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # 出たばかりの版は、問題が見つかることがあるので少し待つ
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ['*']
+    ignore:
+      # クラウドの開発環境に入っているブラウザに合わせて、版を固定している
+      - dependency-name: '@playwright/test'
+      # package.json の engines でいちばん古い Node に合わせる
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
