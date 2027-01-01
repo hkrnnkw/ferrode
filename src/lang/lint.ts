@@ -49,9 +49,9 @@ export function leaves(n: Arg | undefined, out: Leaf[] = []): Leaf[] {
 const fixed = (n: Arg | undefined): number | undefined =>
   n?.k === 'num' ? n.v : n?.k === 'seq' && n.items.length === 1 ? fixed(n.items[0].node) : undefined;
 
-/** 入れ子の変換も含めて、書かれた順に [変換, 深さ] を並べる。中の変換は、それを含む変換より先に来る */
 /** 変換と、いくつの ( ) の中にあるか */
 type Nested = [Stage, depth: number];
+/** 入れ子の変換も含めて、書かれた順に [変換, 深さ] を並べる。中の変換は、それを含む変換より先に来る */
 function flat(stages: Stage[], depth = 0, out: Nested[] = []): Nested[] {
   for (const s of stages) {
     for (const a of s.args) if (a.k === 'chain') flat(a.stages, depth + 1, out);
