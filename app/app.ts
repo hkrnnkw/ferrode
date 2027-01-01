@@ -6,6 +6,7 @@
 //   audition  文字を変えない試聴(AI の案と円の位置)
 //   diagnosis 入力中の誤りと説明      message  画面の下の知らせ
 //   filing    ファイルの操作          tree     その一覧
+//   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
 //   menu      書き出しと読み込み、早見表、曲例
 
 import { brokenNotice } from '../src/runtime/notice.ts';
@@ -37,6 +38,7 @@ import { Message } from './message.ts';
 import { Player } from './player.ts';
 import { tr } from './say.ts';
 import { type Act, Score } from './score.ts';
+import { Split } from './split.ts';
 import { loadFiles, recall, remember, Vault } from './storage.ts';
 import { Tree } from './tree.ts';
 import { Work } from './work.ts';
@@ -149,14 +151,16 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   },
   leave: () => {
     view(false);
-    (magnet.name
+    const star = magnet.name
       ? lane(magnet.name, 'spark')
-      : $('lanes').querySelector<HTMLElement>('.out [data-act="spark"]')
-    )?.focus(quietly);
+      : $('lanes').querySelector<HTMLElement>('.out [data-act="spark"]');
+    // 星のボタンは、AI につないでいなければ隠れている
+    (star?.offsetParent ? star : $('to-magnet')).focus(quietly);
   },
   lost: () => {
     connect.lost();
   },
+  invite,
 });
 
 const alarm = new Alarm($('alarm'), {
@@ -327,7 +331,6 @@ function settle(quiet: boolean): void {
 }
 /** ファイルを開く。from があれば、その場所へ移る */
 function open(path: string, from?: number, to?: number): void {
-  view(false);
   editor.open(path);
   glow.forget();
   $('code').placeholder = path === 'main' ? '' : tr('Write synth, fn or fx here, then import this file from main');
@@ -360,7 +363,7 @@ $('code').addEventListener('click', e => {
 
 /* ---------- 画面の切り替えと、AI への頼み ---------- */
 
-/** on なら磁石、そうでなければ譜面とコード。演奏にも寄せ方にも触らない */
+/** 上半分を、on なら磁石、そうでなければ譜面にする。下のコードにも、演奏にも、寄せ方にも触らない */
 function view(on: boolean): void {
   document.body.classList.toggle('field', on);
   $('to-magnet').setAttribute('aria-pressed', String(on));
@@ -368,19 +371,22 @@ function view(on: boolean): void {
   if (on && !magnet.name && !magnet.asked && !magnet.brief)
     magnet.show({ name: [...flow.program.tracks.values()].find(t => !t.bus)?.name ?? null });
   magnet.view(on);
-  $('code').tabIndex = on ? -1 : 0;
-  if (on && document.activeElement === $('code')) magnet.me.focus(quietly); // 見えない入力欄に、文字を打たせない
-  if (!on) editor.sync();
+  score.fit();
 }
 function askFor(what: Request): void {
   view(true);
   magnet.show(what);
+  magnet.me.focus(quietly); // 続けて矢印で引き、Enter で頼める
+}
+/** AI につないでいないので、つなぐ所へ案内する */
+function invite(): void {
+  say('Connect with your own API key and model first');
+  connect.open();
 }
 /** カーソルの場所から頼む。トラックの上なら変奏、注釈の上ならその注文に合う新しいパート */
 function askHere(): void {
   if (!magnet.able) {
-    say('Connect with your own API key and model first');
-    connect.open();
+    invite();
     return;
   }
   if (editor.path !== 'main') {
@@ -404,7 +410,9 @@ function askHere(): void {
 const connect = new Connect($('ai'), link => {
   magnet.lend(link && sampler(link));
   document.body.classList.toggle('ai', !!link);
-  if (!link) view(false);
+  $('to-magnet').title = link
+    ? 'Pull the sound toward takes from the AI (Ctrl+K)'
+    : 'Pull the disc to change the sound';
 });
 
 /* ---------- ボタンとキー ---------- */
@@ -416,6 +424,12 @@ $('to-score').onclick = () => view(false);
 $('to-magnet').innerHTML = ICONS.magnet;
 $('to-magnet').onclick = () => view(true);
 view(false);
+new Split($('split'), $('head'), $('lower'), () => {
+  // ResizeObserver を待つと、引いている間の一コマごとに絵が遅れる
+  score.fit();
+  magnet.fit();
+  hints.dismiss();
+});
 
 /** Ctrl と一緒に押すキー。当てはまらなければ undefined */
 function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) | undefined {
@@ -426,11 +440,7 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
   if (key.toLowerCase() === 'z' && !document.activeElement?.matches('input:not([type=range]), textarea'))
     return () => flow.undo(); // コードの欄では editor.ts が、ほかの欄ではブラウザが受け持つ
   if (key.toLowerCase() === 'k') return askHere;
-  if (key.toLowerCase() === 'b')
-    return () => {
-      view(false);
-      tree.show(!tree.shown, true);
-    };
+  if (key.toLowerCase() === 'b') return () => tree.show(!tree.shown, true);
   return undefined;
 }
 addEventListener('keydown', e => {

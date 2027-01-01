@@ -14,15 +14,9 @@
   #play {
     border-left: var(--w) solid var(--line);
   }
-  body:not(.ai) #play {
-    border-left: 0;
-  }
-  .ai header {
-    grid-template-columns: auto 1fr 1fr auto;
-  }
   header {
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: auto 1fr 1fr auto;
     height: auto;
   }
   h1 {
@@ -91,9 +85,6 @@
   #lanes .spark {
     width: 31px;
   }
-  #score {
-    max-height: 50vh;
-  }
   #slices.tight button {
     padding-left: 2px;
     font-size: 10px;
@@ -102,6 +93,9 @@
   #slices .moved b {
     margin-left: -2px;
     padding: 1px 2px;
+  }
+  #magnet {
+    --rail: 95px;
   }
   #magnet .rail {
     flex-direction: column;
@@ -167,6 +161,9 @@
 }
 /* 指で触る画面と狭い画面。木はコードの上に重ね、ファイルを選ぶと閉じる */
 @media (pointer: coarse) {
+  #split::after {
+    inset: -12px 0;
+  }
   #tree li {
     height: 44px;
   }

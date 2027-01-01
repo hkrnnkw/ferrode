@@ -99,7 +99,7 @@ export const tag = (p: Page, i: number): Promise<Point> =>
     .evaluate((t): Point => {
       const s = document.querySelector('#magnet .stage')!.getBoundingClientRect();
       const r = t.getBoundingClientRect();
-      const R = s.width < 700 ? 27 : Math.max(34, Math.min(50, s.height * 0.095));
+      const R = Math.max(24, Math.min(s.width < 700 ? 29 : 58, s.height * 0.105));
       return [t.style.right !== '' ? r.right + 10 + R : r.left - 10 - R, r.top + r.height / 2];
     });
 /** 案が出そろうまで待つ */

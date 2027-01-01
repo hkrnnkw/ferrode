@@ -601,6 +601,8 @@ export const JA: Record<string, string> = {
     '{0} は場面「{1}」では鳴らないので、ここでは聞こえません',
   '{0} is silent in this mix, so you will not hear it here':
     '{0} は消音または独奏のために鳴らないので、ここでは聞こえません',
+  'The line of {0} has an error. Fix it and apply to pull it again':
+    '{0} の行に誤りがあります。直して反映すると、また引けます',
   'Written into the code. Ctrl+Z takes it back': 'コードに入れました。Ctrl+Z で元に戻せます',
   'Applied. Your other edits still wait for Apply': '反映しました。ほかの書きかけは Apply 待ちです',
   'The sound stopped because of an internal error. Press Play to start again':
@@ -783,7 +785,10 @@ export const JA: Record<string, string> = {
   '{0} needs an amount from {1} to 1 ({2})': '{0} には {1} から 1 の数が必要です({2})',
   'An amount of 0 changes nothing': '割合が 0 なので、何も変わりません',
   'An amount of 1 or more plays only the other pattern': '割合が 1 以上なので、相手の並びだけが鳴ります',
-  'Score and code': '譜面とコード',
+  Score: '譜面',
+  'Height of the upper half': '上半分の高さ',
+  'Drag to change the heights. Double-click for half and half': '引いて上下の高さを変える。ダブルクリックで半分に戻る',
+  'Pull the disc to change the sound': '磁石。円を引いて、いまの音を変える',
   'Pull the sound toward takes from the AI (Ctrl+K)': '磁石。いまの音を、AI の案へ引き寄せる (Ctrl+K)',
   'Back to the current sound (Esc)': 'いまの音に戻す (Esc)',
   'Current sound': 'いまの音',

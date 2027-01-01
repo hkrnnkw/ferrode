@@ -50,30 +50,27 @@ export class Hints {
     area.setAttribute('aria-controls', 'offers');
     area.addEventListener('pointermove', e => this.hover(e));
     area.addEventListener('pointerleave', () => this.unhover());
-    area.addEventListener('pointerdown', () => {
-      this.unhover();
-      this.close();
-    });
+    area.addEventListener('pointerdown', () => this.dismiss());
     area.addEventListener('blur', () => this.close());
     area.addEventListener('input', e => this.input(e as InputEvent));
     area.addEventListener('compositionend', () => this.offer());
     area.addEventListener('keyup', e => {
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) this.close();
     });
-    area.closest('#editor')?.addEventListener('scroll', () => {
-      this.unhover();
-      this.close();
-    });
-    addEventListener('resize', () => {
-      this.unhover();
-      this.close();
-    });
+    area.closest('#editor')?.addEventListener('scroll', () => this.dismiss());
+    addEventListener('resize', () => this.dismiss());
     // mousedown で入力欄のフォーカスを奪わない
     this.list.addEventListener('mousedown', e => e.preventDefault());
     this.list.addEventListener('click', e => {
       const li = closest(e, 'li');
       if (li) this.accept([...this.list.children].indexOf(li));
     });
+  }
+
+  /** 説明も候補も片付ける。コードの欄が動くと、出した場所が合わなくなる */
+  dismiss(): void {
+    this.unhover();
+    this.close();
   }
 
   /* ---------- 説明 ---------- */

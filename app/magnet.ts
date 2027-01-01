@@ -1,4 +1,4 @@
-// 磁石の画面。いまの音を中央の鉄とし、AI の案を周りの磁石として置く。
+// 磁石。譜面と入れ替わりに、画面の上半分に出す。いまの音を中央の鉄とし、AI の案を周りの磁石として置く。
 // 円を動かせば、左右で音の明るさ、上下で音の数が、その場で変わる。同じ位置のまま頼めば、その方向の案が返る。
 // 案に近づいた分だけ音が入れ替わり、Keep を押すまで曲の文字は変わらない。
 // 置き場所は、鳴らして測った明るさ(左右)と音の数(上下)で決め、変化の多い案ほど遠くに置く。
@@ -51,6 +51,8 @@ interface Hooks extends Song {
   leave: () => void;
   /** AI に頼めないと分かった */
   lost: () => void;
+  /** AI につないでいないのに頼まれた。つなぐ所へ案内する */
+  invite: () => void;
 }
 /** 押した所からの、円の中心のずれ */
 type Hold = [dx: number, dy: number] | null;
@@ -80,6 +82,8 @@ export class Magnet implements Frame {
   private shown = false;
   private still = true;
   private run = 0;
+  /** 新しいパートを残したときの、それまでのトラック。取り消してこの並びに戻れば、パートに戻る */
+  private earlier: string | null = null;
   /** 採用した文を書き込んでいる途中 */
   private keeping = false;
   /** 舞台の寸法 */
@@ -156,7 +160,10 @@ export class Magnet implements Frame {
     };
     this.seek.onclick = () => this.ask();
     const strange = el('label', 'odd', 'Strange', this.slope, this.level);
-    this.box.append(el('div', 'rail', this.tabs, el('div', 'wish', this.chips, strange, this.seek)), this.stage);
+    this.box.append(
+      el('div', 'rail', this.tabs, el('div', 'wish', this.chips, strange, this.seek)),
+      el('div', 'view', this.stage),
+    );
   }
 
   /** 下の帯。いまの寄せ方の文と、戻す・残す */
@@ -172,12 +179,7 @@ export class Magnet implements Frame {
 
   /** 舞台の大きさと、明暗の切り替えに付いていく */
   private watch(): void {
-    new ResizeObserver(() => {
-      if (this.shown) {
-        this.measure();
-        this.paint();
-      }
-    }).observe(this.stage);
+    new ResizeObserver(() => this.fit()).observe(this.stage);
     const recolor = () => {
       this.c = null;
       this.paint();
@@ -205,7 +207,7 @@ export class Magnet implements Frame {
     return this.pull.asked;
   }
 
-  /** この画面を開いた・閉じた。閉じても、寄せた音はそのまま鳴り続ける */
+  /** 磁石を出した・しまった。しまっても、寄せた音はそのまま鳴り続ける */
   view(on: boolean): void {
     this.shown = on;
     if (on) {
@@ -223,6 +225,7 @@ export class Magnet implements Frame {
     }
     this.stop();
     this.home();
+    this.earlier = null;
     this.pull.start(name, brief, after);
     this.list();
     this.layout();
@@ -239,10 +242,14 @@ export class Magnet implements Frame {
   settle(): void {
     if (this.keeping) return;
     this.home(true);
-    if (this.pull.orphan) {
+    const names = this.hooks.names();
+    // 書き損じただけなら前の内容のまま鳴っているので、案を残して、直るのを待つ
+    if (this.name && this.pull.unread && !names.includes(this.name)) {
       this.stop();
-      this.pull.name = null;
-      this.pull.takes = [];
+      // 曲を入れ替えても出したままなので、新しい曲の初めのトラックに移る
+      const back = this.earlier === names.join();
+      this.earlier = null;
+      this.pull.start((!back && names.find(n => this.hooks.line(n))) || null, '', null);
     }
     this.rebase();
   }
@@ -284,7 +291,10 @@ export class Magnet implements Frame {
   /** 引数がなければ、いまの円の位置が頼みになる */
   private async ask(label = 'Takes', wish = wishOf(...this.pull.force, this.strange)): Promise<void> {
     const { sample } = this;
-    if (!sample) return;
+    if (!sample) {
+      this.hooks.invite();
+      return;
+    }
     if (this.busy) {
       const same = this.asked === label;
       this.stop();
@@ -295,12 +305,16 @@ export class Magnet implements Frame {
         return;
       }
     }
+    if (this.pull.unread) {
+      this.hooks.say(this.unreadable);
+      return;
+    }
     if (this.pull.takes.length || !this.name) this.home(); // 案を待つ間は、いま作った音のまま聞いていられる
     const errand = (this.busy = new Errand());
     const src = this.hooks.base();
     const scene = this.hooks.scene();
     this.pull.clear(label);
-    this.pull.where = { ...this.pull.where, scene };
+    const where = (this.pull.where = { ...this.pull.where, scene });
     this.list();
     this.layout();
     this.breathe();
@@ -319,7 +333,7 @@ export class Magnet implements Frame {
       },
       {
         check: raw => {
-          const t = this.pull.check(raw, src);
+          const t = this.pull.check(raw, src, where);
           return t && t.code !== this.hooks.line(t.name) ? t : null;
         },
         full: () => this.pull.takes.length >= TAKES,
@@ -329,10 +343,7 @@ export class Magnet implements Frame {
     if (!end) return;
     this.busy = null;
     if (end.kind === 'lost' || end.kind === 'failed') this.hooks.say(end.why);
-    if (end.kind === 'lost') {
-      this.hooks.lost();
-      return;
-    }
+    if (end.kind === 'lost') this.hooks.lost();
     if (end.kind === 'done' && !this.moved)
       this.hooks.say(
         this.pull.takes.length
@@ -385,8 +396,16 @@ export class Magnet implements Frame {
 
   /* ---------- 置き場所 ---------- */
 
+  /** 舞台の大きさに合わせ直す */
+  fit(): void {
+    if (!this.shown) return;
+    this.measure();
+    this.paint();
+  }
   private measure(): void {
+    const { w, h, small, R, r } = this;
     Object.assign(this, frameOf(this.stage.clientWidth, this.stage.clientHeight));
+    if (w && !this.hold) this.pull.refit({ w, h, small, R, r }, this);
     this.layout();
   }
   private layout(): void {
@@ -475,7 +494,9 @@ export class Magnet implements Frame {
       const d = ARROWS[e.key];
       if (d && e.target === me) {
         e.preventDefault();
-        this.to(this.pull.p[0] + d[0] * 14, this.pull.p[1] + d[1] * 14);
+        const step = this.r * 0.45; // 案の真ん中からなら、一度では離れない
+        this.to(this.pull.p[0] + d[0] * step, this.pull.p[1] + d[1] * step);
+        me.scrollIntoView({ block: 'nearest' }); // 低い枠では、舞台の続きが隠れている
       }
       if (e.key === 'Enter' && e.target === me) {
         e.preventDefault();
@@ -513,13 +534,13 @@ export class Magnet implements Frame {
     this.stir = performance.now();
     if (this.pull.move(this, x, y)) {
       this.told();
-      this.hooks.hear(this.moved ? this.pull.text : null, this.pull.track, this.pull.where);
+      if (!this.pull.unread) this.hooks.hear(this.moved ? this.pull.text : null, this.pull.track, this.pull.where);
     }
     this.paint();
   }
   /** 案や中央へ滑らせる。途中の混ざり方も聞こえるように、ゆっくり */
   private glide(to: Point | Placed, time = 900): void {
-    // 滑る間に下の帯の高さが変わると、案の位置も変わる。行き先は毎回読み直す
+    // 滑る間に舞台の大きさが変わると、案の位置も変わる。行き先は毎回読み直す
     const goal = (): Point => ('x' in to ? [to.x, to.y] : to);
     cancelAnimationFrame(this.run);
     if (goal().some(Boolean)) this.hooks.wake();
@@ -538,7 +559,8 @@ export class Magnet implements Frame {
   private keep(): void {
     const { pull } = this;
     const name = pull.track;
-    if (!this.moved || name === null) return;
+    if (!this.moved || name === null || pull.unread) return;
+    const earlier = pull.name ? this.earlier : this.hooks.names().join();
     const before = {
       code: pull.lineNow ?? '',
       note: lang() === 'ja' ? '前の形' : 'Before',
@@ -547,8 +569,9 @@ export class Magnet implements Frame {
     this.keeping = true;
     this.hooks.keep({ name, code: pull.text }, pull.where);
     this.keeping = false;
+    this.earlier = earlier;
     if (this.shown) this.me.focus({ preventScroll: true, focusVisible: false });
-    pull.kept(before, this.w > 1100 && this.h > 500 ? 4 : 3); // 狭い画面では、遠かった案から外す
+    pull.kept(before, this.w > 1100 && this.h > 300 ? 4 : 3); // 狭い画面では、遠かった案から外す
     this.home(true);
     this.rebase();
   }
@@ -603,7 +626,7 @@ export class Magnet implements Frame {
   private told(): void {
     const { top, near } = this.pull;
     const pulled = top >= 0.03;
-    this.bar.classList.toggle('on', this.moved);
+    this.bar.classList.toggle('on', this.moved && !this.pull.unread);
     this.ok.disabled = this.drop.disabled = !this.moved;
     this.write();
     this.pct.textContent = pulled ? String(Math.round(top * 100)) : '';
@@ -627,8 +650,12 @@ export class Magnet implements Frame {
     this.code.replaceChildren(text.slice(0, at), ...(rest ? [el('mark', '', text.slice(at))] : []));
     this.code.scrollTop = at && rest ? this.code.scrollHeight : 0;
   }
+  private get unreadable(): string {
+    return `The line of ${this.name} has an error. Fix it and apply to pull it again`;
+  }
   /** いまの寄せ方を伝える言葉。top は、いちばん近い案への近さ */
   private story(top: number): string {
+    if (this.pull.unread) return this.unreadable;
     const quiet = this.hooks.silent(this.name);
     if (quiet !== null)
       return `${this.name} is silent in ${quiet ? `the scene "${quiet}"` : 'this mix'}, so you will not hear it here`;

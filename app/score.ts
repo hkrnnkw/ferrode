@@ -154,7 +154,7 @@ export class Score {
   private readonly cache = new Map<Program, Map<number, Mark[]>>();
   /** 画面の色 */
   private c: Record<string, string> = {};
-  /** トラック 1 つの高さ */
+  /** トラック 1 つの高さ。枠の高さが変わっても変えない */
   private lane = 34;
   /** 切り分けで開いているトラックの番号。なければ -1 */
   private open = -1;
@@ -254,9 +254,13 @@ export class Score {
     return RULER + i * this.lane + (this.open >= 0 && i > this.open ? STRIP : 0);
   }
 
-  private fit(): void {
-    const w = (this.canvas.parentElement ?? this.canvas).clientWidth - this.list.offsetWidth;
-    const h = this.top(Math.max(1, this.count)) + OUT;
+  /** 枠の大きさに合わせる。行の高さはそのままで、余れば出力の波形の上を空け、収まらなければ縦に送る */
+  fit(): void {
+    const around = this.canvas.parentElement ?? this.canvas;
+    if (!around.clientHeight) return; // 磁石を出していて、見えていない
+    const h = Math.max(around.clientHeight, this.top(Math.max(1, this.count)) + OUT);
+    this.canvas.style.height = `${h}px`; // 前の高さのまま幅を測ると、はみ出してスクロールバーの分だけ狭くなる
+    const w = around.clientWidth - this.list.offsetWidth;
     const d = devicePixelRatio || 1;
     if (this.w === w && this.h === h && this.d === d) return;
     Object.assign(this, { w, h, d });

@@ -10,6 +10,8 @@ test('頼む・引く・残す・戻す', async ({ openMagnet }) => {
   await W(p, 300);
   await check(p.locator('#magnet .stage'), '磁石が開く').toBeVisible();
   await check(p.locator('#score'), '磁石が開く').toBeHidden();
+  await check(code(p), 'コードは出たまま').toBeVisible();
+  await check(p.locator('#pull'), '寄せるまで帯は出ない').toBeHidden();
   check(await calls(p), '開くだけでは頼まない').toHaveLength(0);
   await shot(p, 'm0');
   await side(p, 'left').click();
@@ -144,14 +146,16 @@ test('狭い画面で頼む', async ({ openMagnet }) => {
   await shot(p, 'mc');
 });
 
-test('断られたら譜面へ戻る', async ({ openMagnet }) => {
+test('断られても磁石のまま。次に頼むと、つなぐ所へ案内する', async ({ openMagnet }) => {
   const p = await openMagnet(900, 800, 'light', 'deny');
   await spark(p, 'kick').click();
   await side(p, 'up').click();
   await W(p, 400);
   await seek(p).click();
-  await check(p.locator('#score'), '断られたら譜面へ').toBeVisible();
-  await check(p.locator('#views'), '断られたら譜面へ').toBeHidden();
+  await check(p.locator('#magnet'), '磁石のまま').toBeVisible();
+  await check(seek(p), '待っていない').toHaveText('Takes');
+  await seek(p).click();
+  await check(p.locator('#ai form'), 'つなぐ所へ').toBeVisible();
 });
 
 test('使える量の上限なら知らせ、自動では繰り返さない', async ({ openMagnet }) => {
@@ -179,7 +183,7 @@ test('もう一度押すと止まる', async ({ openMagnet }) => {
   await shot(p, 'md');
 });
 
-// 案に近づくと文が長くなって下の帯の高さが変わり、舞台と案の位置も変わる
+// 案に近づくと、下の帯が出て、知らせも長くなる。縮むのはコードの欄だけで、舞台と案の位置は変わらない
 for (const reducedMotion of ['no-preference', 'reduce'] as const)
   test(`狭い画面でも、押した案に重なる(${reducedMotion})`, async ({ openMagnet }) => {
     const p = await openMagnet(390, 780, 'light');
@@ -192,7 +196,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
     const before = await height();
     await tags(p).first().click();
     await W(p, 1500);
-    check(await height(), '舞台の高さが変わる').not.toBe(before);
+    await check(p.locator('#pull'), '下の帯が出る').toBeVisible();
+    check(await height(), '舞台の高さは変わらない').toBe(before);
     await check(circle(p), '案そのもの').toHaveText('100');
     await circle(p).focus();
     for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowLeft']) {
@@ -213,7 +218,8 @@ test('待つ間につなぎ先を外すと、頼みも止まる', async ({ openM
   await p.click('#ai > button');
   await p.click('#ai .off');
   await check(msg(p)).toHaveText('止めました');
-  await check(p.locator('#views')).toBeHidden();
+  await check(seek(p)).toHaveText('Takes');
+  await check(p.locator('#magnet'), '磁石のまま').toBeVisible();
   await W(p, 2500);
   await check(msg(p), '後から答えが届かない').toHaveText('止めました');
 });

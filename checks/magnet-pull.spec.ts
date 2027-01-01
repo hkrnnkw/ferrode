@@ -64,7 +64,7 @@ test('案なしで引き、残してから頼む', async ({ openMagnet }) => {
     }
   };
   await p.click('#play');
-  await move(240, -110);
+  await move(240, -40);
   await W(p, 150);
   await check(line(p), '引いている間に両方').toHaveText(/density 0\.\d+ \| tilt 0\.\d+/);
   check(await calls(p), '頼んでいない').toHaveLength(0);
@@ -73,9 +73,9 @@ test('案なしで引き、残してから頼む', async ({ openMagnet }) => {
   await p.mouse.up();
   await W(p, 400);
   const b = await me(p);
-  check(Math.hypot(b[0] - m[0] - 240, b[1] - m[1] + 110), '離しても残る').toBeLessThan(3);
+  check(Math.hypot(b[0] - m[0] - 240, b[1] - m[1] + 40), '離しても残る').toBeLessThan(3);
   await check(code(p), '曲の文字は同じ').toHaveValue(c0);
-  await move(-300, 140);
+  await move(-300, 40);
   await W(p, 150);
   await check(line(p), '左下').toHaveText(/density -0\.\d+ \| tilt -0\.\d+/);
   await check(p.locator('.side[data-n]'), '両方の辺が灯る').toHaveCount(2);

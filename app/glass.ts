@@ -57,18 +57,21 @@ const sand = (() => {
 })();
 
 const TINTS: Record<string, string> = { score: 'tint-score', magnet: 'tint-score', ref: 'tint-ref', tree: 'tint-ref' };
-function draw() {
-  const w = innerWidth;
-  const h = innerHeight;
-  const d = Math.min(2, devicePixelRatio || 1);
-  const css = getComputedStyle(root);
-  const c = (k: string) => css.getPropertyValue(`--${k}`).trim();
-  canvas.width = w * d;
-  canvas.height = h * d;
-  const back = new OffscreenCanvas(w * d, h * d);
-  const b = brush(back);
-  const g = canvas.getContext('2d');
-  if (!g) return;
+/** 奥の像と、それをにじませたもの。key は、描いたときの条件 */
+interface Back {
+  key: string;
+  sharp: OffscreenCanvas;
+  soft: OffscreenCanvas;
+}
+/** 奥の題字。にじませるのは重いので、条件が同じなら前に描いたもの(was)を使う。画面の上下の境を引いている間は、いつも同じになる */
+function backdrop(was: Back | null, w: number, h: number, d: number, c: (k: string) => string): Back {
+  const wide = Math.min(1100, $('#pos').getBoundingClientRect().right - 24); // 隣のボタンは不透明なので、下に隠れない幅にする
+  const ref = $('#ref').getBoundingClientRect();
+  const big = ref.width ? [ref.left - ref.width * 0.2, ref.top + 60, ref.width * 3.4] : null; // 早見表の奥は、題字の大写し
+  const key = [w, h, d, c('field'), c('hot'), c('deep'), wide, big].join();
+  if (was?.key === key) return was;
+  const sharp = new OffscreenCanvas(w * d, h * d);
+  const b = brush(sharp);
   const letters = (x: number, y: number, width: number, color: string) => {
     const k = width / bw;
     b.save();
@@ -82,12 +85,23 @@ function draw() {
   b.scale(d, d);
   b.fillStyle = c('field');
   b.fillRect(0, 0, w, h);
-  const wide = Math.min(1100, $('#pos').getBoundingClientRect().right - 24); // 隣のボタンは不透明なので、下に隠れない幅にする
   letters(w < 560 ? 14 : 20, 12, wide, c('hot'));
-  const ref = $('#ref').getBoundingClientRect();
-  if (ref.width) letters(ref.left - ref.width * 0.2, ref.top + 60, ref.width * 3.4, c('deep')); // 早見表の奥は、題字の大写し
-  g.drawImage(back, 0, 0);
-  const soft = melt(back, BLUR * d * Math.max(0.5, wide / 880));
+  if (big) letters(big[0], big[1], big[2], c('deep'));
+  return { key, sharp, soft: melt(sharp, BLUR * d * Math.max(0.5, wide / 880)) };
+}
+/** was は、前に描いた奥の像 */
+function draw(was: Back | null): Back | null {
+  const w = innerWidth;
+  const h = innerHeight;
+  const d = Math.min(2, devicePixelRatio || 1);
+  const css = getComputedStyle(root);
+  const c = (k: string) => css.getPropertyValue(`--${k}`).trim();
+  const g = canvas.getContext('2d');
+  if (!g) return was;
+  const back = backdrop(was, w, h, d, c);
+  canvas.width = w * d;
+  canvas.height = h * d;
+  g.drawImage(back.sharp, 0, 0);
   const grain = g.createPattern(sand, 'repeat');
 
   for (const el of document.querySelectorAll('#pos, #views, #more, #score, #magnet, #tree, #ref')) {
@@ -97,7 +111,7 @@ function draw() {
     g.beginPath();
     g.rect(r.left * d, r.top * d, r.width * d, r.height * d);
     g.clip();
-    g.drawImage(soft, 0, 0);
+    g.drawImage(back.soft, 0, 0);
     g.globalAlpha = Number(c(TINTS[el.id] ?? 'tint'));
     g.fillStyle = c('milk');
     g.fillRect(r.left * d, r.top * d, r.width * d, r.height * d);
@@ -106,13 +120,17 @@ function draw() {
     g.fillRect(r.left * d, r.top * d, r.width * d, r.height * d);
     g.restore();
   }
+  return back;
 }
 /** 描き直しの予約。続けて頼まれても、次の一コマで一度だけ描く */
 class Redraw {
   private queued = 0;
+  private back: Back | null = null;
   readonly later = (): void => {
     cancelAnimationFrame(this.queued);
-    this.queued = requestAnimationFrame(draw);
+    this.queued = requestAnimationFrame(() => {
+      this.back = draw(this.back);
+    });
   };
 }
 const { later } = new Redraw();

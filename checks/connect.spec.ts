@@ -1,6 +1,7 @@
 // メニューの AI の欄。つないだときだけ、AI の機能が出る
 import { type Page } from '@playwright/test';
-import { type Opening, check, fits, msg, shot, test } from './kit.ts';
+import { type Opening, W, check, code, fits, msg, shot, test } from './kit.ts';
+import { circle, keep, line, seek, side, spark } from './magnet.ts';
 
 /** 提供元のまね。キーが good のときだけ答える。頼まれたことは、送り先・キー・モデルの順で返る */
 async function serve(p: Page): Promise<string[][]> {
@@ -24,7 +25,8 @@ async function serve(p: Page): Promise<string[][]> {
 }
 const field = (p: Page, name: string) => p.locator('#ai label', { hasText: name }).locator('input, select');
 const told = (p: Page) => p.locator('#ai output');
-const magnets = (p: Page) => p.locator('#to-magnet');
+/** トラックの横の星。AI に頼めるときだけ出る */
+const star = (p: Page) => spark(p, 'kick');
 const ready = async (open: (w: number, h: number, c: 'light' | 'dark', o?: Opening) => Promise<Page>, width = 1280) => {
   const p = await open(width, 860, 'light', { lang: 'en' });
   const calls = await serve(p);
@@ -35,38 +37,38 @@ const ready = async (open: (w: number, h: number, c: 'light' | 'dark', o?: Openi
 
 test('使えるキーとモデルをつないだときだけ、AI の機能が出る', async ({ open }) => {
   const { p, calls } = await ready(open);
-  await check(magnets(p)).toBeHidden();
+  await check(star(p)).toBeHidden();
   await field(p, 'Service').selectOption('OpenAI');
   await field(p, 'API key').fill('bad');
   await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('The API key was not accepted');
-  await check(magnets(p), '通らないキー').toBeHidden();
+  await check(star(p), '通らないキー').toBeHidden();
 
   await field(p, 'API key').fill('good');
   await field(p, 'Model').fill('none');
   await check(p.locator('#models option'), '選べるモデル').toHaveCount(2);
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('The model was not found. Check its name');
-  await check(magnets(p), 'ないモデル').toBeHidden();
+  await check(star(p), 'ないモデル').toBeHidden();
 
   await field(p, 'Model').fill('large');
   await p.keyboard.press('Enter');
   await check(told(p)).toHaveText('Connected');
-  await check(magnets(p)).toBeVisible();
+  await check(star(p)).toBeVisible();
   await check(p.locator('#ai > button')).toContainText('OpenAI: large');
   await shot(p, 'connected');
   check(new Set(calls.map(c => c[0])), '選んだ提供元にだけ送る').toEqual(new Set(['api.openai.com']));
 
   await p.reload();
-  await check(magnets(p), '次に開いたとき').toBeVisible();
+  await check(star(p), '次に開いたとき').toBeVisible();
   await p.click('#more');
   await p.click('#ai > button');
   await p.click('#ai .off');
-  await check(magnets(p), '外した後').toBeHidden();
+  await check(star(p), '外した後').toBeHidden();
   check(await p.evaluate(() => JSON.stringify(localStorage)), 'キーが残らない').not.toContain('good');
   await p.reload();
-  await check(magnets(p)).toBeHidden();
+  await check(star(p)).toBeHidden();
 });
 
 test('提供元を変えたら、前のキーを送らない', async ({ open }) => {
@@ -115,6 +117,48 @@ test('つないでいなければ、Ctrl+K で設定へ案内する', async ({ o
   await check(field(p, 'Service')).toBeVisible();
 });
 
+for (const [width, height] of [
+  [1280, 860],
+  [390, 780],
+])
+  test(`つないでいなくても、磁石で音を変えて残せる(${width})`, async ({ open }) => {
+    const p = await open(width, height, 'light', { lang: 'en' });
+    const was = await code(p).inputValue();
+    await check(p.locator('#to-magnet'), '切り替えはいつも出ている').toBeVisible();
+    await check(star(p)).toBeHidden();
+    await fits(p);
+    await p.click('#to-magnet');
+    await side(p, 'up').click();
+    await W(p, 800);
+    await check(line(p)).toHaveText(/density 0\.\d+/);
+    await shot(p, `alone-${width}`);
+    await keep(p).click();
+    await check(code(p), 'Keep で文字に残る').toHaveValue(/density 0\.\d+/);
+    await p.keyboard.press('Control+z');
+    await check(code(p)).toHaveValue(was);
+
+    const invited = async (from: string) => {
+      await check(msg(p), from).toHaveText('Connect with your own API key and model first');
+      await check(field(p, 'Service'), from).toBeFocused();
+      await p.keyboard.press('Escape');
+      await check(p.locator('#menu'), from).toBeHidden();
+      await check(p.locator('#magnet'), from).toBeVisible();
+    };
+    await seek(p).click();
+    await invited('Takes');
+    await circle(p).focus();
+    await p.keyboard.press('Enter');
+    await invited('円の上で Enter');
+    await p.click('#magnet .tabs .part');
+    await p.locator('#magnet .chips button').first().click();
+    await invited('新しいパート');
+
+    await circle(p).focus();
+    await p.keyboard.press('Escape');
+    await check(p.locator('#score'), '譜面へ戻る').toBeVisible();
+    await check(p.locator('#to-magnet'), '隠れた星の代わりに').toBeFocused();
+  });
+
 test('相手を選ぶまで、キーをどこにも送らない', async ({ open }) => {
   const { p, calls } = await ready(open);
   await field(p, 'API key').fill('good');
@@ -143,7 +187,7 @@ test('確かめている間に書き換えたら、前の結果は使わない',
   await p.click('#ai .go-ai');
   await field(p, 'Service').selectOption('Anthropic');
   await p.waitForTimeout(900);
-  await check(magnets(p)).toBeHidden();
+  await check(star(p)).toBeHidden();
   await check(told(p)).toContainText('The key stays');
   await check(p.locator('#models option'), '前の提供元のモデル').toHaveCount(0);
   await check(p.locator('#ai .go-ai')).toBeEnabled();
@@ -155,14 +199,14 @@ test('ほかのタブで外したら、こちらでも外れ、キーは戻ら�
   await field(p, 'API key').fill('good');
   await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
-  await check(magnets(p)).toBeVisible();
+  await check(star(p)).toBeVisible();
   const q = await p.context().newPage();
   await q.goto(p.url());
-  await check(magnets(q)).toBeVisible();
+  await check(star(q)).toBeVisible();
   await q.click('#more');
   await q.click('#ai > button');
   await q.click('#ai .off');
-  await check(magnets(p)).toBeHidden();
+  await check(star(p)).toBeHidden();
   await check(field(p, 'API key')).toHaveValue('');
   check(await p.evaluate(() => localStorage.getItem('ferrode.ai'))).toBeNull();
 });
