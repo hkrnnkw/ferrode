@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { type Server, createServer } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import { extname, join, normalize, relative, sep } from 'node:path';
+import { headersOf } from './headers.ts';
 
 const TYPE: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -42,7 +43,8 @@ export function editorServer(root: string): Server {
       const type = TYPE[extname(file)];
       if (!type || !(path === 'index.html' || OPEN.has(path.split(sep)[0]))) throw new Error('not part of the page');
       const body = await source(file);
-      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
+      const guard = path === 'index.html' ? headersOf(body.toString()) : {};
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...guard }).end(body);
     } catch {
       res.writeHead(404).end('Not found');
     }

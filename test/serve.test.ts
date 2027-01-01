@@ -2,9 +2,10 @@ import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { type IncomingHttpHeaders, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { headersOf } from '../bin/headers.ts';
 import { editorServer } from '../bin/serve.ts';
 
 async function start(t: TestContext) {
@@ -14,11 +15,13 @@ async function start(t: TestContext) {
   const { port } = server.address() as AddressInfo;
   // fetch は Host を変えられず、.. も先に畳んでしまう
   return (path: string, host = `localhost:${port}`) =>
-    new Promise<{ status?: number; type?: string; body: string }>((done, fail) => {
+    new Promise<{ status?: number; type?: string; headers: IncomingHttpHeaders; body: string }>((done, fail) => {
       request({ host: '127.0.0.1', port, path, agent: false, headers: { host } }, res => {
         let body = '';
         res.setEncoding('utf8').on('data', (s: string) => (body += s));
-        res.on('end', () => done({ status: res.statusCode, type: res.headers['content-type'], body }));
+        res.on('end', () =>
+          done({ status: res.statusCode, type: res.headers['content-type'], headers: res.headers, body }),
+        );
       })
         .on('error', fail)
         .end();
@@ -89,4 +92,17 @@ test('serve は、手元を指す名前で開いたときだけ答える', async
     '127.0.0.1.evil.example',
   ])
     assert.equal((await get('/', host)).status, 403, host);
+});
+
+test('ページは、自分のファイルしか読み込まない', async t => {
+  const get = await start(t);
+  const { headers, body } = await get('/');
+  const policy = headers['content-security-policy'];
+  assert.equal(headers['x-content-type-options'], 'nosniff');
+  assert.equal(policy, headersOf(body)['content-security-policy']);
+  assert.match(String(policy), /^default-src 'none'; script-src 'self' 'sha256-[\w+/]{43}='; style-src 'self';/);
+  assert.doesNotMatch(String(policy), /unsafe/);
+  // 見出しが許さない書き方を、ページに置かない
+  assert.equal(body.match(/<script>/g)?.length, 1);
+  assert.doesNotMatch(body, /<style|\s(?:on\w+|style)="/);
 });
