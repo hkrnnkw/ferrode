@@ -5,15 +5,14 @@
 //   ferrode check 曲.ferrode                            誤りと、効かない書き方を調べる
 
 import { brokenNotice } from '../src/runtime/notice.ts';
-import { createServer } from 'node:http';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyze, look } from '../src/lang/assist.ts';
 import type { Warning } from '../src/lang/lint.ts';
 import { type LangError, parse } from '../src/lang/parser.ts';
 import { render, encodeWav } from '../src/runtime/render.ts';
+import { editorServer } from './serve.ts';
 
 const [cmd, ...rest] = process.argv.slice(2);
 const opt = (...names: string[]) => {
@@ -91,36 +90,7 @@ if (cmd === 'render') {
 } else if (cmd === 'serve') {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const port = Number(rest[0] ?? 4321);
-  const type: Record<string, string> = {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.ts': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-  };
-  /** .ts は型を外して渡す。index.html などは、組み立てた後と同じ .js の名前で呼ぶので、.js がなければ .ts を探す */
-  const source = async (file: string): Promise<string | Buffer> => {
-    if (extname(file) === '.ts') return stripTypeScriptTypes(await readFile(file, 'utf8'));
-    return readFile(file).catch(e => {
-      if (extname(file) !== '.js') throw e;
-      return source(file.slice(0, -3) + '.ts');
-    });
-  };
-  createServer(async (req, res) => {
-    try {
-      const p = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
-      const file = normalize(join(root, p === '/' ? 'index.html' : p));
-      if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) throw new Error('outside root');
-      const body = await source(file);
-      res
-        .writeHead(200, {
-          'content-type': type[extname(file)] ?? 'application/octet-stream',
-          'cache-control': 'no-store',
-        })
-        .end(body);
-    } catch {
-      res.writeHead(404).end('Not found');
-    }
-  }).listen(port, '127.0.0.1', () => console.log(`Open http://localhost:${port}`));
+  editorServer(root).listen(port, '127.0.0.1', () => console.log(`Open http://localhost:${port}`));
 } else fail();
 
 function fail(msg?: string): never {

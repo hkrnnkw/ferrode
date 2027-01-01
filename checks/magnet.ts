@@ -52,7 +52,7 @@ export const test = base.extend<{ openMagnet: OpenMagnet }>({
   openMagnet: async ({ open }, use) => {
     await use((width, height, colorScheme, mode = 'ok') =>
       open(width, height, colorScheme, {
-        host: 'ferrode.test',
+        host: 'ferrode.localhost',
         before: async p => {
           await p.addInitScript(pretend, [REPLIES, mode, !!process.env.FINE] as [string[], Mode, boolean]);
         },
