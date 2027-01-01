@@ -37,6 +37,11 @@ test('繰り返しは、始めから範囲の頭で鳴り、隙間なく戻る',
   assert.equal(t.heard(4.25).pos, 2.25);
 });
 
+test('音が届くまでは、始める位置にいる', () => {
+  assert.equal(new Transport(pg(SONG), SR, 0.12).heard(0).pos, 0);
+  assert.equal(new Transport(pg(SONG), SR, 0.12, [1, 3]).heard(0).pos, 1);
+});
+
 test('範囲の中で繰り返しを始めると、音を切らずに続く', () => {
   const t = new Transport(pg(SONG), SR);
   const evs = run(t, 6.5, [

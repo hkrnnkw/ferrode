@@ -4,6 +4,8 @@ import { F } from '../src/core/fraction.ts';
 import { compile } from '../src/lang/compile.ts';
 import { instantiate, BLOCK } from '../src/dsp/synth.ts';
 import { render } from '../src/runtime/render.ts';
+import * as fc from 'fast-check';
+import { holds, text } from './fuzz.ts';
 
 const SR = 48000;
 /** 音色 z の生の出力を n サンプル。cuts はブロックを区切る位置 */
@@ -137,7 +139,7 @@ test('余韻の長さは、ブロックの途中から鳴り始めても変わ�
   }
 });
 
-test('でたらめな fn と synth でも LangError 以外で落ちない', () => {
+test('でたらめな fn と synth でも LangError 以外で落ちない', async () => {
   const bits = [
     'self',
     'x',
@@ -165,25 +167,20 @@ test('でたらめな fn と synth でも LangError 以外で落ちない', () =
     'freq',
     'sin',
     '\n  ',
+    'constructor',
+    '__proto__',
   ];
-  let s = 11;
-  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
-  const make = () => Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(' ');
-  for (let i = 0; i < 20000; i++) {
-    const src = `fn f(x, k=1) = ${make()}\nfn g = ${make()}\nsynth z = ${make()}`;
-    try {
-      const z = compile(src).program.synths.get('z');
-      if (z && i % 10 === 0) {
-        const zero = new Float64Array(BLOCK);
-        const g = instantiate(z.body, SR, { base: 0, gate: 10, broken: false }, { freq: zero, vel: zero, t: zero });
-        for (const n of g.nodes) {
-          n.reset?.(1);
-          n.run(0, 8);
-          n.tail?.(0);
-        }
-      }
-    } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
+  const body = text(bits, 1, 9);
+  const source = fc.tuple(body, body, body).map(([f, g, z]) => `fn f(x, k=1) = ${f}\nfn g = ${g}\nsynth z = ${z}`);
+  await holds(20000, source, src => {
+    const z = compile(src).program.synths.get('z');
+    if (!z) return;
+    const zero = new Float64Array(BLOCK);
+    const g = instantiate(z.body, SR, { base: 0, gate: 10, broken: false }, { freq: zero, vel: zero, t: zero });
+    for (const n of g.nodes) {
+      n.reset?.(1);
+      n.run(0, 8);
+      n.tail?.(0);
     }
-  }
+  });
 });

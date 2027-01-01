@@ -77,11 +77,13 @@ npm run types      # 型の検査
 npm run lint       # 型の検査では分からない誤り(await の付け忘れなど)を調べる
 npm run format     # 書き方をそろえる
 npm test           # 言語・音・画面の部品のテスト
-npm run check:ui   # 画面の検査。Playwright と Chromium が要る
+npm run check:ui   # 画面の検査。初めに一度 npx playwright install chromium でブラウザを入れる
 npm run build      # dist/ に .js の一式を作る。静的なサーバーに置くだけで動く
 ```
 
-プルリクエストでは、画面の検査を除く全部が GitHub Actions で走ります。
+プルリクエストでは、全部が GitHub Actions で走ります。画面の検査は、`npm run check:ui -- -g 名前` で一部だけ走らせることもできます。
+
+でたらめな入力で落ちないかは、ふだん毎回同じ入力で試します。`FUZZ=10 npm test` とすると、毎回違う入力を 10 倍の回数で試します。落ちたときは、短く縮めた入力が表示されます。
 
 ## しくみ
 
@@ -107,7 +109,7 @@ npm run build      # dist/ に .js の一式を作る。静的なサーバーに
 - `app/app` … 画面の部品をつなぐ所。`work`(書いている文字と反映した文字)、`player`(演奏)、`diagnosis`(誤りの知らせ)、`message`(知らせの段)、`audition`(試聴)、`filing`(ファイルの操作)、`storage`(保存)、`export`(書き出し)
 - `app/editor` `app/score` `app/hints` … 入力欄、譜面、説明の札と候補
 - `app/style` … 見た目。`narrow` はほかを上書きするので最後に読む。`app/glass.css` はその上に重ねる層
-- `checks` … 画面の検査。`kit` と `magnet` は共通の道具
+- `checks` … 画面の検査(Playwright Test)。`kit` と `magnet` は共通の道具
 
 演奏も WAV 書き出しも同じ Transport と Engine を通るので、聞こえたものがそのまま書き出されます。乱数も小節の位置から決まるため、何度書き出しても同じ音になります。
 

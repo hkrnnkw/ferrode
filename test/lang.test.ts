@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { F } from '../src/core/fraction.ts';
 import { compile } from '../src/lang/compile.ts';
+import { gap, holds, text } from './fuzz.ts';
 
 const err = (src: string) => {
   const { errors } = compile(src);
@@ -66,7 +67,12 @@ test('位置情報は光らせる文字を正しく指す', () => {
   assert.deepEqual(texts, ['bd', 'hh', 'cp']);
 });
 
-test('でたらめな入力でも LangError 以外で落ちない', () => {
+test('どの object も持つ名前を書いても、ただの知らない名前として扱う', () => {
+  for (const name of ['constructor', 'toString', '__proto__'])
+    assert.match(err(`a: 0 | ${name} 2`).msg, /No transform, sound, fx or parameter named/, name);
+});
+
+test('でたらめな入力でも LangError 以外で落ちない', async () => {
   const bits = [
     'a:',
     'bd',
@@ -107,15 +113,10 @@ test('でたらめな入力でも LangError 以外で落ちない', () => {
     'duck',
     'arp',
     'saw',
+    'constructor',
+    '__proto__',
   ];
-  let s = 7;
-  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
-  for (let i = 0; i < 20000; i++) {
-    const src = 'a:' + Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(rnd(2) ? ' ' : '');
-    try {
-      compile(src).program.events(F(0), F(1));
-    } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
-    }
-  }
+  await holds(20000, text(bits, 1, 9, gap), body => {
+    compile('a:' + body).program.events(F(0), F(1));
+  });
 });

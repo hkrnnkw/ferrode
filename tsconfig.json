@@ -11,5 +11,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "app", "bin", "examples", "test", "scripts"]
+  "include": ["src", "app", "bin", "examples", "test", "checks", "scripts", "playwright.config.ts"]
 }

@@ -18,11 +18,13 @@
     "lint": "oxlint --type-aware --deny-warnings .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test test/*.test.ts",
-    "check:ui": "node checks/run.mjs"
+    "test": "node --test test/*.test.ts && node --test test/alone/*.test.ts",
+    "check:ui": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
+    "fast-check": "5.0.1",
     "oxlint": "1.100.0",
     "oxlint-tsgolint": "7.1.2000",
     "prettier": "3.10.3",
