@@ -20,6 +20,8 @@ interface Hooks {
   hurry: () => boolean;
   /** 発散した音を止めたとき */
   onBroken: OnBroken;
+  /** 演奏の途中で、音声エンジンが例外で止まったとき。演奏はもう止めてある */
+  onDead: () => void;
 }
 
 export class Player {
@@ -53,13 +55,23 @@ export class Player {
   /* ---------- 始める・止める ---------- */
 
   async open(): Promise<void> {
-    this.making ??= openAudio(this.hooks.onBroken).catch(e => {
+    const making = (this.making ??= openAudio({ onBroken: this.hooks.onBroken, onDead: () => this.die() }).catch(e => {
       this.making = null; // 次に押したときに、作り直す
       throw e;
-    });
-    this.audio = await this.making;
-    this.audio.hush(this.quiet);
-    await this.audio.ctx.resume();
+    }));
+    const audio = await making;
+    await audio.ctx.resume();
+    if (this.making !== making) throw new Error('The audio engine stopped'); // 待つ間に die で捨てた
+    audio.hush(this.quiet);
+    this.audio = audio;
+  }
+  /** 止まったエンジンを捨てる。次に再生を押すと、新しく作る */
+  private die(): void {
+    const { playing } = this;
+    if (playing) this.stop();
+    void this.making?.then(a => a.ctx.close()).catch(e => console.warn(e));
+    this.audio = this.making = null;
+    if (playing) this.hooks.onDead();
   }
   start(program: Program, loop: Loop | null): void {
     const { ctx } = this.out;

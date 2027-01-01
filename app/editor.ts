@@ -282,13 +282,14 @@ export class Editor {
     this.page.text = s;
     if (edited) this.tell(edited, this.path);
     if (!this.canPaint) return;
-    const quiet = [...s.matchAll(TOKENS[0][1])].map(m => [m.index, m.index + m[0].length]);
+    /** 注釈の中の文字は 1 */
+    const quiet = new Uint8Array(s.length);
+    for (const m of s.matchAll(TOKENS[0][1])) quiet.fill(1, m.index, m.index + m[0].length);
     for (const [k, re] of TOKENS) {
       const h = this.marks[k];
       h.clear();
       for (const m of s.matchAll(re))
-        if (k === 'comment' || !quiet.some(([f, t]) => m.index >= f && m.index < t))
-          h.add(this.range(m.index, m.index + m[0].length));
+        if (k === 'comment' || !quiet[m.index]) h.add(this.range(m.index, m.index + m[0].length));
     }
     for (const k of ISSUES) this.mark(k, this.issues[k]);
   }

@@ -154,6 +154,14 @@ export class Flow {
   }
   private stop(): void {
     this.parts.player.stop();
+    this.stopped();
+  }
+  /** 音声エンジンが止まって、演奏も止まった */
+  died(): void {
+    this.stopped();
+    this.hooks.say('The sound stopped because of an internal error. Press Play to start again');
+  }
+  private stopped(): void {
     this.hooks.playing(false);
     this.parts.editor.mark('active', []);
   }

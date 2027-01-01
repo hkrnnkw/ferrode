@@ -18,7 +18,7 @@ import { EXAMPLES } from '../examples/index.ts';
 import { lineOf, placeTake } from './ask.ts';
 import { Alarm } from './alarm.ts';
 import { Audition } from './audition.ts';
-import { hosted } from './claude.ts';
+import { borrow, hosted } from './claude.ts';
 import { Chop, readChop, editChop } from './chop.ts';
 import { Diagnosis } from './diagnosis.ts';
 import { $ } from './dom.ts';
@@ -66,7 +66,7 @@ const message = new Message($('msg'), editor, {
 });
 const { say } = message;
 
-const player = new Player({ hurry: () => magnet.touched, onBroken: broken });
+const player = new Player({ hurry: () => magnet.touched, onBroken: broken, onDead: () => flow.died() });
 const audition = new Audition({
   applied: () => work.applied,
   program: () => flow.program,
@@ -248,8 +248,9 @@ function frame(): void {
   const pg = heard?.program ?? flow.program;
   magnet.frame();
   const { firstChild, lastChild } = $('pos');
-  if (firstChild) firstChild.nodeValue = `${Math.floor(now) + 1}`;
-  if (lastChild) lastChild.textContent = `.${Math.floor((now % 1) * pg.beats) + 1}`;
+  const [bars, beats] = [`${Math.floor(now) + 1}`, `.${Math.floor((now % 1) * pg.beats) + 1}`];
+  if (firstChild && firstChild.nodeValue !== bars) firstChild.nodeValue = bars;
+  if (lastChild && lastChild.textContent !== beats) lastChild.textContent = beats;
   if (document.body.classList.contains('field')) return;
   const programAt = (c: number) => (c > now ? (player.transport?.current.program ?? pg) : pg);
   score.draw(now, heard?.wave ?? null, programAt, loop.range, loop.shown);
@@ -395,7 +396,7 @@ function askHere(): void {
 }
 
 if (hosted())
-  void window.claude?.use?.('sample').then(s => {
+  void borrow(window.claude?.use?.('sample')).then(s => {
     magnet.sample = s;
     document.body.classList.toggle('claude', !!s);
   });

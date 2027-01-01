@@ -124,3 +124,43 @@ test('でたらめな入力でも LangError 以外で落ちない', async () => 
 test('修飾がとても長く続いても読める', () => {
   for (const mark of ['@1', '!1']) assert.deepEqual(compile(`a: bd${mark.repeat(20000)}`).errors, []);
 });
+
+test('深すぎる入れ子と長すぎる連なりは、その行だけの誤りになる', () => {
+  const wrap = (n: number, open: string, close: string, core: string) => open.repeat(n) + core + close.repeat(n);
+  const fails: [string, RegExp][] = [
+    [`b: ${wrap(4000, '[', ']', 'x')}`, /nested/],
+    [`b: ${'['.repeat(4000)}`, /nested/],
+    [`b: bd${wrap(4000, ' | every 2 (rev', ')', '')}`, /nested/],
+    [`b: bd${' | rev'.repeat(4000)}`, /chaining/],
+    [`b: bd${'?'.repeat(4000)}`, /chaining/],
+    [`b: bd${'*1'.repeat(4000)}`, /chaining/],
+    // どれか一つでは上限に届かない組み合わせ
+    [`b: ${wrap(20, '[', `]${'*1'.repeat(200)}`, 'x')}`, /chaining/],
+    [`b: bd${'*1'.repeat(200)}${' | rev'.repeat(200)}`, /chaining/],
+    [`b: bd${` | every 2 (${'rev | '.repeat(50)}rev)`.repeat(10)}`, /chaining/],
+    [`synth s = ${wrap(4000, '(', ')', '1')}`, /nested/],
+    [`synth s = ${'-'.repeat(4000)}freq`, /nested/],
+    [`synth s = ${wrap(4000, 'sin(', ')', '1')}`, /nested/],
+    [`synth s = 1${'+1'.repeat(6000)}`, /chaining/],
+    [`synth s = 1${'*1'.repeat(6000)}`, /chaining/],
+    [`synth s = saw(freq)${' | tanh'.repeat(6000)}`, /chaining/],
+    [`synth s = ${wrap(20, '(', `${'+1'.repeat(200)})`, '1')}`, /chaining/],
+  ];
+  for (const [line, why] of fails) {
+    const { errors, program } = compile(`a: bd\n${line}`);
+    assert.equal(errors.length, 1, line.slice(0, 30));
+    assert.match(errors[0].message, why);
+    assert.ok(program.tracks.has('a'), 'ほかの行は鳴る');
+  }
+});
+
+test('並んでいるだけなら、いくつあっても深いとは数えない', () => {
+  for (const line of [
+    `a: ${'[bd*2 sd?]*2 '.repeat(400)}`,
+    `a: bd${' | every 2 (rev)'.repeat(100)}`,
+    `synth s = ${Array.from({ length: 250 }, () => 'sin(freq*2)').join(' + ')}`,
+    `synth s = ${Array.from({ length: 40 }, (_, i) => `v${i} = freq${'+t'.repeat(10)};`).join(' ')} sin(v0)`,
+    `b: ${'['.repeat(90)}x${']'.repeat(90)}`,
+  ])
+    assert.deepEqual(compile(line).errors, [], line.slice(0, 30));
+});
