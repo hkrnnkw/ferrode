@@ -2,13 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { F } from '../src/core/fraction.ts';
 import { compile, builtinFx } from '../src/lang/compile.ts';
+import type { Def } from '../src/dsp/protocol.ts';
+import type { Program } from '../src/lang/program.ts';
 import { render } from '../src/runtime/render.ts';
 import { Transport } from '../src/runtime/transport.ts';
 import { Engine } from '../src/dsp/engine.ts';
 import { BLOCK } from '../src/dsp/synth.ts';
 
 const SR = 48000;
-const ok = (src, prev) => {
+const ok = (src: string, prev?: Program) => {
   const { program, errors } = compile(src, prev);
   assert.deepEqual(
     errors.map(e => e.message),
@@ -17,15 +19,16 @@ const ok = (src, prev) => {
   );
   return program;
 };
-const audio = (src, bars = 1, tail = 0) => render(ok('tempo 120\nmaster 1\n' + src), { bars, tail, sampleRate: SR });
-const rms = (x, a = 0, b = x.length) => {
+const audio = (src: string, bars = 1, tail = 0) =>
+  render(ok('tempo 120\nmaster 1\n' + src), { bars, tail, sampleRate: SR });
+const rms = (x: Float32Array, a = 0, b = x.length) => {
   let s = 0;
   a = Math.round(a);
   b = Math.round(b);
   for (let i = a; i < b; i++) s += x[i] * x[i];
   return Math.sqrt(s / (b - a));
 };
-const one = src => {
+const one = (src: string) => {
   const { errors } = compile(src);
   assert.equal(errors.length, 1, JSON.stringify(errors.map(e => e.message)));
   return errors[0].message;
@@ -33,9 +36,9 @@ const one = src => {
 const TONE = 'synth one = 0.5\n'; // 直流 0.5。パンの中央で左右 0.3536
 
 /** 曲を途中で差し替えながら鳴らす。plan: [[秒, ソース], ...] */
-function live(plan, sec) {
+function live(plan: [at: number, src: string][], sec: number) {
   const engine = new Engine(SR);
-  const broken = [];
+  const broken: string[] = [];
   const L = new Float32Array(sec * SR);
   const R = new Float32Array(sec * SR);
   engine.onBroken = (t, fx) => broken.push(`${t}/${fx}`);
@@ -54,7 +57,7 @@ function live(plan, sec) {
 }
 
 test('fx はトラック全体にかかり、割合で原音と混ざる', () => {
-  const at = src => audio(TONE + src).left[60000];
+  const at = (src: string) => audio(TONE + src).left[60000];
   const dry = at('a: 0 | one');
   assert.ok(Math.abs(dry - 0.35355) < 1e-3);
   assert.ok(Math.abs(at('fx half = in*0.5\na: 0 | one | half') - dry * 0.5) < 1e-3);
@@ -74,7 +77,7 @@ test('fx の値は小節の時間で動く', () => {
 });
 
 test('左右: pair・swap・left・right・mono と、self の左右', () => {
-  const at = body => {
+  const at = (body: string) => {
     const { left, right } = audio(`${TONE}fx f = ${body}\na: 0 | one | f`);
     return [left[60000], right[60000]].map(v => Math.round((v / 0.35355) * 100) / 100);
   };
@@ -104,8 +107,8 @@ test('標準の fx はどれも鳴り、発散せず、やがて止む', () => {
 });
 
 test('バス: send は分け、to は送り先だけに流す', () => {
-  const at = src => audio(TONE + src).left[60000] / 0.35355;
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} / ${b}`);
+  const at = (src: string) => audio(TONE + src).left[60000] / 0.35355;
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.01, `${a} / ${b}`);
   const rev = 'fx half = in*0.5\nrev: in | half\n';
   near(at(`${rev}a: 0 | one | send rev`), 1.5);
   near(at(`${rev}a: 0 | one | send rev 0.4`), 1.2);
@@ -123,7 +126,7 @@ test('duck は fx の余韻にも効く', () => {
   assert.ok(x[49000] < 0.12 && x[47000] > 0.34 && x[90000] > 0.34, `${x[49000]}`);
 });
 
-const TAIL = (size, extra = '') =>
+const TAIL = (size: number, extra = '') =>
   `tempo 60\nmaster 1\nfx r(k=0.97) = in + delay(self, 0.03 + 0*k, 0.1)*${size}\na: x${' .'.repeat(63)} | rim ${extra}| r`;
 test('fx を書き換えても残響は途切れない', () => {
   const steady = live([[0, TAIL(0.97)]], 1).L;
@@ -156,7 +159,7 @@ test('fx を書き換えても残響は途切れない', () => {
   );
 });
 test('標準の fx も、引数や式を変えて余韻が続く', () => {
-  const src = damp =>
+  const src = (damp: number) =>
     `tempo 60\nmaster 1\nfx hall2(size=0.8) = x = in | allpass(pair(0.005, 0.0047)); room1(x, pair(0.03, 0.031), 3, ${damp})\na: x${' .'.repeat(63)} | rim | hall2`;
   const a = live([[0, src(0.3)]], 1).L;
   const b = live(
@@ -170,13 +173,13 @@ test('標準の fx も、引数や式を変えて余韻が続く', () => {
 });
 test('書き換えや、fx の付け外しで大きな段差が出ない', () => {
   const base = 'tempo 60\nmaster 1\nsynth s = sin(200)*0.5\n';
-  const step = x => {
+  const step = (x: Float32Array) => {
     let m = 0;
     for (let i = 0.3 * SR; i < 0.9 * SR; i++) m = Math.max(m, Math.abs(x[i + 1] - x[i]));
     return m;
   };
   const plain = step(live([[0, `${base}a: 0 | s`]], 1).L);
-  const swap = (p, q) =>
+  const swap = (p: string, q: string) =>
     step(
       live(
         [
@@ -203,7 +206,7 @@ test('消したトラックの音は、fx とバスを通ったまま鳴り終�
     9,
   );
   assert.ok(rms(L, 0.3 * SR, 0.5 * SR) > 1e-3);
-  assert.deepEqual([...engine.channels.keys()].sort(), ['b', 'rev'], '鳴り終わったら片付ける');
+  assert.deepEqual([...engine['channels'].keys()].sort(), ['b', 'rev'], '鳴り終わったら片付ける');
 });
 test('発散した fx だけを外して知らせ、直せば戻る', () => {
   const bad = 'tempo 120\nfx boom = in + self*1.01\na: 0 | organ | boom';
@@ -241,7 +244,7 @@ test('誤りの伝え方', () => {
     ['r: in\na: bd\nscene s = a r', /without being in a scene/],
     ['a: bd | hall size=', /needs a value/],
     ['fx f(a) = in*a', /needs a default/],
-  ])
+  ] as const)
     assert.match(one(src), msg, src);
 });
 test('音色の引数も名前付きで渡せる', () => {
@@ -250,14 +253,14 @@ test('音色の引数も名前付きで渡せる', () => {
   assert.deepEqual([e[0].p.cut, e[0].p.reso], [300, 0.2]);
 });
 test('書き損じた fx は前の定義のまま、経路も保たれる', () => {
-  const src = b => `fx f = in*${b}\nrev: in | f\na: bd | send rev | f`;
+  const src = (b: string) => `fx f = in*${b}\nrev: in | f\na: bd | send rev | f`;
   const v1 = ok(src('0.5'));
   const { program, errors } = compile(src('('), v1);
   assert.equal(errors.length, 1);
-  assert.equal(program.tracks.get('a').route.fx[0].def.id, v1.fx.get('f').id);
+  assert.equal(program.tracks.get('a')?.route?.fx[0].def.id, (v1.fx.get('f') as Def).id);
   const lost = compile('rev: in | hal\na: bd | send rev', ok('rev: in | hall\na: bd | send rev'));
   assert.equal(lost.errors.length, 1);
-  assert.equal(lost.program.tracks.get('rev').route.fx[0].def.name, 'hall');
+  assert.equal(lost.program.tracks.get('rev')?.route?.fx[0].def.name, 'hall');
 });
 test('でたらめな fx と経路でも LangError 以外で落ちない', () => {
   const ex = [
@@ -305,9 +308,9 @@ test('でたらめな fx と経路でも LangError 以外で落ちない', () =>
     'sine(0,1)',
   ];
   let s = 5;
-  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
-  const make = (b, n) => Array.from({ length: 1 + rnd(n) }, () => b[rnd(b.length)]).join(' ');
-  let prev = null;
+  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+  const make = (b: string[], n: number) => Array.from({ length: 1 + rnd(n) }, () => b[rnd(b.length)]).join(' ');
+  let prev: Program | null = null;
   let engine = new Engine(SR);
   const out = new Float32Array(BLOCK);
   for (let i = 0; i < 12000; i++) {
@@ -315,13 +318,13 @@ test('でたらめな fx と経路でも LangError 以外で落ちない', () =>
     try {
       prev = compile(src, prev).program;
       if (i % 40 === 0) {
-        engine.queue = [];
+        engine['queue'] = [];
         engine.receive({ events: [{ at: engine.frame, cfg: prev.config() }] });
         engine.process(out, out, BLOCK);
         assert.ok(out.every(Number.isFinite));
       }
     } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${e.stack}`);
+      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
     }
   }
 });
@@ -330,7 +333,7 @@ test('止めると、自分で音を出す fx も静かになり、また鳴ら�
   const engine = new Engine(SR);
   const out = new Float32Array(SR);
   const other = new Float32Array(SR);
-  const run = sec => {
+  const run = (sec: number) => {
     let m = 0;
     for (let i = 0; i + BLOCK <= sec * SR; i += BLOCK) {
       engine.process(out.subarray(0, BLOCK), other.subarray(0, BLOCK), BLOCK);
@@ -349,7 +352,7 @@ test('止めると、自分で音を出す fx も静かになり、また鳴ら�
   assert.ok(run(12) < 1e-3, '消音でも静かになる');
 });
 test('発散した fx は、引数を直しただけでも戻る', () => {
-  const src = k => `tempo 120\nfx boom(k=0) = in + self*k\na: 0 | organ | boom k=${k}`;
+  const src = (k: number) => `tempo 120\nfx boom(k=0) = in + self*k\na: 0 | organ | boom k=${k}`;
   const { broken, L } = live(
     [
       [0, src(1.01)],
@@ -368,7 +371,7 @@ test('pos は小節の位置に合う', () => {
   }
 });
 test('書き出しは余韻が消えるまで待つ', () => {
-  const len = src => render(ok(`tempo 240\n${src}\nscene s = a\nsong s`), { bars: 1 }).left.length / SR;
+  const len = (src: string) => render(ok(`tempo 240\n${src}\nscene s = a\nsong s`), { bars: 1 }).left.length / SR;
   assert.ok(Math.abs(len('a: x . . . | rim') - 3) < 0.1);
   const long = len('a: x . . . | rim | hall size=0.7');
   assert.ok(long > 4 && long < 13.1, `${long}`);

@@ -13,7 +13,13 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning bin/ferrode.ts serve",
+    "build": "node scripts/build.ts",
+    "types": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "check:ui": "node checks/run.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
   }
 }

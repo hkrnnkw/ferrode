@@ -8,10 +8,10 @@ import { analyze } from '../src/lang/assist.ts';
 import * as W from '../src/lang/words.ts';
 
 const kana = /[\u3040-\u30ff\u4e00-\u9fff]/;
-const lacks = list => list.filter(s => !kana.test(toJa(s)));
+const lacks = (list: string[]) => list.filter(s => !kana.test(toJa(s)));
 
 test('言葉の説明には、すべて日本語がある', () => {
-  const texts = [];
+  const texts: string[] = [];
   for (const t of Object.values(W))
     for (const v of Array.isArray(t) ? t : Object.values(t)) texts.push(Array.isArray(v) ? v[1] : v);
   assert.ok(texts.length > 100);
@@ -22,7 +22,7 @@ test('言葉の説明には、すべて日本語がある', () => {
 });
 
 test('誤りと注意は、中の名前を残して日本語になる', () => {
-  const said = src => {
+  const said = (src: string) => {
     const a = analyze(src, null);
     return [...a.errors, ...a.warnings].map(e => toJa(e.message));
   };

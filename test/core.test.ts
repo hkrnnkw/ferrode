@@ -1,10 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { F } from '../src/core/fraction.ts';
-import { compile, degreeToMidi, SCALES } from '../src/lang/compile.ts';
+import { compile } from '../src/lang/compile.ts';
+import type { Sounding } from '../src/lang/program.ts';
+import { degreeToMidi, SCALES } from '../src/lang/scales.ts';
 
 /** 最初のトラックの音を [時刻, 値] の列にする */
-const run = (src, from = 0, to = 1, f = e => e.midi) => {
+const run = <T = number>(
+  src: string,
+  from = 0,
+  to = 1,
+  f: (e: Sounding) => T = e => e.midi as T,
+): [at: number, value: T][] => {
   const { program, errors } = compile(src);
   assert.deepEqual(
     errors.map(e => e.message),
@@ -12,12 +19,18 @@ const run = (src, from = 0, to = 1, f = e => e.midi) => {
   );
   return program
     .events(F(from), F(to))
-    .map(e => [e.cycle.valueOf(), f(e)])
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    .map((e): [number, T] => [e.cycle.valueOf(), f(e)])
+    .sort((a, b) => a[0] - b[0] || Number(a[1]) - Number(b[1]));
 };
-const times = (src, from, to) => run(src, from, to).map(x => x[0]);
-const notes = (src, from, to) => run(src, from, to).map(x => x[1]);
-const near = (a, b) => {
+/** 途中で動く引数の、値の並び */
+const curve = (e: Sounding, name: string): number[] => {
+  const v = e.p[name];
+  assert.ok(Array.isArray(v), `${name} が動いていない`);
+  return v;
+};
+const times = (src: string, from?: number, to?: number) => run(src, from, to).map(x => x[0]);
+const notes = (src: string, from?: number, to?: number) => run(src, from, to).map(x => x[1]);
+const near = (a: number[], b: number[]) => {
   assert.equal(a.length, b.length, `${a} / ${b}`);
   a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${a} / ${b}`));
 };
@@ -76,7 +89,7 @@ test('複数の小節にまたがる音を刻んでも重複しない', () => {
 test('maybe は選んだ音だけを変え、元の音と重ならない', () => {
   const src = 'a: 0*4 | maybe 0.5 (ply 3)';
   const { program } = compile(src);
-  const evs = program.events(F(0), F(32)).sort((a, b) => a.cycle - b.cycle);
+  const evs = program.events(F(0), F(32)).sort((a, b) => a.cycle.valueOf() - b.cycle.valueOf());
   evs.slice(1).forEach((e, i) => assert.ok(evs[i].cycle.valueOf() + evs[i].dur <= e.cycle.valueOf() + 1e-9));
   assert.ok(evs.length > 128 && evs.length < 384, String(evs.length));
   assert.equal(times('a: 0*4 | maybe <0 1> (ply 2)', 0, 2).length, 12);
@@ -87,16 +100,16 @@ test('和音・分散和音・音階', () => {
   assert.deepEqual(notes('a: 0 | add 0,2,4 | scale c'), [60, 64, 67]);
   assert.deepEqual(notes('a: 0 | chord 3 | arp up 4 | scale c'), [60, 64, 67, 60]);
   assert.deepEqual(notes('a: c4 eb4 f#4 a3'), [60, 63, 66, 57]);
-  assert.equal(degreeToMidi(-1, { root: 60, steps: SCALES.major }), 59);
-  assert.equal(degreeToMidi(7, { root: 60, steps: SCALES.major }), 72);
+  assert.equal(degreeToMidi(-1, { root: 60, steps: SCALES.major, name: 'major' }), 59);
+  assert.equal(degreeToMidi(7, { root: 60, steps: SCALES.major, name: 'major' }), 72);
 });
 
 test('パラメータは音の途中でも動く', () => {
   const { program } = compile('a: 0 | cut 100 200 | pluck\nb: 0 | cut sine(0,1)\nc: 0*2 | cut 100 200');
   const [a, b, c1, c2] = program.events(F(0), F(1));
-  assert.equal(a.p.cut[0], 100);
-  assert.equal(a.p.cut.at(-1), 200);
-  assert.ok(b.p.cut.length > 16);
+  assert.equal(curve(a, 'cut')[0], 100);
+  assert.equal(curve(a, 'cut').at(-1), 200);
+  assert.ok(curve(b, 'cut').length > 16);
   assert.equal(c1.p.cut, 100);
   assert.equal(c2.p.cut, 200);
 });
@@ -113,9 +126,9 @@ test('細かく区切って問い合わせても結果は同じ', () => {
   const src = `a: <0 [3 5]>*3 {1 2} 4(3,8) | every 3 (rev | add 2) | off 1/6 (add 4) | swing 0.3 8 | ply <1 2>`;
   const whole = run(src, 0, 6);
   const { program } = compile(src);
-  const parts = [];
+  const parts: [number, number][] = [];
   for (let i = 0; i < 6 * 97; i++)
-    parts.push(...program.events(F(i, 97), F(i + 1, 97)).map(e => [e.cycle.valueOf(), e.midi]));
+    parts.push(...program.events(F(i, 97), F(i + 1, 97)).map((e): [number, number] => [e.cycle.valueOf(), e.midi]));
   assert.deepEqual(
     parts.sort((a, b) => a[0] - b[0] || a[1] - b[1]),
     whole,
@@ -214,20 +227,20 @@ test('chop は、元の順に並ぶ所では音を切らない', () => {
 test('chop した音は、引数の動きも切り取った所のものになる', () => {
   const { program, errors } = compile('a: 0 | gain saw(0, 1, 1) | chop 2 1 0');
   assert.deepEqual(errors, []);
-  const g = program.events(F(0), F(1)).map(e => e.p.gain);
-  assert.ok(Math.abs(g[0][0] - 0.5) < 0.02 && g[0].at(-1) > 0.95, String(g[0]));
-  assert.ok(g[1][0] < 0.02 && g[1].at(-1) < 0.5);
+  const g = program.events(F(0), F(1)).map(e => curve(e, 'gain'));
+  assert.ok(Math.abs(g[0][0] - 0.5) < 0.02 && g[0].at(-1)! > 0.95, String(g[0]));
+  assert.ok(g[1][0] < 0.02 && g[1].at(-1)! < 0.5);
 });
 
 test('toward は、弱い拍から順にもう一つの並びへ入れ替わる', () => {
-  const src = a => `a: 0*16 | bd | toward ${a} (7*16 | sd)`;
-  const swapped = a =>
+  const src = (a: number | string) => `a: 0*16 | bd | toward ${a} (7*16 | sd)`;
+  const swapped = (a: number | string) =>
     run(src(a), 0, 2, e => e.synth.name)
       .filter(x => x[1] === 'sd')
       .map(x => x[0]);
   assert.equal(swapped(0).length, 0);
   assert.equal(swapped(1).length, 32);
-  let was = [];
+  let was: number[] = [];
   for (const a of [0.1, 0.3, 0.5, 0.7, 0.9, 0.99]) {
     const now = swapped(a);
     assert.ok(
@@ -241,8 +254,8 @@ test('toward は、弱い拍から順にもう一つの並びへ入れ替わる'
   assert.ok(!swapped(0.85).includes(0)); // 小節の頭は最後まで残る
   // 1 まで寄せると、その並びだけを書いたのと同じになる。乱数も含めて
   const b = '{0 2 4}*8 | acid cut=perlin(200, 900) | prob 0.6';
-  const key = e => [e.cycle.valueOf(), e.midi, e.synth.id, JSON.stringify(e.p)].join();
-  const evs = s => {
+  const key = (e: Sounding) => [e.cycle.valueOf(), e.midi, e.synth.id, JSON.stringify(e.p)].join();
+  const evs = (s: string) => {
     const { program, errors } = compile(s);
     assert.deepEqual(errors, []);
     return program.events(F(0), F(8)).map(key).sort();
@@ -256,6 +269,6 @@ test('toward は、弱い拍から順にもう一つの並びへ入れ替わる'
     ['a: 0 | toward 0.5 (0 | hall)', /directly on a track/],
     ['a: 0 | toward (0)', /needs|belong/],
     ['a: 0 | toward bd (0)', /amount from 0 to 1/],
-  ])
+  ] as const)
     assert.match(compile(s).errors[0]?.message ?? '', m, s);
 });

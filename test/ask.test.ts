@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readTakes, placeTake, splice, checkTake, lineOf, prompt, lean } from '../app/ask.ts';
+import { type Take, type Where, readTakes, placeTake, splice, checkTake, lineOf, prompt, lean } from '../app/ask.ts';
 import { changes, follow } from '../app/editor.ts';
 
-const put = (src, t, w) => splice(src, placeTake(src, t, w));
-const take = (name, code) => ({ name, code });
+const put = (src: string, t: Pick<Take, 'name' | 'code'>, w?: Where) => splice(src, placeTake(src, t, w));
+const take = (name: string, code: string) => ({ name, code });
 
 test('流れてくる途中では、書き終わった行だけを読む', () => {
   const a = '{"note":"low","code":"a: 0 1\\n  | pluck"}';
@@ -34,13 +34,13 @@ test('新しいパートは最後のトラックの次か、注文の注釈の�
 
 test('誤りのあるテイク、鳴らないテイク、余計な文のあるテイクは通さない', () => {
   const src = 'a: x x | bd\nb: 0 | pluck';
-  const ok = (code, name = 'b') => checkTake(src, { code, note: '' }, { name });
-  assert.equal(ok('b: 0 2 | pluck').code, 'b: 0 2 | pluck');
-  assert.equal(ok('!b: 0 2 | pluck # hi').code, 'b: 0 2 | pluck');
+  const ok = (code: string, name: string | null = 'b') => checkTake(src, { code, note: '' }, { name });
+  assert.equal(ok('b: 0 2 | pluck')?.code, 'b: 0 2 | pluck');
+  assert.equal(ok('!b: 0 2 | pluck # hi')?.code, 'b: 0 2 | pluck');
   for (const c of ['b: 0 | plukc', 'b: . .', 'c: 0', 'b: 0\ntempo 90', 'hello', 'b: in | hall'])
     assert.equal(ok(c), null, c);
   assert.equal(ok('a: 0', null), null); // 新しいパートの名前が、もうある
-  assert.equal(ok('c: 0 | pad', null).name, 'c');
+  assert.equal(ok('c: 0 | pad', null)?.name, 'c');
 });
 
 test('頼む文面に、曲と注文が入る', () => {
@@ -55,7 +55,7 @@ test('文字の違いから、光らせる場所を割り出す', () => {
   const a = 'k: x\nm: 0 1\nh: x\n';
   const b = 'k: x\n# new\nm: 0 1\nh: x x\n';
   const e = changes(a, b);
-  const at = (s, t) => [s.indexOf(t), s.indexOf(t) + t.length];
+  const at = (s: string, t: string): [number, number] => [s.indexOf(t), s.indexOf(t) + t.length];
   assert.deepEqual(follow(at(a, '0 1'), e), at(b, '0 1'));
   assert.deepEqual(follow(at(a, 'k: x'), e), at(b, 'k: x'));
   assert.equal(follow([a.indexOf('h:'), a.indexOf('h:') + 4], e), null);
@@ -64,27 +64,27 @@ test('文字の違いから、光らせる場所を割り出す', () => {
 
 test('途中まで寄せた形は、鳴らせる文字になる', () => {
   const src = 'tempo 120\nbass: 0 3 | acid | cut 300\n  | hall 0.2 # 低音\nk: x*4 | bd';
-  const line = lineOf(src, 'bass');
-  const pg = checkTake(src, { code: line, note: '' }, { name: 'bass' }).program;
+  const line = lineOf(src, 'bass')!;
+  const pg = checkTake(src, { code: line, note: '' }, { name: 'bass' })!.program;
   const takes = [
     'bass: <[0 . 3 .]\n  [5 . 3 .]> | acid # 注釈\n  | cut 900 | send k 0.2 | hall 0.5',
     'bass: 7*8 | pluck',
   ].map(code => ({ name: 'bass', code, note: '' }));
-  const plays = text => assert.ok(checkTake(src, { code: text, note: '' }, { name: 'bass' }), text);
+  const plays = (text: string) => assert.ok(checkTake(src, { code: text, note: '' }, { name: 'bass' }), text);
   assert.equal(lean(line, takes, [0, 0], pg), line);
   assert.equal(lean(line, takes, [1, 0], pg), takes[0].code);
-  const a = lean(line, takes, [0.4, 0], pg);
-  const ab = lean(line, takes, [0.4, 0.2], pg);
+  const a = lean(line, takes, [0.4, 0], pg)!;
+  const ab = lean(line, takes, [0.4, 0.2], pg)!;
   assert.equal(a, `${line}\n  | toward 0.4 (<[0 . 3 .] [5 . 3 .]> | acid | cut 900)`);
   plays(a);
   plays(ab);
-  assert.equal(ab.match(/toward/g).length, 2);
+  assert.equal(ab.match(/toward/g)?.length, 2);
   // 途中で採用してからまた寄せても、同じ文は増えず、割合だけが進む
-  const again = lean(a, takes, [0.5, 0], pg);
+  const again = lean(a, takes, [0.5, 0], pg)!;
   assert.equal(again, a.replace('0.4', '0.7'));
   plays(again);
   // 新しいパートは休みから寄せる。fx は外側に付く
-  const part = lean(null, [{ name: 'bell', code: 'bell: x*8 | bell | hall 0.4', note: '' }], [0.5], pg);
+  const part = lean(null, [{ name: 'bell', code: 'bell: x*8 | bell | hall 0.4' }], [0.5], pg)!;
   assert.equal(part, 'bell: .\n  | toward 0.5 (x*8 | bell) | hall 0.4');
   assert.ok(checkTake(src, { code: part, note: '' }));
 });

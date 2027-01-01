@@ -6,7 +6,7 @@ import { Transport } from '../src/runtime/transport.ts';
 import { Engine } from '../src/dsp/engine.ts';
 
 const SR = 48000;
-const audio = (src, bars = 1, tail = 0) => {
+const audio = (src: string, bars = 1, tail = 0) => {
   const { program, errors } = compile(src);
   assert.deepEqual(
     errors.map(e => e.message),
@@ -14,14 +14,14 @@ const audio = (src, bars = 1, tail = 0) => {
   );
   return render(program, { bars, tail, sampleRate: SR }).left;
 };
-const peak = (x, a = 0, b = x.length) => {
+const peak = (x: Float32Array, a = 0, b = x.length) => {
   let m = 0;
   for (let i = a; i < b; i++) m = Math.max(m, Math.abs(x[i]));
   return m;
 };
 /** 自己相関による音の高さ */
-const pitch = (x, a, n, lo, hi) => {
-  const r = lag => {
+const pitch = (x: Float32Array, a: number, n: number, lo: number, hi: number) => {
+  const r = (lag: number) => {
     let s = 0;
     let p = 0;
     let q = 0;

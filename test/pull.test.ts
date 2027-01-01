@@ -5,7 +5,7 @@ import { F } from '../src/core/fraction.ts';
 import { pour, lean, wishOf } from '../app/ask.ts';
 import { renderSteps } from '../src/runtime/render.ts';
 
-const at = (code, bar = 0) => {
+const at = (code: string, bar = 0) => {
   const r = compile(code);
   assert.deepEqual(
     r.errors.map(e => e.message),
@@ -17,7 +17,7 @@ const at = (code, bar = 0) => {
     .map(e => e.cycle.sub(F(bar)).valueOf())
     .sort((a, b) => a - b);
 };
-const sound = code => {
+const sound = (code: string) => {
   const it = renderSteps(compile(code).program, { bars: 1, sampleRate: 44100, tail: 0 });
   let s = it.next();
   while (!s.done) s = it.next();
@@ -35,7 +35,7 @@ const sound = code => {
 test('density: 少しずつ動かすと、音も一つずつ出入りする', () => {
   const line = 'a: 0 . 3 . 5 5 . 7 | acid';
   const own = at(line);
-  let last = null;
+  let last: number[] | null = null;
   for (let d = -1; d <= 1.001; d += 0.05) {
     const v = Math.round(d * 100) / 100;
     const now = v ? at(`${line} | density ${v}`) : own;
@@ -80,7 +80,7 @@ test('頼み方は、円の位置と Strange から決まる', () => {
   assert.match(wishOf(0, 0, 0.9), /^Vary .*Break an expectation/s);
 });
 test('toward: 二つの並びの拍がかみ合わなくても、途中で無音にならない', () => {
-  const line = a => `a: [. x]*4 | hh | swing 0.2 8 | toward ${a} (. x . x | cp)`;
+  const line = (a: number) => `a: [. x]*4 | hh | swing 0.2 8 | toward ${a} (. x . x | cp)`;
   const clap = at('a: . x . x | cp');
   let least = Infinity;
   for (let i = 0; i <= 20; i++) {

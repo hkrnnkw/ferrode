@@ -4,12 +4,15 @@ import { readFileSync } from 'node:fs';
 import { compile } from '../src/lang/compile.ts';
 import { EXAMPLES } from '../examples/index.ts';
 
+/** 試すコード。出どころ、文字、取り込むファイル */
+type Piece = [from: string, code: string, files?: Record<string, string>];
+
 test('文書と曲例のコードには誤りがない', () => {
   const blocks = ['README.md', 'docs/LANGUAGE.md']
     .flatMap(f =>
       [...readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').matchAll(/^```(\w*)\n([\s\S]*?)^```/gm)]
         .filter(m => !m[1])
-        .map(m => [f, m[2]]),
+        .map((m): Piece => [f, m[2]]),
     )
     .filter(([, c]) => /[:=]/.test(c) && !c.includes('─'));
   assert.ok(blocks.length >= 7);
@@ -19,7 +22,7 @@ test('文書と曲例のコードには誤りがない', () => {
     'fx/space': 'fx canyon(back=0.6) = in * back',
   };
   const stub = '\nkick: bd\npad: 0\nhat: hh';
-  for (const [f, code, files = LIB] of [...blocks, ...EXAMPLES.map(e => [e.name, e.code, e.files])]) {
+  for (const [f, code, files = LIB] of [...blocks, ...EXAMPLES.map((e): Piece => [e.name, e.code, e.files])]) {
     const own = new Set([...code.matchAll(/^[-!]?([\p{L}_][\p{L}\p{N}_]*)\s*:/gmu)].map(m => m[1]));
     const { errors } = compile(
       code +

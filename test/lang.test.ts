@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { F } from '../src/core/fraction.ts';
 import { compile } from '../src/lang/compile.ts';
 
-const err = src => {
+const err = (src: string) => {
   const { errors } = compile(src);
   assert.equal(errors.length, 1, JSON.stringify(errors.map(e => e.message)));
   return { msg: errors[0].message, text: src.slice(errors[0].from, errors[0].to) };
@@ -26,7 +26,7 @@ test('誤りは場所と直し方を伝える', () => {
     ['synth z = lpf(saw(freq))', /cut/, 'lpf'],
     ['synth z(gain=1) = saw(freq)', /cannot name/, 'gain'],
     ['a: bd | gain', /needs a value/, 'gain'],
-  ]) {
+  ] as const) {
     const e = err(src);
     assert.match(e.msg, msg, src);
     assert.equal(e.text, text, src);
@@ -42,7 +42,7 @@ test('誤りのある行だけ前の内容を引き継ぎ、ほかの行は更�
     ev.map(e => e.track),
     ['a', 'b', 'b'],
   );
-  assert.equal(program.tracks.get('a').stale, true);
+  assert.equal(program.tracks.get('a')?.stale, true);
 });
 
 test('壊れた音色も前の定義で鳴り続ける', () => {
@@ -55,7 +55,7 @@ test('日本語のトラック名・注釈・続きの行', () => {
   const { program, errors } = compile('# 題\n太鼓: x..x # 拍\n  | bd\n  | gain 0.5\n旋律: c#4 # 音');
   assert.deepEqual(errors, []);
   assert.deepEqual([...program.tracks.keys()], ['太鼓', '旋律']);
-  assert.equal(program.events(F(0), F(1)).at(-1).midi, 61);
+  assert.equal(program.events(F(0), F(1)).at(-1)?.midi, 61);
 });
 
 test('位置情報は光らせる文字を正しく指す', () => {
@@ -109,13 +109,13 @@ test('でたらめな入力でも LangError 以外で落ちない', () => {
     'saw',
   ];
   let s = 7;
-  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
   for (let i = 0; i < 20000; i++) {
     const src = 'a:' + Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(rnd(2) ? ' ' : '');
     try {
       compile(src).program.events(F(0), F(1));
     } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${e.stack}`);
+      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
     }
   }
 });

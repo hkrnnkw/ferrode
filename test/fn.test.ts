@@ -7,23 +7,22 @@ import { render } from '../src/runtime/render.ts';
 
 const SR = 48000;
 /** 音色 z の生の出力を n サンプル。cuts はブロックを区切る位置 */
-function raw(src, n = 10, cuts = [BLOCK]) {
+function raw(src: string, n = 10, cuts = [BLOCK]): number[] {
   const { program, errors } = compile(src);
   assert.deepEqual(
     errors.map(e => e.message),
     [],
   );
-  const voice = { base: 0, age: 0, gate: 1e9 };
+  const voice = { base: 0, gate: 1e9, broken: false };
   const freq = new Float64Array(BLOCK).fill(440);
   const t = new Float64Array(BLOCK);
-  const g = instantiate(program.synths.get('z').body, SR, voice, { freq, vel: new Float64Array(BLOCK).fill(1), t });
+  const g = instantiate(program.synths.get('z')!.body, SR, voice, { freq, vel: new Float64Array(BLOCK).fill(1), t });
   for (const x of g.nodes) x.reset?.(1);
-  const out = [];
+  const out: number[] = [];
   for (let age = 0, k = 0; age < n;) {
     const at = age % BLOCK;
     const to = Math.min(BLOCK, at + cuts[k++ % cuts.length]);
     voice.base = age - at;
-    voice.age = age;
     for (let i = at; i < to; i++) t[i] = (age + i - at) / SR;
     for (const x of g.nodes) x.run(at, to);
     out.push(...g.out.subarray(at, to));
@@ -31,7 +30,7 @@ function raw(src, n = 10, cuts = [BLOCK]) {
   }
   return out.slice(0, n).map(v => Math.round(v * 1e9) / 1e9);
 }
-const one = src => {
+const one = (src: string) => {
   const { errors } = compile(src);
   assert.equal(errors.length, 1, JSON.stringify(errors.map(e => e.message)));
   return errors[0].message;
@@ -79,7 +78,7 @@ test('comb は指定した時間で 60dB 減る', () => {
 test('標準の部品は fn で上書きできるが、標準の音色は影響を受けない', () => {
   const a = compile('a: 0 | pluck');
   const b = compile('fn lpf(x, cut, res=0) = x*0\na: 0 | pluck');
-  assert.equal(a.program.synths.get('pluck').id, b.program.synths.get('pluck').id);
+  assert.equal(a.program.synths.get('pluck')?.id, b.program.synths.get('pluck')?.id);
   assert.deepEqual(raw('fn lpf(x, cut) = cut\nsynth z = saw(freq) | lpf(7)', 2), [7, 7]);
 });
 
@@ -100,7 +99,7 @@ test('誤りの伝え方', () => {
 });
 
 test('書き損じた fn は前の定義で鳴り続け、直すと音色が新しくなる', () => {
-  const src = k => `synth z = half(saw(freq))\nfn half(x) = x * ${k}\na: 0 | z`;
+  const src = (k: string) => `synth z = half(saw(freq))\nfn half(x) = x * ${k}\na: 0 | z`;
   const v1 = compile(src('0.5')).program;
   const bad = compile(src('('));
   const v2 = compile(src('0.25'), v1).program;
@@ -114,13 +113,13 @@ test('書き損じた fn は前の定義で鳴り続け、直すと音色が新�
   );
   const kept = compile(src('('), v1);
   assert.equal(kept.errors.length, 1);
-  assert.equal(kept.program.events(F(0), F(1))[0].synth.id, v1.synths.get('z').id);
-  assert.notEqual(v2.synths.get('z').id, v1.synths.get('z').id);
+  assert.equal(kept.program.events(F(0), F(1))[0].synth.id, v1.synths.get('z')?.id);
+  assert.notEqual(v2.synths.get('z')?.id, v1.synths.get('z')?.id);
 });
 
 test('発散した音だけを止め、ほかの音は鳴り続ける', () => {
   const src = 'tempo 120\nbad: 0 | z\ngood: a4 | organ\nsynth z = self*1.5 + 1';
-  const broken = [];
+  const broken: string[] = [];
   const { left } = render(compile(src).program, { bars: 1, tail: 0, onBroken: t => broken.push(t) });
   assert.deepEqual(broken, ['bad']);
   assert.ok(left.every(Number.isFinite));
@@ -168,7 +167,7 @@ test('でたらめな fn と synth でも LangError 以外で落ちない', () =
     '\n  ',
   ];
   let s = 11;
-  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
   const make = () => Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(' ');
   for (let i = 0; i < 20000; i++) {
     const src = `fn f(x, k=1) = ${make()}\nfn g = ${make()}\nsynth z = ${make()}`;
@@ -176,7 +175,7 @@ test('でたらめな fn と synth でも LangError 以外で落ちない', () =
       const z = compile(src).program.synths.get('z');
       if (z && i % 10 === 0) {
         const zero = new Float64Array(BLOCK);
-        const g = instantiate(z.body, SR, { base: 0, age: 0, gate: 10 }, { freq: zero, vel: zero, t: zero });
+        const g = instantiate(z.body, SR, { base: 0, gate: 10, broken: false }, { freq: zero, vel: zero, t: zero });
         for (const n of g.nodes) {
           n.reset?.(1);
           n.run(0, 8);
@@ -184,7 +183,7 @@ test('でたらめな fn と synth でも LangError 以外で落ちない', () =
         }
       }
     } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${e.stack}`);
+      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
     }
   }
 });

@@ -1,26 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile } from '../src/lang/compile.ts';
+import type { EngineEvent } from '../src/dsp/protocol.ts';
 import { Transport } from '../src/runtime/transport.ts';
 import { block } from '../app/loop.ts';
 
 const SR = 48000;
-const pg = src => compile(src).program;
+const pg = (src: string) => compile(src).program;
 const SONG = 'tempo 240\na: <0 1 2 3 4 5 6 7> | pluck\n'; // 1 小節 1 秒。何小節目が鳴ったかが高さで分かる
 /** 0.05 秒ずつ予定しながら sec 秒まで進める。plan: [[秒, する事], ...] */
-function run(t, sec, plan = []) {
-  const out = [];
+function run(t: Transport, sec: number, plan: [at: number, act: (t: Transport) => void][] = []): EngineEvent[] {
+  const out: EngineEvent[] = [];
   for (let i = 0; i <= Math.round(sec * 20); i++) {
     const now = i / 20;
-    while (plan.length && plan[0][0] <= now + 1e-9) plan.shift()[1](t);
+    while (plan.length && plan[0][0] <= now + 1e-9) plan.shift()?.[1](t);
     out.push(...t.schedule(now).msg.events);
   }
   return out;
 }
 const scale = [0, 2, 4, 5, 7, 9, 11, 12];
-const bars = evs =>
+const bars = (evs: EngineEvent[]) =>
   evs
-    .filter(e => e.freq)
+    .filter(e => 'freq' in e)
     .map(e => [Math.round((e.at / SR) * 1000) / 1000, scale.indexOf(Math.round(12 * Math.log2(e.freq / 261.6256)))]);
 
 test('繰り返しは、始めから範囲の頭で鳴り、隙間なく戻る', () => {
@@ -136,8 +137,8 @@ test('繰り返しながら差し替えられ、差し替えを待つ間に繰�
 test('頭へ戻ると、動く値も頭の値に戻る', () => {
   const t = new Transport(pg('tempo 240\na: 0 | pluck | level <0.1 0.2 0.3 0.4>\n'), SR, 0, [0, 2]);
   const lv = run(t, 3.5)
-    .filter(e => e.cfg || e.auto)
-    .map(e => [e.at / SR, e.cfg ? e.cfg.channels[0].level : e.auto.v]);
+    .map(e => [e.at / SR, e.cfg ? e.cfg.channels[0].level : e.auto?.v])
+    .filter(([, v]) => v !== undefined);
   assert.deepEqual([...new Set(lv.map(String))], ['0,0.1', '1,0.2', '2,0.1', '3,0.2']);
 });
 
