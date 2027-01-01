@@ -35,11 +35,6 @@ jobs:
   screen:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # 描画が重く、1 台で並べると時間切れになるので、3 台に分けて 1 つずつ走らせる
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,11 +45,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run check:ui -- --shard=${{ matrix.part }}/3
+      # 速さは、どの CPU の機械に当たったかで変わる
+      - run: lscpu | grep 'Model name'
+      - run: npm run check:ui
       # 失敗したときは、画像と操作の記録を見られるように残す
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-${{ matrix.part }}
+          name: playwright-report
           path: playwright-report/
           retention-days: 7

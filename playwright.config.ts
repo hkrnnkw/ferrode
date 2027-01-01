@@ -7,7 +7,7 @@ const ci = !!process.env.CI;
 export default defineConfig({
   testDir: 'checks',
   fullyParallel: true,
-  workers: ci ? 1 : 3,
+  workers: 3,
   timeout: 90_000,
   expect: { timeout: 8000 },
   // 一度失敗して二度目に通ったものは、flaky として結果に残る
@@ -29,6 +29,8 @@ export default defineConfig({
         '--autoplay-policy=no-user-gesture-required',
         '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
+        // 画面の合成まで SwiftShader に任せると、Intel の CPU では 1 枚撮るのに 10 秒を超えることがある。WebGL の描画には効かない
+        '--disable-gpu-compositing',
         // claude.ai のページのふりをするときの名前。手元の名前だと、Claude に頼むボタンが出ない
         '--host-resolver-rules=MAP ferrode.test 127.0.0.1',
         `--unsafely-treat-insecure-origin-as-secure=http://ferrode.test:${port}`,
