@@ -4,6 +4,24 @@ import { defineConfig } from '@playwright/test';
 const port = process.env.FERRODE_PORT ?? '4399';
 const ci = !!process.env.CI;
 
+/** ブラウザごとの起動のしかた。どれも、押さなくても音を出せるようにする */
+const LAUNCH = {
+  chromium: {
+    args: [
+      '--autoplay-policy=no-user-gesture-required',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      // 画面の合成まで SwiftShader に任せると、Intel の CPU では 1 枚撮るのに 10 秒を超えることがある。WebGL の描画には効かない
+      '--disable-gpu-compositing',
+    ],
+  },
+  firefox: { firefoxUserPrefs: { 'media.autoplay.default': 0 } },
+  webkit: {},
+};
+const named = process.env.FERRODE_BROWSER ?? 'chromium';
+if (!Object.hasOwn(LAUNCH, named)) throw new Error(`FERRODE_BROWSER must be one of ${Object.keys(LAUNCH).join(', ')}`);
+const browser = named as keyof typeof LAUNCH;
+
 export default defineConfig({
   testDir: 'checks',
   fullyParallel: true,
@@ -24,14 +42,7 @@ export default defineConfig({
     actionTimeout: 10_000,
     screenshot: 'only-on-failure',
     trace: 'on-first-retry',
-    launchOptions: {
-      args: [
-        '--autoplay-policy=no-user-gesture-required',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-        // 画面の合成まで SwiftShader に任せると、Intel の CPU では 1 枚撮るのに 10 秒を超えることがある。WebGL の描画には効かない
-        '--disable-gpu-compositing',
-      ],
-    },
+    browserName: browser,
+    launchOptions: LAUNCH[browser],
   },
 });

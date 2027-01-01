@@ -40,6 +40,12 @@ jobs:
   screen:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      FERRODE_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,7 +55,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
       # 速さは、どの CPU の機械に当たったかで変わる
       - run: lscpu | grep 'Model name'
       - run: npm run check:ui
@@ -57,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: playwright-report/
           retention-days: 7
