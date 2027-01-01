@@ -52,7 +52,7 @@ node bin/ferrode.ts check examples/hello.ferrode
 
 ## AI と作る
 
-この機能は、自分の API キーとモデルをつないだときだけ使えます。メニューの AI で、提供元(Anthropic、OpenAI、Google、OpenRouter)とキーとモデルを選び、Connect を押します。短い頼みを一つ送って、本当に答えが返ると確かめてから、機能が出ます。Other を選ぶと、OpenAI と同じ形式で話せるほかのサーバーにもつなげます。キーの要らないサーバーなら、キーは空のままで構いません。
+この機能は、自分の API キーとモデルをつないだときだけ使えます。メニューの AI で、提供元(Anthropic、OpenAI、Google、OpenRouter)とキーとモデルを選び、Connect を押します。短い頼みを一つ送って、本当に答えが返ると確かめてから、機能が出ます。Other を選ぶと、OpenAI と同じ形式で話せるほかのサーバーにもつなげます。キーの要らないサーバーなら、キーは空のままで構いません。手元のサーバーが、公開先のページからの呼び出しを断ることがあります。そのときは、サーバーの側で `https://hkrnnkw.github.io` を許すか(Ollama なら `OLLAMA_ORIGINS`)、手元で `serve` を使って開いてください。
 
 - キーは、このブラウザの中にそのまま保存します。共用のパソコンでは使わず、使い終わったら Disconnect で消してください。提供元の側で、使える金額に上限を付けておくと安心です
 - 頼むときは、いまの曲と、取り込んでいるファイルの文字を、選んだ提供元に送ります。料金は、そのキーの持ち主にかかります
@@ -78,7 +78,7 @@ pnpm check:ui   # 画面の検査。初めに一度 pnpm exec playwright install
 pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置くだけで動く
 ```
 
-プルリクエストでは、全部が GitHub Actions で走ります。`main` に入ったものは、同じ検査を通ってから GitHub Pages に公開されます。画面の検査は、`pnpm check:ui -g 名前` で一部だけ走らせることもできます。
+プルリクエストでは、全部が GitHub Actions で走ります。`main` に入ったものは、同じ検査を通ってから GitHub Pages に公開されます。公開だけをやり直すには、Actions の check を `main` で Run workflow します。画面の検査は、`pnpm check:ui -g 名前` で一部だけ走らせることもできます。
 
 でたらめな入力で落ちないかは、ふだん毎回同じ入力で試します。`FUZZ=10 pnpm test` とすると、毎回違う入力を 10 倍の回数で試します。落ちたときは、短く縮めた入力が表示されます。
 

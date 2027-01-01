@@ -6,6 +6,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # 公開をやり直すときに使う。済んだ実行の Re-run all jobs では、公開するものが二重になって失敗する
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,7 +44,7 @@ jobs:
       - run: pnpm build
       # 公開するのは、ここで組み立てたもの
       - uses: actions/upload-pages-artifact@v5
-        if: ${{ github.event_name == 'push' && matrix.node == 24 }}
+        if: ${{ github.ref == 'refs/heads/main' && matrix.node == 24 }}
         with:
           path: dist
 
@@ -73,7 +75,7 @@ jobs:
           retention-days: 7
 
   publish:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     needs: [check, screen]
     runs-on: ubuntu-latest
     timeout-minutes: 10
