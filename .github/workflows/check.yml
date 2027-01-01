@@ -43,7 +43,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - browser: chromium
+          - browser: firefox
+          # WebKit に要る部品は 139 MB あり、入れるだけで 15 分かかることがある。初めから入ったものを使う。版は package.json とそろえる
+          - browser: webkit
+            image: mcr.microsoft.com/playwright:v1.63.0-noble
+    container: ${{ matrix.image }}
     env:
       FERRODE_BROWSER: ${{ matrix.browser }}
     steps:
@@ -56,6 +62,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
+        if: ${{ !matrix.image }}
+      # Chromium のほかは、音の出力先がない機械では再生を始めない。何も鳴らさない出力先を置く
+      - if: matrix.browser != 'chromium'
+        run: |
+          sudo=$(command -v sudo || true)
+          $sudo apt-get update
+          $sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=quiet
+          pactl set-default-sink quiet
+          pactl info
       # 速さは、どの CPU の機械に当たったかで変わる
       - run: lscpu | grep 'Model name'
       - run: npm run check:ui
