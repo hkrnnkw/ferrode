@@ -103,7 +103,7 @@ npm run build      # dist/ に .js の一式を作る。静的なサーバーに
 - `src/dsp` … 音声エンジン。言語のことは知らない。ブラウザと Node で同じものが動く
 - `app/ask` … Claude に頼む文面と、返ってきたテイクの検査。誤りのある案や鳴らない案は、ここで捨てる
 - `app/files` `app/tree` … ファイルの移動・名前の変更・保存と、その一覧
-- `app/magnet` … 磁石の画面。`ear`(案を裏で鳴らして測る)、`orbit`(置き場所の計算)、`dial`(音の形)、`sand`(砂鉄)を使う
+- `app/magnet` … 磁石の画面。`pull`(案と円の位置と、そこから決まる音)、`errand`(Claude への一度の頼み)、`ear`(案を裏で鳴らして測る)、`orbit`(置き場所の計算)、`dial`(音の形)、`sand`(砂鉄)を使う
 - `app/say` `app/ja` … 説明文の日本語
 - `src/runtime` … 進行、差し替え、音声出力、書き出し
 - `app/app` … 画面の部品をつなぐ所。`work`(書いている文字と反映した文字)、`player`(演奏)、`diagnosis`(誤りの知らせ)、`message`(知らせの段)、`audition`(試聴)、`filing`(ファイルの操作)、`storage`(保存)、`alarm`(保存できないときの知らせ)、`bundle`(ファイル一式の ZIP)、`export`(書き出し)

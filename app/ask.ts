@@ -26,7 +26,8 @@ export interface Where {
   after?: number | null;
   scene?: string | null;
 }
-interface Order {
+/** 頼むこと */
+export interface Order {
   src: string;
   files?: Files;
   name?: string | null;
