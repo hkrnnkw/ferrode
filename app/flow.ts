@@ -66,12 +66,12 @@ export class Flow {
     this.hooks.rebase();
     this.hooks.stage(this.program);
     const at = this.swap(when);
-    let note = '';
-    if (!quiet) {
-      if (at === null) note = this.opening ? '' : 'Press Play to hear it';
-      else note = when === 'now' ? 'Applied' : `Applies from bar ${at.valueOf() + 1}`;
-    }
-    diagnosis.report(made.errors, made.warnings, note);
+    diagnosis.report(made.errors, made.warnings, quiet ? '' : this.timing(when, at));
+  }
+  /** いつ鳴るかの知らせ。at は切り替わる小節で、止まっていれば null */
+  private timing(when: When, at: Fraction | null): string {
+    if (at === null) return this.opening ? '' : 'Press Play to hear it';
+    return when === 'now' ? 'Applied' : `Applies from bar ${at.valueOf() + 1}`;
   }
   /** 演奏を、いまの Program へ切り替える。戻り値は切り替わる小節 */
   private swap(when: When): Fraction | null {

@@ -5,24 +5,15 @@ import type { Program } from '../src/lang/program.ts';
 import { renderSteps, encodeWav } from '../src/runtime/render.ts';
 import { type Bytes, zip } from '../src/runtime/zip.ts';
 import { type Downloads, codeOf, messageOf } from './claude.ts';
+import { paced } from './pace.ts';
 
 const RATE = 44100;
 const SLICE = 30; // これだけ計算したら画面に譲る(ミリ秒)
 
 /** progress(0〜1) は、画面に譲るたびに呼ばれる */
 async function renderWav(program: Program, bars: number, onBroken: OnBroken, progress: (k: number) => void) {
-  const it = renderSteps(program, { bars, sampleRate: RATE, onBroken });
-  let s = it.next();
-  let t = performance.now();
-  while (!s.done) {
-    if (performance.now() - t > SLICE) {
-      progress(s.value);
-      await new Promise(r => setTimeout(r));
-      t = performance.now();
-    }
-    s = it.next();
-  }
-  return encodeWav(s.value, RATE);
+  const steps = renderSteps(program, { bars, sampleRate: RATE, onBroken });
+  return encodeWav(await paced(steps, SLICE, progress), RATE);
 }
 
 function saveHere(name: string, data: Blob): void {

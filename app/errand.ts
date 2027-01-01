@@ -36,17 +36,20 @@ export class Errand {
 
   /** 頼んで、終わるまで待つ。途中で止めたら null */
   async run(sample: Sample, order: Order, { check, full, place }: Hands): Promise<Outcome | null> {
-    let read = 0;
-    let chain: Promise<void> = Promise.resolve();
+    /** もう調べた案の数だけ並ぶ */
+    const read: unknown[] = [];
+    /** 案を置く仕事。前のものが終わってから次を始める */
+    const jobs: Promise<void>[] = [Promise.resolve()];
     const seen = new Set<string>();
     const take = (text: string, done: boolean) => {
       if (!this.live) return;
-      const all = readTakes(text, done);
-      for (; read < all.length && !full(); read++) {
-        const t = check(all[read]);
+      for (const raw of readTakes(text, done).slice(read.length)) {
+        if (full()) break;
+        read.push(raw);
+        const t = check(raw);
         if (!t || seen.has(t.key) || seen.size >= TAKES) continue;
         seen.add(t.key);
-        chain = chain.then(() => place(t)).catch(e => console.warn(e));
+        jobs.push(jobs[jobs.length - 1].then(() => place(t)).catch(e => console.warn(e)));
       }
     };
     try {
@@ -56,7 +59,7 @@ export class Errand {
         onText: ({ text }) => take(text, false),
       });
       take(text, true);
-      await chain;
+      await jobs.at(-1);
       return this.live ? { kind: 'done' } : null;
     } catch (e) {
       if (!this.live) return null;

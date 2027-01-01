@@ -111,18 +111,20 @@ export class Sand {
   private scatter(gl: WebGLRenderingContext, w: number, h: number): void {
     const cols = Math.ceil(w / STEP);
     const rows = Math.ceil(h / STEP);
-    const out = new Float32Array(cols * rows * 6);
-    let s = 9;
-    let i = 0;
-    const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
-    for (let y = 0; y < rows; y++)
-      for (let x = 0; x < cols; x++) {
-        out[i++] = (x + rnd() * 1.6) * STEP;
-        out[i++] = (y + rnd() * 1.6) * STEP;
-        for (let k = 0; k < 4; k++) out[i++] = rnd();
-      }
+    const count = cols * rows;
+    const out = new Float32Array(count * 6);
+    /** 決まった種から順に作る乱数。一つ前の値から次を作る */
+    const dice = new Uint32Array(out.length + 1).fill(9, 0, 1);
+    for (let i = 0; i < out.length; i++) {
+      dice[i + 1] = Math.imul(dice[i], 1664525) + 1013904223;
+      const v = dice[i + 1] / 4294967296;
+      const grain = Math.floor(i / 6);
+      const k = i % 6;
+      // 頭の二つは置き場所、残りの四つは粒ごとの乱数
+      out[i] = k > 1 ? v : ((k ? Math.floor(grain / cols) : grain % cols) + v * 1.6) * STEP;
+    }
     gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW);
-    this.count = i / 6;
+    this.count = count;
     this.sown = `${w}/${h}`;
   }
 

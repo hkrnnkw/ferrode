@@ -258,28 +258,31 @@ export class Score {
     this.fit();
   }
 
+  /** program の、もう調べた小節 */
+  private barsOf(program: Program): Map<number, Mark[]> {
+    const known = this.cache.get(program);
+    if (known) return known;
+    const made = new Map<number, Mark[]>();
+    this.cache.set(program, made);
+    if (this.cache.size > 4) dropOldest(this.cache);
+    return made;
+  }
   private bar(program: Program, c: number): Mark[] {
-    let m = this.cache.get(program);
-    if (!m) {
-      m = new Map<number, Mark[]>();
-      this.cache.set(program, m);
-      if (this.cache.size > 4) dropOldest(this.cache);
-    }
-    let marks = m.get(c);
-    if (!marks) {
-      if (m.size > 24) dropOldest(m);
-      const evs = c < 0 ? [] : program.events(F(c), F(c + 1), { all: true, curves: false });
-      marks = evs.map(e => ({
-        t: e.cycle.valueOf(),
-        d: e.dur,
-        midi: e.midi,
-        track: e.track,
-        on: e.on,
-        vel: e.vel,
-        drum: e.synth.name,
-      }));
-      m.set(c, marks);
-    }
+    const bars = this.barsOf(program);
+    const known = bars.get(c);
+    if (known) return known;
+    if (bars.size > 24) dropOldest(bars);
+    const evs = c < 0 ? [] : program.events(F(c), F(c + 1), { all: true, curves: false });
+    const marks = evs.map(e => ({
+      t: e.cycle.valueOf(),
+      d: e.dur,
+      midi: e.midi,
+      track: e.track,
+      on: e.on,
+      vel: e.vel,
+      drum: e.synth.name,
+    }));
+    bars.set(c, marks);
     return marks;
   }
 

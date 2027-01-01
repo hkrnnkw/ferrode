@@ -40,10 +40,12 @@ if (!existsSync(join(root, 'node_modules'))) {
 const run = (name: string, cmd: string, ...args: string[]) =>
   new Promise<string>(done => {
     const p = spawn(cmd, args, { cwd: root });
-    let out = '';
-    for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (t: string) => (out += t));
+    const out: string[] = [];
+    for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (t: string) => out.push(t));
     p.on('error', e => done(`## ${name}\n${e.message}`));
-    p.on('close', code => done(code === 0 ? '' : `## ${name}\n${out.trim().split('\n').slice(-60).join('\n')}`));
+    p.on('close', code =>
+      done(code === 0 ? '' : `## ${name}\n${out.join('').trim().split('\n').slice(-60).join('\n')}`),
+    );
   });
 const failed = (
   await Promise.all([

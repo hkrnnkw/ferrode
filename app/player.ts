@@ -134,14 +134,8 @@ export class Player {
       const a = at(from);
       const b = Math.min(n, Math.max(a + 1, at(to)));
       if (a < 0 || a >= n) return null;
-      let lo = x[a];
-      let hi = lo;
-      for (let i = a + 1; i < b; i++) {
-        const v = x[i];
-        if (v < lo) lo = v;
-        else if (v > hi) hi = v;
-      }
-      return [lo, hi];
+      const heard = x.subarray(a, b);
+      return [heard.reduce((m, v) => (v < m ? v : m)), heard.reduce((m, v) => (v > m ? v : m))];
     };
   }
 }

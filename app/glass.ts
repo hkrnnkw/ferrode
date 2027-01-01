@@ -24,26 +24,18 @@ const [bx, by, bw] = ($('#logo').getAttribute('viewBox') ?? '').split(' ').map(N
 
 /** 縮めてから引き伸ばしてぼかす。canvas の filter が使えないブラウザでも同じ見え方になる */
 function melt(src: OffscreenCanvas, radius: number): OffscreenCanvas {
-  let from = src;
-  let w = src.width;
-  let h = src.height;
   const steps = Math.max(1, Math.round(Math.log2(radius)));
-  const sizes: [number, number][] = [];
-  const next = (nw: number, nh: number) => {
-    const c = new OffscreenCanvas(nw, nh);
+  /** 元の大きさから、半分ずつ */
+  const sizes: [w: number, h: number][] = [[src.width, src.height]];
+  for (let i = 0; i < steps; i++) sizes.push([Math.ceil(sizes[i][0] / 2) || 1, Math.ceil(sizes[i][1] / 2) || 1]);
+  const scaled = (from: OffscreenCanvas, [w, h]: [number, number]) => {
+    const c = new OffscreenCanvas(w, h);
     const g = brush(c);
     g.imageSmoothingQuality = 'high';
-    g.drawImage(from, 0, 0, nw, nh);
-    from = c;
+    g.drawImage(from, 0, 0, w, h);
+    return c;
   };
-  for (let i = 0; i < steps; i++) {
-    sizes.push([w, h]);
-    w = Math.max(1, Math.ceil(w / 2));
-    h = Math.max(1, Math.ceil(h / 2));
-    next(w, h);
-  }
-  for (const size of sizes.reverse()) next(...size);
-  return from;
+  return [...sizes.slice(1), ...sizes.slice(0, -1).reverse()].reduce(scaled, src);
 }
 
 /** 砂を当てた面の粒。明るい粒と暗い粒を、ごく薄く散らす */
@@ -51,12 +43,14 @@ const sand = (() => {
   const c = new OffscreenCanvas(256, 256);
   const g = brush(c);
   const im = g.createImageData(256, 256);
-  let s = 11;
-  for (let i = 0; i < im.data.length; i += 4) {
-    s = (s * 1103515245 + 12345) % 2147483648;
-    const v = s / 2147483648;
-    im.data[i] = im.data[i + 1] = im.data[i + 2] = v < 0.5 ? 0 : 255;
-    im.data[i + 3] = Math.abs(v - 0.5) * 2 * 255;
+  const dots = im.data.length / 4;
+  /** 決まった種から順に作る乱数。一つ前の値から次を作る */
+  const dice = new Float64Array(dots + 1).fill(11, 0, 1);
+  for (let i = 0; i < dots; i++) {
+    dice[i + 1] = (dice[i] * 1103515245 + 12345) % 2147483648;
+    const v = dice[i + 1] / 2147483648;
+    im.data.fill(v < 0.5 ? 0 : 255, i * 4, i * 4 + 3);
+    im.data[i * 4 + 3] = Math.abs(v - 0.5) * 2 * 255;
   }
   g.putImageData(im, 0, 0);
   return c;
@@ -113,11 +107,15 @@ function draw() {
     g.restore();
   }
 }
-let queued = 0;
-const later = () => {
-  cancelAnimationFrame(queued);
-  queued = requestAnimationFrame(draw);
-};
+/** 描き直しの予約。続けて頼まれても、次の一コマで一度だけ描く */
+class Redraw {
+  private queued = 0;
+  readonly later = (): void => {
+    cancelAnimationFrame(this.queued);
+    this.queued = requestAnimationFrame(draw);
+  };
+}
+const { later } = new Redraw();
 const ro = new ResizeObserver(later);
 for (const q of ['#pos', '#more', '#score', '#magnet', '#tree', '#ref', 'body']) ro.observe($(q));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later);

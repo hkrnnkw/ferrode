@@ -40,12 +40,12 @@ const { sin, tan, tanh, abs, exp, min, max, floor, pow, PI } = Math;
 /** 段差を滑らかにして折り返し雑音を抑える(polyBLEP) */
 const blep = (p: number, d: number) => {
   if (p < d) {
-    p /= d;
-    return p + p - p * p - 1;
+    const x = p / d;
+    return x + x - x * x - 1;
   }
   if (p > 1 - d) {
-    p = (p - 1) / d;
-    return p * p + p + p + 1;
+    const x = (p - 1) / d;
+    return x * x + x + x + 1;
   }
   return 0;
 };
@@ -580,6 +580,8 @@ interface Signal {
   deps: Deps;
 }
 type Env = Record<string, Signal>;
+/** 部品と、それが依存している輪 */
+type Wired = { node: Unit; deps: Deps };
 /** 部品に、書き換えた後も変わらない名前を付ける */
 type Naming = (name: string) => string;
 /** 組み立てた部品の列。順に回すと out(右は outR)に音が入る */
@@ -600,7 +602,6 @@ export interface Graph {
  * - 部品には「hall/comb#1/delay#0」のような名前を付ける。書き換えた後も同じ名前の部品へ記憶を引き継ぐ
  */
 export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<string, Buf | [Buf, Buf]>): Graph {
-  let nodes: { node: Unit; deps: Deps }[] = [];
   const states = new Map<string, Unit>();
   const none: Deps = new Set();
   const union = (list: Deps[]): Deps => {
@@ -611,7 +612,13 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
     const seen: Record<string, number> = {};
     return name => `${path}/${name}#${(seen[name] = (seen[name] ?? -1) + 1)}`;
   };
-  const add = (op: Exclude<PartName, WireName> | Operator, args: Buf[], deps: Deps, key?: string): Buf => {
+  const add = (
+    nodes: Wired[],
+    op: Exclude<PartName, WireName> | Operator,
+    args: Buf[],
+    deps: Deps,
+    key?: string,
+  ): Buf => {
     const buf = new Float64Array(BLOCK);
     const node = (op in OPERATORS ? OPERATORS[op as Operator] : MAKERS[op as keyof typeof MAKERS])(buf, args, sr, host);
     if (key && node.save) states.set(key, node);
@@ -620,7 +627,8 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
   };
   const constant = (v: number) => new Float64Array(BLOCK).fill(v);
 
-  const build = (e: Expr, env: Env, name: Naming): Signal => {
+  /** 部品は nodes に足していく */
+  const build = (e: Expr, env: Env, name: Naming, nodes: Wired[]): Signal => {
     switch (e.op) {
       case 'num':
         return { bufs: [constant(e.v)], deps: none };
@@ -628,23 +636,23 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
         return env[e.v];
       case 'let': {
         const inner: Env = { ...env };
-        for (const b of e.binds) inner[b.name] = build(b.expr, inner, name);
-        return build(e.body, inner, name);
+        for (const b of e.binds) inner[b.name] = build(b.expr, inner, name, nodes);
+        return build(e.body, inner, name, nodes);
       }
       case 'user': {
         const inner: Env = { ...ambient };
         const path = name(e.name);
         e.params.forEach((p, i) => {
-          inner[p] = build(e.args[i], env, name);
+          inner[p] = build(e.args[i], env, name, nodes);
         });
-        return body(e, inner, path);
+        return body(e, inner, path, nodes);
       }
     }
     const { op } = e;
-    const args = e.args.map(a => build(a, env, name));
+    const args = e.args.map(a => build(a, env, name, nodes));
     const [x, y] = args;
     const mono = (v: Signal) =>
-      v.bufs.length === 1 ? v.bufs[0] : add('mul', [add('add', v.bufs, v.deps), constant(0.5)], v.deps);
+      v.bufs.length === 1 ? v.bufs[0] : add(nodes, 'mul', [add(nodes, 'add', v.bufs, v.deps), constant(0.5)], v.deps);
     switch (op) {
       case 'pair':
         return { bufs: [mono(x), mono(y)], deps: union([x.deps, y.deps]) };
@@ -663,6 +671,7 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
     for (let c = 0; c < max(1, ...args.map(a => a.bufs.length)); c++)
       bufs.push(
         add(
+          nodes,
           op,
           args.map(a => a.bufs[c % a.bufs.length]),
           deps,
@@ -672,18 +681,16 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
     return { bufs, deps };
   };
 
-  const body = (def: Body, env: Env, path: string): Signal => {
-    if (!def.feeds) return build(def.body, env, naming(path));
+  const body = (def: Body, env: Env, path: string, nodes: Wired[]): Signal => {
+    if (!def.feeds) return build(def.body, env, naming(path), nodes);
     const count = (env: Env): Widths => Object.fromEntries(Object.entries(env).map(([k, v]) => [k, v.bufs.length]));
     const id: Loop = {};
-    const outer = nodes;
     const selfs = Array.from({ length: bodyWidth(def, count(env), count(ambient)) }, () => new Float64Array(BLOCK));
-    nodes = [];
-    const out = build(def.body, { ...env, self: { bufs: selfs, deps: new Set([id]) } }, naming(path));
-    const inside = nodes.filter(n => n.deps.has(id));
+    const own: Wired[] = [];
+    const out = build(def.body, { ...env, self: { bufs: selfs, deps: new Set([id]) } }, naming(path), own);
+    const inside = own.filter(n => n.deps.has(id));
     // self に関わらない部品は輪の外へ出し、まとめて計算する
-    outer.push(...nodes.filter(n => !n.deps.has(id)));
-    nodes = outer;
+    nodes.push(...own.filter(n => !n.deps.has(id)));
     const deps = new Set([...inside.flatMap(n => [...n.deps]), ...out.deps]);
     deps.delete(id);
     // swap(self) のように結果が self の配線そのものだと、書き込みと読み出しが同じ場所になるので写しを取る
@@ -717,6 +724,7 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
     env[k] = { bufs: Array.isArray(v) ? v : [v], deps: none };
     if (['freq', 'vel', 't', 'bar', 'beat', 'pos'].includes(k)) ambient[k] = env[k];
   }
-  const out = body(expr, { ...ambient, ...env }, '');
+  const nodes: Wired[] = [];
+  const out = body(expr, { ...ambient, ...env }, '', nodes);
   return { out: out.bufs[0], outR: out.bufs[1] ?? null, nodes: nodes.map(n => n.node), states };
 }

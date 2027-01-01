@@ -18,6 +18,8 @@ export class Message {
   private readonly box: HTMLElement;
   private readonly editor: Editor;
   private readonly go: Go;
+  /** seldom で知らせた時刻 */
+  private told = 0;
   /** idle は、何もないときの文。go(場所, from, to) は、一覧を押したとき */
   constructor(box: HTMLElement, editor: Editor, { idle, go }: { idle: string; go: Go }) {
     this.box = box;
@@ -34,6 +36,12 @@ export class Message {
   say = (text: string): void => {
     this.box.textContent = tr(text);
   };
+  /** 続けて何度も起きることの知らせ。1 秒に 1 回まで */
+  seldom(text: string): void {
+    if (performance.now() - this.told < 1000) return;
+    this.told = performance.now();
+    this.say(text);
+  }
   /** 一度にいくつも知らせる。誤りの一覧のように押せるものが出ていれば、残して下に足す */
   tell(texts: string[]): void {
     if (!texts.length) return;

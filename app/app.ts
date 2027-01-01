@@ -213,13 +213,11 @@ function stage(next: Program): void {
 
 /* ---------- 書き換えと反映待ち ---------- */
 
-let marked = ''; // 木に印を付けたときの、反映待ちのファイル
 /** まだ反映していない変更があれば、Apply を青く灯す */
 function due(redraw = false): void {
   $('apply').classList.toggle('due', work.waiting);
-  const now = [...editor.pages.keys()].filter(p => work.unsaved(p)).join();
-  if (redraw || now !== marked) redrawTree();
-  marked = now;
+  const changed = work.remark();
+  if (redraw || changed) redrawTree();
 }
 
 /** 画面の操作で文字を書き換える。カーソルの位置と、操作していた場所は変えない */
@@ -236,12 +234,9 @@ function rewrite(from: number, to: number, s: string): void {
 
 /* ---------- 演奏 ---------- */
 
-let warned = 0;
-/** 発散した音を止めた知らせ。同じ音色が鳴るたびに呼ばれるので、表示は 1 秒に 1 回まで */
+/** 発散した音を止めた知らせ */
 function broken(track: string, fx?: string): void {
-  if (performance.now() - warned < 1000) return;
-  warned = performance.now();
-  say(brokenNotice(track, fx));
+  message.seldom(brokenNotice(track, fx));
 }
 
 function frame(): void {
@@ -455,8 +450,8 @@ function bringIn(main: string | null, files: Record<string, string>, notes: stri
     flow.evaluate('bar');
     save();
   }
-  if (moved.length) notes = [...notes, `Your own version of the file is kept as ${moved.join(', ')}`];
-  message.tell(notes);
+  const kept = moved.length ? [`Your own version of the file is kept as ${moved.join(', ')}`] : [];
+  message.tell([...notes, ...kept]);
 }
 /** 早見表の項目を、カーソルの位置に書き込む */
 function insert(s: string): void {
