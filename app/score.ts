@@ -37,6 +37,33 @@ interface Trace {
   next: number;
 }
 type Span = [lo: number, hi: number];
+/** 譜面を一度描く間の、全体の条件 */
+interface View {
+  now: number;
+  sound: Wave | null;
+  /** 1 小節の幅 */
+  px: number;
+  /** 1 小節に書く波形の列の数 */
+  cols: number;
+  /** 譜面に示す範囲 */
+  mark: Loop | null;
+  seen: Seen;
+}
+/** 見えている小節の音。span はトラックごとの高さの範囲、fresh は案へ寄せて新しく入った音 */
+interface Seen {
+  bars: Map<number, Mark[]>;
+  span: Map<string, Span>;
+  fresh: Set<Mark>;
+}
+/** 音を描く場所。c 小節目のトラック一つ分 */
+interface Cell {
+  c: number;
+  left: number;
+  px: number;
+  top: number;
+  tall: number;
+  dim: number;
+}
 /** 左の列のボタンがすること。見た目の class も同じ名前にする */
 export type Act = 'mute' | 'solo' | 'chop' | 'spark' | 'grid' | 'clear' | 'hush';
 type Press = (name: string | undefined, act: Act, value: string) => void;
@@ -315,10 +342,10 @@ export class Score {
     loop: Loop | null = null,
     mark = loop,
   ): void {
-    const { g, w, h, d, lane, c: ink } = this;
+    const { g, w, h, d, c: ink } = this;
     if (!w || w < 0) return;
-    const view = sound ? '' : [now, loop, mark].join('/');
-    if (view && view === this.drawn) return;
+    const key = sound ? '' : [now, loop, mark].join('/');
+    if (key && key === this.drawn) return;
     const slots = w >= 760 ? 4 : w >= 480 ? 3 : 2;
     const px = w / slots;
     const bar = Math.floor(now);
@@ -339,105 +366,122 @@ export class Score {
       return loop && c >= loop[1] ? ahead(loop[0], s) : c;
     }));
 
-    // 案へ寄せている間は、新しく入る音を青に、抜けた音を輪郭だけにする
-    const id = (e: Mark) => `${(e.t % 1).toFixed(4)}/${e.midi}`;
-    const changed = new Set<Mark>();
-    // 高さの範囲は、見えている小節の全体でそろえる
-    const span = new Map<string, Span>();
-    const bars = new Map<number, Mark[]>();
-    for (const c of slotOf) {
-      const evs = (loop?.[0] === c ? [c] : [c - 1, c])
-        .flatMap(k => this.bar(programAt(Math.max(0, k)), k))
-        .filter(e => this.index.has(e.track) && e.t + e.d > c);
-      const { was } = this;
-      if (was) {
-        const old = this.bar(was.program, c).filter(e => e.track === was.name);
-        const had = new Map(old.map(e => [id(e), e]));
-        const mine = evs.filter(e => e.track === was.name && e.t >= c);
-        const has = new Set(mine.map(id));
-        for (const e of mine) if (had.get(id(e))?.drum !== e.drum) changed.add(e);
-        for (const e of old)
-          if (!has.has(id(e))) {
-            evs.push({ ...e, gone: true });
-          }
-      }
-      bars.set(c, evs);
-      for (const e of evs) {
-        const s = span.get(e.track) ?? [Infinity, -Infinity];
-        span.set(e.track, [Math.min(s[0], e.midi), Math.max(s[1], e.midi)]);
-      }
-    }
-
-    slotOf.forEach((c, s) => {
-      const pg = programAt(c);
-      const left = Math.round(s * px);
-      const here = c === bar;
-      const held = mark && mark[0] <= c && c < mark[1];
-      const dim = mark && !held ? 0.3 : 1;
-      g.save();
-      g.beginPath();
-      g.rect(left, 0, px + 1, h);
-      g.clip();
-      if (here && ink.lit) {
-        g.fillStyle = ink.lit;
-        g.fillRect(left, 0, px + 1, h);
-      } // いまの小節は、ガラスの奥から光を入れる
-      if (here || held) {
-        g.fillStyle = here ? ink.ink : ink.hot;
-        g.fillRect(left, 0, px + 1, RULER);
-      }
-      if (here && held) {
-        g.fillStyle = ink.hot;
-        g.fillRect(left, RULER - 8, px + 1, 8);
-      }
-      g.fillStyle = here ? ink['on-ink'] : held ? ink['on-hot'] : ink.ink;
-      g.font = "900 19px Archivo, 'Arial Black', sans-serif";
-      g.fontStretch = 'expanded';
-      g.fillText(String(c + 1), left + 12, RULER / 2 + (here && held ? -3 : 1));
-      const scene = pg.sceneAt(F(c));
-      const n = g.measureText(String(c + 1)).width;
-      g.fontStretch = 'normal';
-      if (scene) {
-        g.font = `600 15px ${FONT}`;
-        g.fillText(scene, left + n + 24, RULER / 2 + (here && held ? -2 : 2));
-      }
-      g.fillStyle = ink.hair;
-      for (let b = 1; b < pg.beats; b++) g.fillRect(Math.round(left + (b * px) / pg.beats), RULER, 1, h);
-      for (let i = 0; i <= this.count; i++) g.fillRect(left, this.top(i), px + 1, 1);
-      for (const e of bars.get(c) ?? [])
-        this.note(
-          e,
-          now,
-          c < bar ? null : sound,
-          span.get(e.track) ?? [0, 0],
-          left,
-          px,
-          c,
-          this.top(this.index.get(e.track) ?? 0),
-          lane,
-          dim,
-          changed.has(e),
-        );
-      g.globalAlpha = dim;
-      const mid = Math.round(foot + OUT / 2) + 0.5;
-      const step = px / cols;
-      g.fillStyle = ink.hair;
-      g.fillRect(left, mid - 0.5, px + 1, 1);
-      const { trace } = this;
-      if (trace?.cols === cols) {
-        const from = s * cols;
-        const to = here && sound ? from + Math.floor((now - bar) * cols) : from;
-        this.wave(trace, from, to, left, step, mid, ink.hot); // いまの小節で鳴った所
-        this.wave(trace, to, from + cols, left + (to - from) * step, step, mid, ink.soft);
-      }
-      g.restore();
-    });
+    const seen = this.look(slotOf, programAt, loop);
+    const view: View = { now, sound, px, cols, mark, seen };
+    slotOf.forEach((c, s) => this.column(c, s, programAt(c), view));
 
     g.fillStyle = ink.line;
     for (let s = 1; s < slots; s++) g.fillRect(Math.round(s * px) - 1, 0, 3, h);
     g.fillRect(0, RULER - 1, w, 3);
     g.fillRect(0, foot - 1, w, 3);
 
+    this.sources();
+    g.fillStyle = ink.hot;
+    g.fillRect(Math.round(((bar % slots) + now - bar) * px * d) / d, RULER, 4, h);
+    if (this.open >= 0) this.strip(view);
+    this.drawn = key;
+  }
+
+  /** 見えている小節の音を集める */
+  private look(shown: number[], programAt: (bar: number) => Program, loop: Loop | null): Seen {
+    const bars = new Map(
+      shown.map((c): [number, Mark[]] => {
+        const evs = (loop?.[0] === c ? [c] : [c - 1, c])
+          .flatMap(k => this.bar(programAt(Math.max(0, k)), k))
+          .filter(e => this.index.has(e.track) && e.t + e.d > c);
+        return [c, evs];
+      }),
+    );
+    const fresh = new Set<Mark>();
+    for (const [c, evs] of bars) evs.push(...this.compare(c, evs, fresh));
+    // 高さの範囲は、見えている小節の全体でそろえる
+    const span = new Map<string, Span>();
+    for (const e of [...bars.values()].flat()) {
+      const s = span.get(e.track) ?? [Infinity, -Infinity];
+      span.set(e.track, [Math.min(s[0], e.midi), Math.max(s[1], e.midi)]);
+    }
+    return { bars, span, fresh };
+  }
+  /** 案へ寄せている間は、新しく入る音を fresh に入れ、抜けた音を返す */
+  private compare(c: number, evs: Mark[], fresh: Set<Mark>): Mark[] {
+    const { was } = this;
+    if (!was) return [];
+    const id = (e: Mark) => `${(e.t % 1).toFixed(4)}/${e.midi}`;
+    const old = this.bar(was.program, c).filter(e => e.track === was.name);
+    const had = new Map(old.map(e => [id(e), e]));
+    const mine = evs.filter(e => e.track === was.name && e.t >= c);
+    const has = new Set(mine.map(id));
+    for (const e of mine) if (had.get(id(e))?.drum !== e.drum) fresh.add(e);
+    return old.filter(e => !has.has(id(e))).map(e => ({ ...e, gone: true }));
+  }
+
+  /** 小節一つ。左から s 番目の升に描く */
+  private column(c: number, s: number, pg: Program, view: View): void {
+    const { g, h, lane, c: ink } = this;
+    const { now, px, mark, seen } = view;
+    const bar = Math.floor(now);
+    const left = Math.round(s * px);
+    const held = !!mark && mark[0] <= c && c < mark[1];
+    const dim = mark && !held ? 0.3 : 1;
+    g.save();
+    g.beginPath();
+    g.rect(left, 0, px + 1, h);
+    g.clip();
+    this.ruler(c, left, px, pg, c === bar, held);
+    g.fillStyle = ink.hair;
+    for (let b = 1; b < pg.beats; b++) g.fillRect(Math.round(left + (b * px) / pg.beats), RULER, 1, h);
+    for (let i = 0; i <= this.count; i++) g.fillRect(left, this.top(i), px + 1, 1);
+    for (const e of seen.bars.get(c) ?? []) {
+      const cell = { c, left, px, top: this.top(this.index.get(e.track) ?? 0), tall: lane, dim };
+      this.note(e, cell, view, { later: c < bar, fresh: seen.fresh.has(e) });
+    }
+    g.globalAlpha = dim;
+    this.output(s, left, c === bar, view);
+    g.restore();
+  }
+  /** 小節番号と場面の名前。here はいまの小節、held は選んだ範囲の中 */
+  private ruler(c: number, left: number, px: number, pg: Program, here: boolean, held: boolean): void {
+    const { g, h, c: ink } = this;
+    if (here && ink.lit) {
+      g.fillStyle = ink.lit;
+      g.fillRect(left, 0, px + 1, h);
+    } // いまの小節は、ガラスの奥から光を入れる
+    if (here || held) {
+      g.fillStyle = here ? ink.ink : ink.hot;
+      g.fillRect(left, 0, px + 1, RULER);
+    }
+    if (here && held) {
+      g.fillStyle = ink.hot;
+      g.fillRect(left, RULER - 8, px + 1, 8);
+    }
+    g.fillStyle = here ? ink['on-ink'] : held ? ink['on-hot'] : ink.ink;
+    g.font = "900 19px Archivo, 'Arial Black', sans-serif";
+    g.fontStretch = 'expanded';
+    g.fillText(String(c + 1), left + 12, RULER / 2 + (here && held ? -3 : 1));
+    const scene = pg.sceneAt(F(c));
+    const n = g.measureText(String(c + 1)).width;
+    g.fontStretch = 'normal';
+    if (scene) {
+      g.font = `600 15px ${FONT}`;
+      g.fillText(scene, left + n + 24, RULER / 2 + (here && held ? -2 : 2));
+    }
+  }
+  /** いちばん下の、出力の波形。いまの小節で鳴った所までを強い色にする */
+  private output(s: number, left: number, here: boolean, { now, sound, px, cols }: View): void {
+    const { g, h, trace, c: ink } = this;
+    const mid = Math.round(h - OUT + OUT / 2) + 0.5;
+    const step = px / cols;
+    g.fillStyle = ink.hair;
+    g.fillRect(left, mid - 0.5, px + 1, 1);
+    if (trace?.cols !== cols) return;
+    const from = s * cols;
+    const to = here && sound ? from + Math.floor((now % 1) * cols) : from;
+    this.wave(trace, from, to, left, step, mid, ink.hot);
+    this.wave(trace, to, from + cols, left + (to - from) * step, step, mid, ink.soft);
+  }
+  /** バスの行に、どこから受け取っているかと、かけている fx を書く */
+  private sources(): void {
+    const { g, lane, c: ink } = this;
     g.font = `500 14px ${FONT}`;
     for (const [i, from, fx] of this.buses) {
       const text = fx ? `${from}   ${fx}` : from;
@@ -447,27 +491,16 @@ export class Score {
       g.fillStyle = ink.ink;
       g.fillText(text, 12, y + lane / 2 + 1);
     }
-
-    g.fillStyle = ink.hot;
-    g.fillRect(Math.round(((bar % slots) + now - bar) * px * d) / d, RULER, 4, h);
-    if (this.open >= 0) this.strip(now, sound, bars.get(bar) ?? [], span);
-    this.drawn = view;
   }
 
-  /** 音 1 つ。c 小節目を left から幅 px に描く */
+  /** 音 1 つ。later はくり返しの次の回に鳴る音、fresh は案へ寄せて新しく入った音 */
   private note(
     e: Mark,
-    now: number,
-    sound: Wave | null,
-    [lo, hi]: Span,
-    left: number,
-    px: number,
-    c: number,
-    top: number,
-    tall: number,
-    dim = 1,
-    fresh = false,
+    { c, left, px, top, tall, dim }: Cell,
+    { now, sound, seen }: View,
+    { later = false, fresh = false } = {},
   ): void {
+    const [lo, hi] = seen.span.get(e.track) ?? [0, 0];
     const { g, c: ink } = this;
     const x = left + 3 + (e.t - c) * px;
     const len = Math.max(5, e.d * px - 4);
@@ -485,7 +518,7 @@ export class Score {
       return;
     }
     g.fillStyle =
-      !e.on || !sound || e.t > now
+      !e.on || !sound || later || e.t > now
         ? fresh
           ? ink.hot
           : ink.ink
@@ -496,7 +529,8 @@ export class Score {
   }
 
   /** 開いた帯。いまの小節を、譜面の幅いっぱいに引き伸ばして見せる。断片の区切りと番号は、上に重なるボタンの側が描く */
-  private strip(now: number, sound: Wave | null, evs: Mark[], span: Map<string, Span>): void {
+  private strip(view: View): void {
+    const { now, sound, seen } = view;
     const { g, w, c: ink } = this;
     const top = this.top(this.open) + this.lane;
     const bar = Math.floor(now);
@@ -506,9 +540,8 @@ export class Score {
     g.beginPath();
     g.rect(0, top, w, STRIP);
     g.clip();
-    for (const e of evs)
-      if (this.index.get(e.track) === this.open)
-        this.note(e, now, sound, span.get(e.track) ?? [0, 0], 0, w, bar, top + 24, STRIP - 28);
+    const cell = { c: bar, left: 0, px: w, top: top + 24, tall: STRIP - 28, dim: 1 };
+    for (const e of seen.bars.get(bar) ?? []) if (this.index.get(e.track) === this.open) this.note(e, cell, view);
     g.restore();
     g.globalAlpha = 1;
     g.fillStyle = ink.line;

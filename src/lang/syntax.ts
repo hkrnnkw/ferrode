@@ -113,9 +113,9 @@ export interface ImportSt extends At {
   path: string;
   pathFrom: number;
   pathTo: number;
-  /** 調べた後に入る。取り込んだ名前と、読んだファイル */
-  gives?: Given[];
-  paths?: string[];
+  /** 取り込んだ名前と、読んだファイル。define が返す文にだけある */
+  readonly gives?: readonly Given[];
+  readonly paths?: readonly string[];
 }
 export interface SceneSt extends Titled {
   type: 'scene';
