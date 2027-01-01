@@ -1,0 +1,70 @@
+// 画面の検査に共通の道具
+import { type Page, expect, test as base } from '@playwright/test';
+
+export interface Opening {
+  lang?: 'ja' | 'en';
+  host?: string;
+  /** 読み込む前の用意 */
+  before?: (p: Page) => Promise<void>;
+}
+export type Scheme = 'light' | 'dark';
+type Open = (width: number, height: number, colorScheme: Scheme, o?: Opening) => Promise<Page>;
+
+/** 外れても先へ進み、最後に不合格にする。画面についての検査は、合うまで待つ */
+export const check = expect.configure({ soft: true });
+/** 合否には関わらない手がかりを、結果に残す */
+export const note = (type: string, description: string | null) =>
+  test.info().annotations.push({ type, description: description ?? '' });
+
+export const test = base.extend<{ open: Open }>({
+  /** 画面を 1 つ開く。中で起きた誤りは、どれも不合格に数える */
+  open: async ({ browser, baseURL }, use) => {
+    const errors: string[] = [];
+    const pages: Page[] = [];
+    await use(async (width, height, colorScheme, { lang, host, before } = {}) => {
+      const c = await browser.newContext({ viewport: { width, height }, colorScheme });
+      const p = await c.newPage();
+      pages.push(p);
+      p.on('pageerror', e => errors.push(e.stack ?? e.message));
+      p.on('console', m => {
+        if (['warning', 'error'].includes(m.type()) && !/GPU stall|fonts|ERR_/.test(m.text()))
+          note('console', m.text().slice(0, 300));
+      });
+      if (lang)
+        await p.addInitScript(l => {
+          if (!localStorage.getItem('ferrode.lang')) localStorage.setItem('ferrode.lang', l);
+        }, lang);
+      await before?.(p);
+      const url = new URL(baseURL ?? '');
+      if (host) url.hostname = host;
+      await p.goto(url.href);
+      await W(p, 700);
+      return p;
+    });
+    check(errors, '画面の中の誤り').toEqual([]);
+    for (const p of pages) await p.context().close();
+  },
+});
+
+export const code = (p: Page) => p.locator('#code');
+export const msg = (p: Page) => p.locator('#msg');
+export const apply = (p: Page) => p.locator('#apply');
+/** 反映を待っている印 */
+export const DUE = /\bdue\b/;
+/** 決まった時間だけ待つ。何も起きないことを確かめる前と、動きが落ち着くのを待つときに使う */
+export const W = (p: Page, ms = 120) => p.waitForTimeout(ms);
+/** 見て確かめるための画像。test-results/ に残る */
+export const shot = (p: Page, name: string) => p.screenshot({ path: test.info().outputPath(`${name}.png`) });
+/** 横にはみ出していない */
+export const fits = (p: Page) =>
+  check.poll(() => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'はみ出し').toBe(0);
+export const example = async (p: Page, name: string) => {
+  await p.click('#more');
+  await p.click(`#examples button:has-text("${name}")`);
+};
+/** 入力欄で選んでいる文字 */
+export const selected = (p: Page) =>
+  p.evaluate(() => {
+    const i = document.activeElement as HTMLInputElement | HTMLTextAreaElement;
+    return i.value.slice(i.selectionStart ?? 0, i.selectionEnd ?? 0);
+  });

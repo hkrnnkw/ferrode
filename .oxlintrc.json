@@ -20,11 +20,6 @@
       // test() の結果は Node が待つ
       "files": ["test/**"],
       "rules": { "typescript/no-floating-promises": "off" }
-    },
-    {
-      // 元の関数を取っておき、後で this を付けて呼ぶ
-      "files": ["checks/magnet.mjs"],
-      "rules": { "typescript/unbound-method": "off" }
     }
   ]
 }

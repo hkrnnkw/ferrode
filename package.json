@@ -19,9 +19,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test test/*.test.ts",
-    "check:ui": "node checks/run.mjs"
+    "check:ui": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "oxlint": "1.100.0",
     "oxlint-tsgolint": "7.1.2000",
