@@ -1,5 +1,5 @@
 # check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る。
-# どちらも通ったら、publish が Cloudflare Pages に公開する。release は prod、main は stg、Preview のラベルが付いたプルリクエストは preview
+# どちらも通ったら、publish が Cloudflare Pages に公開する。GitHub のリリースは prod、main は stg、Preview のラベルが付いたプルリクエストは preview
 name: check
 
 on:
@@ -8,13 +8,17 @@ on:
     # ほかのラベルでも走り直すが、飛ばすと、必須の検査が通ったものと扱われてしまう
     types: [opened, synchronize, reopened, labeled]
   push:
-    branches: [main, release]
+    branches: [main]
+  # 下書きと pre-release では走らない
+  release:
+    types: [released]
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  # リリースはタグが違っても同時には出さない。待っている間に次が来たら、前のものは飛ばす
+  group: check-${{ github.event_name == 'release' && 'release' || github.ref }}
   # stg と prod は、公開の途中で止めない
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -82,7 +86,7 @@ jobs:
     # フォークと Dependabot のプルリクエストには、公開の鍵が渡らない
     if: >-
       vars.CLOUDFLARE_ACCOUNT_ID != '' &&
-      (github.event_name == 'push' ||
+      (github.event_name != 'pull_request' ||
       (contains(github.event.pull_request.labels.*.name, 'Preview') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'))
@@ -90,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
-      name: ${{ github.ref_name == 'release' && 'prod' || github.ref_name == 'main' && 'stg' || 'preview' }}
+      name: ${{ github.event_name == 'release' && 'prod' || github.event_name == 'push' && 'stg' || 'preview' }}
       url: ${{ steps.deploy.outputs.url }}
     # Checks の一覧に、環境の名前で様子を出す。preview のアドレスは、プルリクエストにも書く
     permissions:
@@ -99,10 +103,20 @@ jobs:
     env:
       # プルリクエストでは、github.sha は試しにマージしたものを指すので、先頭のコミットを使う
       COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-      STAGE: ${{ github.ref_name == 'release' && 'prod' || github.ref_name == 'main' && 'stg' || 'preview' }}
+      STAGE: ${{ github.event_name == 'release' && 'prod' || github.event_name == 'push' && 'stg' || 'preview' }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     # 鍵を持つので、ここではリポジトリのコードも依存も動かさない
     steps:
+      # タグはどのコミットにも付けられるので、stg で見ていないものが本番に出ないようにする
+      - if: ${{ github.event_name == 'release' }}
+        run: |
+          staged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/status" --jq '.statuses[] | select(.context == "stg") | .state')
+          if [ "$staged" != success ]; then
+            echo '::error::stg に公開されていないコミットなので、本番には出しません。stg への公開がまだ途中なら、済んでからやり直してください'
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: >-
           gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" --silent
           -f context="$STAGE" -f state=pending -f target_url="$RUN" -f description='Publishing'
@@ -121,8 +135,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           PROJECT: ferrode
-          # アドレスの頭に付く名前。release だけは、何も付かない
-          NAME: ${{ github.event.pull_request.number || (github.ref_name == 'main' && 'stg' || 'release') }}
+          # アドレスの頭に付く名前。release(本番)だけは、何も付かない
+          NAME: ${{ github.event.pull_request.number || (github.event_name == 'push' && 'stg' || 'release') }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.jsonl
           WRANGLER_SEND_METRICS: 'false'
         run: |
