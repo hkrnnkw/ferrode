@@ -52,7 +52,7 @@ const TOKENS: [kind: Ink, re: RegExp][] = [
     /^(?:tempo|meter|scale|echo|room|master|synth|fn|fx|import|scene|song)\b|(?<=^import\b[^\n#]*\s)from(?=\s)|(?<![\p{L}\p{N}_])(?:self|in)(?![\p{L}\p{N}_])/gmu,
   ],
   ['head', /^[-!]?[\p{L}_][\p{L}\p{N}_]*(?=[ \t]*:)/gmu],
-  ['verb', /(?<=\|\s*)[\p{L}_][\p{L}\p{N}_]*|(?<=\s\()[\p{L}_][\p{L}\p{N}_]*(?=\)|\s+(?:[^\s<>*/+\-]|-\d))/gu],
+  ['verb', /(?<=\|\s*)[\p{L}_][\p{L}\p{N}_]*|(?<=\s\()[\p{L}_][\p{L}\p{N}_]*(?=\)|\s+(?:[^\s<>*/+-]|-\d))/gu],
   ['pipe', /\|/gu],
   ['number', /(?<![\p{L}\p{N}_#])-?\d+(?:\.\d+)?/gu],
 ];
@@ -114,7 +114,7 @@ export class Editor {
       this.page.cut = true;
     });
     area.addEventListener('beforeinput', e => {
-      if (/^history/.test(e.inputType)) {
+      if (e.inputType.startsWith('history')) {
         e.preventDefault();
         this[e.inputType === 'historyUndo' ? 'undo' : 'redo']();
       }

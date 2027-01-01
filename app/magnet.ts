@@ -274,7 +274,7 @@ export class Magnet implements Frame {
     this.line = this.lineNow;
     this.list();
     this.layout();
-    if (brief) this.ask('Again', '');
+    if (brief) void this.ask('Again', '');
     else
       this.hooks.say(
         name
@@ -308,7 +308,7 @@ export class Magnet implements Frame {
       .filter(t => t.code !== line);
     if (this.shown) this.list();
     this.layout();
-    if (changed && this.name && line && this.takes.length) this.remeasure(this.name);
+    if (changed && this.name && line && this.takes.length) void this.remeasure(this.name);
   }
   /** 中央へ戻す。quiet なら音はもう戻っている */
   private home(quiet = false): void {
@@ -570,7 +570,7 @@ export class Magnet implements Frame {
       }
       if (e.key === 'Enter' && e.target === me) {
         e.preventDefault();
-        if (this.name && !this.busy) this.ask();
+        if (this.name && !this.busy) void this.ask();
       }
       if (e.target === this.odd) return;
       if (e.key === 'Escape') {

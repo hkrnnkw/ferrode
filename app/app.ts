@@ -146,7 +146,7 @@ const magnet = new Magnet($('magnet'), $('pull'), {
     return !t || program.audible(t, bar()) ? null : (program.sceneAt(bar()) ?? '');
   },
   wake: () => {
-    if (!player.playing) play(audition.text ?? work.applied);
+    if (!player.playing) void play(audition.text ?? work.applied);
   },
   keep: (take, where) => {
     audition.drop();
@@ -499,7 +499,7 @@ function askHere(): void {
 let downloads: Downloads | null = null; // claude.ai のページでの保存先
 if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
   $('wav').hidden = true;
-  window.claude?.use?.('downloads').then(d => {
+  void window.claude?.use?.('downloads').then(d => {
     downloads = d;
     $('wav').hidden = !d;
     if (!d) return;
@@ -508,7 +508,7 @@ if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
     s.dataset.say = `${s.dataset.say || s.textContent}. Comes in a ZIP`;
     s.textContent = tr(s.dataset.say);
   });
-  window.claude?.use?.('sample').then(s => {
+  void window.claude?.use?.('sample').then(s => {
     magnet.sample = s;
     document.body.classList.toggle('claude', !!s);
   });
@@ -542,7 +542,7 @@ for (const [id, icon] of [
   $(id).insertAdjacentHTML('afterbegin', ICONS[icon]);
 $('wav').onclick = () => {
   $('menu').hidePopover();
-  exportNow();
+  void exportNow();
 };
 $('help').onclick = () => {
   const r = $('ref');
@@ -636,5 +636,5 @@ $('code').setSelectionRange(0, 0);
 evaluate();
 tree.show(!narrow.matches && recall(TREE) !== 'shut');
 if (kept?.at && kept.at !== 'main') open(kept.at);
-document.fonts?.ready.then(() => editor.sync());
+void document.fonts?.ready.then(() => editor.sync());
 requestAnimationFrame(frame);

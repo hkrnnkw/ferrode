@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["dist"],
+  "rules": {
+    // 「条件 ? する : する」を文として使う
+    "no-unused-expressions": ["error", { "allowTernary": true, "allowShortCircuit": true }],
+    // ASCII 以外を探す正規表現で \x00 を使う
+    "no-control-regex": "off",
+    // 分数や数を、そのまま文字に埋め込む
+    "typescript/restrict-template-expressions": "off",
+    // 文字列を、わざと 1 文字ずつに分ける
+    "typescript/no-misused-spread": "off",
+    // 回している間に中身が変わる Map を、先に写し取る
+    "unicorn/no-useless-spread": "off"
+  },
+  "overrides": [
+    {
+      // test() の結果は Node が待つ
+      "files": ["test/**"],
+      "rules": { "typescript/no-floating-promises": "off" }
+    },
+    {
+      // 元の関数を取っておき、後で this を付けて呼ぶ
+      "files": ["checks/magnet.mjs"],
+      "rules": { "typescript/unbound-method": "off" }
+    }
+  ]
+}

@@ -72,12 +72,16 @@ mimium-rs(4.2.0)のソースとテスト、SuperCollider の公式ヘルプの�
 実装は TypeScript です。Node は型を外して `.ts` をそのまま動かし、`serve` も型を外してブラウザへ渡すので、書きながら試すときに組み立ては要りません。型は消すだけで済む書き方に限っています(`enum` などは使わない)。
 
 ```bash
-npm install        # 型の検査と組み立てに使う TypeScript を入れる
+npm install        # 型の検査と組み立てに使う 道具を入れる
 npm run types      # 型の検査
+npm run lint       # 型の検査では分からない誤り(await の付け忘れなど)を調べる
+npm run format     # 書き方をそろえる
 npm test           # 言語・音・画面の部品のテスト
 npm run check:ui   # 画面の検査。Playwright と Chromium が要る
 npm run build      # dist/ に .js の一式を作る。静的なサーバーに置くだけで動く
 ```
+
+プルリクエストでは、画面の検査を除く全部が GitHub Actions で走ります。
 
 ## しくみ
 

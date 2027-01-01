@@ -20,7 +20,7 @@ const canvas = document.body.insertBefore(document.createElement('canvas'), docu
 canvas.id = 'behind';
 canvas.setAttribute('aria-hidden', 'true');
 const word = new Path2D($('#logo path').getAttribute('d') ?? '');
-const [bx, by, bw, bh] = ($('#logo').getAttribute('viewBox') ?? '').split(' ').map(Number);
+const [bx, by, bw] = ($('#logo').getAttribute('viewBox') ?? '').split(' ').map(Number);
 
 /** 縮めてから引き伸ばしてぼかす。canvas の filter が使えないブラウザでも同じ見え方になる */
 function melt(src: OffscreenCanvas, radius: number): OffscreenCanvas {
