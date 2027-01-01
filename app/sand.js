@@ -1,0 +1,81 @@
+// 砂鉄。細かい粒が磁石のまわりに集まり、引かれている所だけに橋がかかる。
+// 余白を広く残し、粒の形は不ぞろいにする。同じ大きさの線を敷き詰めると、毛の群れに見えてしまう。
+// 粒の置き場所は GPU の頂点の計算だけで決める。WebGL が使えない環境では、砂鉄なしで残りの画面がそのまま働く。
+
+const POLES = 6, BOXES = 14, STEP = 3; // STEP は粒を撒く間隔(px)
+const VERT = `precision highp float;
+attribute vec2 seed; attribute vec4 dice;
+uniform vec2 size; uniform float dpr, twist; uniform vec4 me; uniform vec4 pole[${POLES}]; uniform vec4 box[${BOXES}]; uniform float reach[${POLES}];
+varying vec2 way; varying vec2 grain; varying float blue; varying float wide;
+void main() {
+  vec2 p = seed, d = p - me.xy, f = d / (dot(d, d) + 1.) * me.w;
+  float r0 = length(d), s = atan(d.y, d.x) * me.w, phi = log(r0 + 1.) * me.w, near = exp(-max(0., r0 - me.z) / 34.) * .95, keep = near + exp(-max(0., r0 - me.z) / 110.) * .06;
+  blue = 0.;
+  for (int i = 0; i < ${POLES}; i++) if (pole[i].z > 0.) {
+    vec2 q = pole[i].xy - p; float r = length(q);
+    f += q / (r * r + 1.) * pole[i].z; s -= atan(-q.y, -q.x) * pole[i].z; phi -= log(r + 1.) * pole[i].z;
+    keep = max(keep, exp(-max(0., r - reach[i] - 9.) / 17.) * .5 * min(1., pole[i].z));
+    // 引かれている分だけ、案とのあいだに粒の橋がかかる
+    vec2 l = pole[i].xy - me.xy; float k = clamp(dot(d, l) / (dot(l, l) + 1.), 0., 1.), off = distance(p, me.xy + l * k), w = 26. + 46. * sin(k * 3.1416), n = pole[i].w, bridge = exp(-off * off / (w * w)) * n;
+    keep = max(keep, bridge * .62); blue = max(blue, step(.1 + dice.w * .5, bridge));
+    if (reach[i] > 0. && r < reach[i] + 8.) keep = 0.;
+  }
+  // 粒は磁力線の上に寄りやすい。Strange を上げると、線ごと渦を巻く
+  float c = cos(twist), n = sin(twist), m = length(f) + 1e-6, gap = exp2(floor(log2(m * 15.))), line = (c * s + n * phi) / gap;
+  keep *= .22 + .78 * pow(.5 + .5 * cos(line * 6.2832), 2.);
+  if (r0 < me.z + 1. || dice.z > keep) keep = 0.;
+  for (int i = 0; i < ${BOXES}; i++) if (box[i].z > 0.) { vec2 q = abs(p - box[i].xy) - box[i].zw; if (max(q.x, q.y) < 3. + dice.x * 7.) keep = 0.; }
+  way = mat2(c, n, -n, c) * f / m;
+  float big = dice.x * dice.x;
+  grain = vec2(.65 + big * 1.9, .45 + dice.y * .55) * dpr; wide = 2. * grain.x + 2.;
+  gl_PointSize = wide;
+  gl_Position = keep > 0. ? vec4(p.x / size.x * 2. - 1., 1. - p.y / size.y * 2., 0., 1.) : vec4(2., 2., 2., 1.);
+}`;
+const FRAG = `precision highp float;
+varying vec2 way; varying vec2 grain; varying float blue; varying float wide;
+uniform vec3 ink, hot;
+void main() {
+  vec2 q = (gl_PointCoord - .5) * wide, a = abs(vec2(dot(q, way), dot(q, vec2(-way.y, way.x))));
+  // 角の立ったかけら。ぼかすのは縁の 1 画素だけ
+  float on = clamp(grain.x - a.x - a.y * .4 + .5, 0., 1.) * clamp(grain.y - a.y + .5, 0., 1.);
+  gl_FragColor = vec4(mix(ink, hot, blue) * on, on);
+}`;
+
+export class Sand {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl', { antialias: false, alpha: true });
+    if (!gl) return;
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gl = null; });
+    const pg = gl.createProgram(), part = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(pg, s); };
+    part(gl.VERTEX_SHADER, VERT); part(gl.FRAGMENT_SHADER, FRAG); gl.linkProgram(pg);
+    if (!gl.getProgramParameter(pg, gl.LINK_STATUS)) { console.warn('The field cannot be drawn', gl.getProgramInfoLog(pg)); this.gl = null; return; }
+    gl.useProgram(pg);
+    const spots = {}; this.u = n => (spots[n] ??= gl.getUniformLocation(pg, n));
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    [['seed', 2, 0], ['dice', 4, 8]].forEach(([n, k, at]) => { const i = gl.getAttribLocation(pg, n); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 24, at); });
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** 粒を撒く。画面の広さが変わったときだけ */
+  scatter(w, h) {
+    const { gl } = this, cols = Math.ceil(w / STEP), rows = Math.ceil(h / STEP), out = new Float32Array(cols * rows * 6);
+    let s = 9, i = 0; const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { out[i++] = (x + rnd() * 1.6) * STEP; out[i++] = (y + rnd() * 1.6) * STEP; for (let k = 0; k < 4; k++) out[i++] = rnd(); }
+    gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW); this.count = i / 6; this.sown = `${w}/${h}`;
+  }
+
+  /** me: [x, y, 半径]、poles: [x, y, 強さ, 近さ, 半径]、boxes: 文字を置くために空ける所 [中心 x, y, 幅の半分, 高さの半分]、twist: 渦の強さ */
+  draw({ me, poles, boxes, ink, hot, twist = 0 }) {
+    const { gl, canvas, u } = this, w = canvas.clientWidth, h = canvas.clientHeight, d = Math.min(2, devicePixelRatio || 1);
+    if (!gl || !w || !h) return;
+    if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+    if (this.sown !== `${w}/${h}`) this.scatter(w, h);
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    const flat = (list, n, k) => { const out = new Float32Array(n * k); list.slice(0, n).forEach((v, i) => out.set(v.slice(0, k), i * k)); return out; }, rgb = c => { const v = parseInt(c.slice(1, 7), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; };
+    gl.uniform2f(u('size'), w, h); gl.uniform1f(u('dpr'), d); gl.uniform1f(u('twist'), twist); gl.uniform4f(u('me'), ...me, Math.max(0.8, poles.reduce((a, p) => a + p[2], 0)));
+    gl.uniform4fv(u('pole'), flat(poles, POLES, 4)); gl.uniform1fv(u('reach'), flat(poles.map(p => [p[4]]), POLES, 1)); gl.uniform4fv(u('box'), flat(boxes, BOXES, 4));
+    gl.uniform3f(u('ink'), ...rgb(ink)); gl.uniform3f(u('hot'), ...rgb(hot));
+    gl.drawArrays(gl.POINTS, 0, this.count);
+  }
+}
