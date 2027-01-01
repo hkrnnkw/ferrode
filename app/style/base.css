@@ -208,6 +208,12 @@ h1 {
   padding: 18px 18px 10px;
   border-bottom: var(--w) solid var(--line);
 }
+#version {
+  margin: 0;
+  padding: 12px 18px 4px;
+  font: 500 13px/1.4 var(--code);
+  color: var(--soft);
+}
 #menu button {
   display: block;
   width: 100%;

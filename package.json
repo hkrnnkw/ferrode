@@ -1,6 +1,5 @@
 {
   "name": "ferrode",
-  "version": "0.1.0",
   "description": "A music language, editor and runtime for live coding",
   "type": "module",
   "license": "MIT",
