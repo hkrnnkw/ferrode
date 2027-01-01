@@ -35,7 +35,7 @@ import { Menu } from './menu.ts';
 import { Message } from './message.ts';
 import { Player } from './player.ts';
 import { tr } from './say.ts';
-import { Score } from './score.ts';
+import { type Act, Score } from './score.ts';
 import { loadFiles, recall, remember, Vault } from './storage.ts';
 import { Tree } from './tree.ts';
 import { Work } from './work.ts';
@@ -148,7 +148,10 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   },
   leave: () => {
     view(false);
-    (magnet.name ? lane(magnet.name, 'spark') : $('lanes').querySelector<HTMLElement>('.out .spark'))?.focus(quietly);
+    (magnet.name
+      ? lane(magnet.name, 'spark')
+      : $('lanes').querySelector<HTMLElement>('.out [data-act="spark"]')
+    )?.focus(quietly);
   },
   lost: () => {
     document.body.classList.remove('claude');
@@ -195,8 +198,10 @@ const flow = new Flow(
 );
 
 /** 譜面の左にある、トラック name のボタン。刻みの幅のように同じ kind が並ぶ所は、value で選ぶ */
-function lane(name: string, kind: string, value = ''): HTMLElement | null {
-  return $('lanes').querySelector<HTMLElement>(`li[data-name="${name}"] .${kind}${value ? `[value="${value}"]` : ''}`);
+function lane(name: string, act: Act, value = ''): HTMLElement | null {
+  return $('lanes').querySelector<HTMLElement>(
+    `li[data-name="${name}"] [data-act="${act}"]${value ? `[value="${value}"]` : ''}`,
+  );
 }
 /** いま聞こえている位置(小節)。止まっていれば、次に再生を始める所 */
 function position(): number {
@@ -225,11 +230,11 @@ function rewrite(from: number, to: number, s: string): void {
   const was = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const slot = was?.closest('#slices') ? was.dataset.i : undefined;
   const name = was?.closest<HTMLElement>('#lanes li')?.dataset.name;
-  const kind = was?.className ?? '';
+  const act = was?.dataset.act as Act | undefined;
   const value = was instanceof HTMLButtonElement ? was.value : '';
   editor.write('main', from, to, s);
   if (slot) setTimeout(() => $('slices').querySelectorAll('button')[Number(slot)]?.focus(quietly));
-  else if (name) setTimeout(() => lane(name, kind, value)?.focus(quietly));
+  else if (name && act) setTimeout(() => lane(name, act, value)?.focus(quietly));
 }
 
 /* ---------- 演奏 ---------- */
@@ -258,26 +263,26 @@ function frame(): void {
 
 /* ---------- 譜面のボタン ---------- */
 
-function press(name: string | undefined, kind: string, value: string): void {
-  if (kind === 'hush') hush();
-  else if (kind === 'spark') askFor({ name: name ?? null });
+function press(name: string | undefined, act: Act, value: string): void {
+  if (act === 'hush') hush();
+  else if (act === 'spark') askFor({ name: name ?? null });
   else if (name === undefined) return;
-  else if (kind === 'chop') chop.toggle(name);
-  else if (kind === 'grid') {
+  else if (act === 'chop') chop.toggle(name);
+  else if (act === 'grid') {
     chop.setGrid(Number(value));
-    lane(name, kind, value)?.focus(quietly);
-  } else if (kind === 'clear') chop.clear();
-  else toggle(name, kind);
+    lane(name, act, value)?.focus(quietly);
+  } else if (act === 'clear') chop.clear();
+  else toggle(name, act);
 }
 function hush(): void {
   player.hush();
   stage(flow.program);
-  $('lanes').querySelector<HTMLElement>('.hush')?.focus(quietly);
+  $('lanes').querySelector<HTMLElement>('[data-act="hush"]')?.focus(quietly);
   say(player.quiet ? 'Sound off. The music keeps running' : 'Sound on');
 }
 /** Mute と Solo は、行頭の - や ! を書き換える。演奏の状態は常に文字の側にある */
-function toggle(name: string, kind: string): void {
-  const mark = kind === 'mute' ? '-' : '!';
+function toggle(name: string, act: 'mute' | 'solo'): void {
+  const mark = act === 'mute' ? '-' : '!';
   flow.amend(src => {
     const heads = src.matchAll(/^([-!]?)([ \t]*)([\p{L}_][\p{L}\p{N}_]*)(?=[ \t]*:)/gmu);
     const m = [...heads].find(x => x[3] === name);

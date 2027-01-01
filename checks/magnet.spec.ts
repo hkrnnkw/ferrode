@@ -81,6 +81,23 @@ test('頼む・引く・残す・戻す', async ({ openMagnet }) => {
   await check(p.locator('#score'), 'もう一度で譜面').toBeVisible();
 });
 
+for (const lang of ['en', 'ja'] as const)
+  test(`注文と同じ名前のトラックがあっても、焦点は押したボタンに残る(${lang})`, async ({ openMagnet }) => {
+    const p = await openMagnet(1280, 860, 'dark', 'ok', lang);
+    await code(p).fill('Bass: 0 3 | acid\nPart: x x | bd\n\n');
+    await p.click('#apply');
+    await p.locator('#lanes .out .spark').click();
+    const chip = p.locator('#magnet [data-key="ask Bass"]');
+    await chip.focus();
+    await p.keyboard.press('Enter');
+    await check(seek(p), '頼んでいる間').toHaveAttribute('aria-pressed', 'true');
+    await check(chip).toBeFocused();
+    await p.keyboard.press('Enter');
+    await check(p.locator('#magnet .tabs [aria-pressed=true]'), 'トラックの画面に移らない').toHaveAttribute(
+      'data-key',
+      'part',
+    );
+  });
 test('注釈から新しいパートを頼む', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'dark');
   await example(p, 'Two-step');

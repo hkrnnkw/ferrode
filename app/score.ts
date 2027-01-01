@@ -37,7 +37,9 @@ interface Trace {
   next: number;
 }
 type Span = [lo: number, hi: number];
-type Press = (name: string | undefined, kind: string, value: string) => void;
+/** 左の列のボタンがすること。見た目の class も同じ名前にする */
+export type Act = 'mute' | 'solo' | 'chop' | 'spark' | 'grid' | 'clear' | 'hush';
+type Press = (name: string | undefined, act: Act, value: string) => void;
 
 interface Face {
   icon?: string;
@@ -48,9 +50,9 @@ interface Face {
   expanded?: boolean;
 }
 /** ボタンを 1 つ作る。label は、文字のないボタンの読み上げ */
-function button(className: string, { icon = '', text = '', title, label, ...aria }: Face): HTMLButtonElement {
+function button(act: Act, { icon = '', text = '', title, label, ...aria }: Face): HTMLButtonElement {
   const b = document.createElement('button');
-  b.className = className;
+  b.className = b.dataset.act = act;
   b.innerHTML = icon;
   if (text) b.append(text);
   if (title) b.title = title;
@@ -154,7 +156,7 @@ export class Score {
     document.fonts?.addEventListener('loadingdone', () => this.stale());
     list.addEventListener('click', e => {
       const b = closest<HTMLButtonElement>(e, 'button');
-      if (b) press(b.closest('li')?.dataset.name, b.className, b.value);
+      if (b) press(b.closest('li')?.dataset.name, b.dataset.act as Act, b.value);
     });
     this.ink();
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.ink());

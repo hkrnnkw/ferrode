@@ -6,12 +6,19 @@ import { tr } from './say.ts';
 import type { Marks } from './work.ts';
 import { type Folder, collides, folderOf, nameOf, tidy, treeOf } from './files.ts';
 
+/** ファイルの行のボタンがすること。見た目の class も同じ名前にする */
+type Act = 'bring' | 'ren' | 'del';
 const icon = (cls: string, name: Icon, title: string) => {
   const b = el('button', cls);
   b.type = 'button';
   b.innerHTML = ICONS[name];
   b.title = title;
   b.setAttribute('aria-label', title);
+  return b;
+};
+const acting = (act: Act, name: Icon, title: string) => {
+  const b = icon(act, name, title);
+  b.dataset.act = act;
   return b;
 };
 
@@ -150,8 +157,8 @@ export class Tree {
       twist.innerHTML = path === 'main' ? ICONS.main : kind === 'folder' ? ICONS.twist : '';
       li.append(twist, el('span', '', nameOf(path)));
       if (path !== 'main') {
-        if (kind === 'file' && m.idle) li.append(icon('bring', 'bring', 'Import into main'));
-        li.append(icon('ren', 'pen', 'Rename or move (F2)'), icon('del', 'bin', 'Delete (Del)'));
+        if (kind === 'file' && m.idle) li.append(acting('bring', 'bring', 'Import into main'));
+        li.append(acting('ren', 'pen', 'Rename or move (F2)'), acting('del', 'bin', 'Delete (Del)'));
         for (const b of li.querySelectorAll('button')) b.tabIndex = -1;
       }
       rows.push(li);
@@ -290,16 +297,16 @@ export class Tree {
     const b = closest(e, 'button');
     if (!path) return;
     this.focus = path;
-    if (b) this.act(b.className, path);
+    if (b) this.act(b.dataset.act as Act, path);
     else if (li?.classList.contains('folder')) this.fold(path);
     else this.hooks.open(path, true);
   }
-  private act(what: string, path: string): void {
+  private act(what: Act, path: string): void {
     if (what === 'ren') {
       this.edit = { path, kind: this.isFolder(path) ? 'folder' : 'file' };
       this.draw();
     } else if (what === 'del') this.hooks.remove(path, this.isFolder(path));
-    else if (what === 'bring') this.hooks.bring(path);
+    else this.hooks.bring(path);
   }
   private fold(path: string, shut = !this.shut.has(path)): void {
     this.shut[shut ? 'add' : 'delete'](path);

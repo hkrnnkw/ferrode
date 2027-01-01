@@ -48,8 +48,8 @@ export const brokenSynth = (n: Spot, cx: BuildCx): void => {
 
 /** 音色の名前。音の並びにだけ書ける */
 function sound<M extends Mode>(node: Word, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
-  const fail = (message: string): never => {
-    throw new LangError(message, node.from, node.to);
+  const fail = (message: string, missing?: LangError['missing']): never => {
+    throw new LangError(message, node.from, node.to, missing);
   };
   if (node.v === 'in') fail('"in" stands alone, to make a bus: name: in | hall');
   if (mode !== 'head') fail(`A number goes here ("${node.v}" does not work)`);
@@ -58,6 +58,7 @@ function sound<M extends Mode>(node: Word, mode: M, cx: BuildCx): P.Pattern<Valu
     const note = /^[a-g][#b]?$/.test(node.v);
     fail(
       `No sound named "${node.v}"${note ? `. For a note, add the octave: ${node.v}4` : suggest(node.v, cx.synths.keys())}`,
+      { name: node.v, kinds: ['synth', 'fx'] },
     );
   }
   return P.pure({ sound: node.v, deg: 0 } as Value<M>, [node.from, node.to]);

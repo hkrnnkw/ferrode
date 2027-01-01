@@ -4,7 +4,7 @@ import { PART_NAMES, PARTS } from '../dsp/parts.ts';
 import { type Analysis, contents } from './analyze.ts';
 import { funcParams, signature, soundsAt, trackCard } from './describe.ts';
 import { DEFS, PARAMS } from './modules.ts';
-import { entry, STAGES } from './parser.ts';
+import { entry, ROUTES, STAGES } from './parser.ts';
 import type { Track } from './program.ts';
 import {
   type Place,
@@ -37,7 +37,6 @@ const isKind = (s: string): s is Kind => (DEFS as readonly string[]).includes(s)
 /** 引数の並び。初期値がなければ必須 */
 type Arguments = readonly { name: string; value?: number | undefined }[];
 
-const ROUTE = ['send', 'to', 'level', 'duck', 'tilt'];
 const OUTSIDE_FX = ['freq', 'vel']; // fx の式では使えない値
 
 /** 候補のもと */
@@ -227,7 +226,7 @@ function trackCandidates(
     const bus = pg.tracks.get(st.name)?.bus || /^\s*in\s*(\||$)/.test(a.src.slice(st.body, st.end));
     const top = !f.chain;
     const stages = word('transform', STAGE_WORDS)
-      .filter(it => (top || !ROUTE.includes(it.label)) && (!bus || ROUTE.includes(it.label)))
+      .filter(it => (top || !ROUTES.includes(it.label)) && (!bus || ROUTES.includes(it.label)))
       .map(it =>
         CHAIN.includes(it.label)
           ? {

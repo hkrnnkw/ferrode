@@ -106,6 +106,7 @@ export function resolveBody(
               `"${e.v}" is not defined${suggest(e.v, [...scope, 'self', ...fns.keys(), ...PART_NAMES])}`,
               e.from,
               e.to,
+              { name: e.v, kinds: ['fn'] },
             );
           return call({ ...e, op: 'call', args: [] }, scope);
         case 'call':
@@ -121,7 +122,10 @@ export function resolveBody(
       const fn = fns.get(e.v);
       const name = !fn && isPart(e.v) ? e.v : null;
       if (!fn && !name)
-        throw new LangError(`No function named "${e.v}"${suggest(e.v, [...fns.keys(), ...PART_NAMES])}`, e.from, e.to);
+        throw new LangError(`No function named "${e.v}"${suggest(e.v, [...fns.keys(), ...PART_NAMES])}`, e.from, e.to, {
+          name: e.v,
+          kinds: ['fn'],
+        });
       if (fn?.broken)
         throw new LangError(`The definition of "${e.v}" has an error, so it cannot be used`, e.from, e.to);
       if (fn && stack.includes(fn))

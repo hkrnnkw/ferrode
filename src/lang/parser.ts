@@ -4,6 +4,7 @@ import type {
   Arg,
   ImportSt,
   Item,
+  Kind,
   Named,
   Node,
   Setting,
@@ -20,6 +21,10 @@ import type {
 } from './syntax.ts';
 import type { Operator } from '../dsp/protocol.ts';
 
+interface Missing {
+  name: string;
+  kinds: readonly Kind[];
+}
 export class LangError extends Error {
   from: number;
   to: number;
@@ -27,8 +32,11 @@ export class LangError extends Error {
   owner?: string | null;
   /** main のほかのファイルなら、その場所 */
   file?: string;
-  constructor(message: string, from: number, to?: number) {
+  /** 見つからなかった名前と、探した種類 */
+  readonly missing?: Missing;
+  constructor(message: string, from: number, to?: number, missing?: Missing) {
     super(message);
+    this.missing = missing;
     this.from = from;
     this.to = Math.max(to ?? from + 1, from + 1);
   }
@@ -78,6 +86,9 @@ export const STAGES: Record<string, string[]> = {
   scale: ['word', 'word?'],
   duck: ['word', 'num?', 'num?'],
 };
+
+/** 音の並びではなく、トラックの通り道を変えるもの。fx もこの仲間 */
+export const ROUTES: readonly string[] = ['send', 'to', 'level', 'duck', 'tilt'];
 
 const PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 export const noteToMidi = (l: string, acc: string, o: string) =>

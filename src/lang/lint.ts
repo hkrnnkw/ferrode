@@ -4,7 +4,7 @@
 import { F } from '../core/fraction.ts';
 import type { Def, Expr } from '../dsp/protocol.ts';
 import type { Compiled } from './compile.ts';
-import type { Module } from './modules.ts';
+import { type Module, PARAMS } from './modules.ts';
 import { STAGES } from './parser.ts';
 import type { Program } from './program.ts';
 import {
@@ -32,7 +32,6 @@ type Warn = (message: string, from: number, to: number) => void;
 /** 並びの中の、それ以上分かれないもの */
 type Leaf = Extract<Node, { k: 'rest' | 'hit' | 'num' | 'note' | 'word' | 'signal' }>;
 
-const COMMON = ['gain', 'pan', 'len', 'lpf', 'res', 'hpf', 'drive', 'crush', 'room', 'echo', 'glide'];
 const BARS = 16; // 鳴るかどうかを確かめる小節数
 
 /** 並びの中の葉(数・音名・x・音色名)を集める。くり返しの回数などの数は含めない */
@@ -127,17 +126,23 @@ export function namesIn(e: RawExpr, out = new Set<string>()): Set<string> {
 }
 
 const NOTHING = 'changes nothing';
+/** 効かないか鳴らないことの説明。silent は、音がまったく出ないもの */
+interface Vain {
+  text: string;
+  silent: boolean;
+}
+const mute = (text: string): Vain => ({ text, silent: true });
 /** 動かない数を渡したときに、効かないか音が消える値 */
-const CONSTANT: Record<string, (v: number) => string | false> = {
-  fast: v => (v <= 0 ? 'Zero or less makes no sound' : v === 1 && `A factor of 1 ${NOTHING}`),
-  slow: v => (v <= 0 ? 'Zero or less makes no sound' : v === 1 && `A factor of 1 ${NOTHING}`),
+const CONSTANT: Record<string, (v: number) => string | Vain | false> = {
+  fast: v => (v <= 0 ? mute('Zero or less makes no sound') : v === 1 && `A factor of 1 ${NOTHING}`),
+  slow: v => (v <= 0 ? mute('Zero or less makes no sound') : v === 1 && `A factor of 1 ${NOTHING}`),
   ply: v => Math.round(v) <= 1 && `Playing it once ${NOTHING}`,
-  step: v => v <= 0 && 'Zero or less makes no sound',
+  step: v => v <= 0 && mute('Zero or less makes no sound'),
   shift: v => v === 0 && `Shifting by 0 ${NOTHING}`,
   toward: v => (v <= 0 ? `An amount of 0 ${NOTHING}` : v >= 1 && 'An amount of 1 or more plays only the other pattern'),
   tilt: v => v === 0 && `A tilt of 0 ${NOTHING}`,
   density: v => v === 0 && `A density of 0 ${NOTHING}`,
-  prob: v => (v >= 1 ? `A chance of 1 or more ${NOTHING}` : v <= 0 && 'A chance of 0 makes no sound'),
+  prob: v => (v >= 1 ? `A chance of 1 or more ${NOTHING}` : v <= 0 && mute('A chance of 0 makes no sound')),
   swing: v => v <= 0 && `An amount of 0 or less ${NOTHING}`,
   chord: v => Math.round(v) <= 1 && `A single note ${NOTHING}`,
   every: v => Math.round(v) <= 1 && '1 or less applies to every bar. Use 2 or more',
@@ -303,9 +308,11 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
 }
 
 /** 決まった値のせいで、効かないか鳴らない変換なら、その説明 */
-function pointless(s: Stage): string | false {
+function pointless(s: Stage): Vain | null {
   const value = fixed(s.args[0]);
-  return value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
+  const said = value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
+  if (!said) return null;
+  return typeof said === 'string' ? { text: said, silent: false } : said;
 }
 function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): void {
   const track = pg.tracks.get(st.name);
@@ -331,7 +338,7 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
     const value = fixed(s.args[0]);
     const inner = s.args[1];
     const said = pointless(s);
-    if (said) warn(said, s.from, s.to);
+    if (said) warn(said.text, s.from, s.to);
     if (kindOf(s.name, pg) === 'fx' && value === 0) warn('The mix is 0, so the fx cannot be heard', s.from, s.to);
     if (s.name === 'send' && fixed(inner) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
     if (s.name === 'duck' && fixed(inner) === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
@@ -424,7 +431,7 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
   for (const s of sets)
     if (
       s.from !== undefined &&
-      !COMMON.includes(s.name) &&
+      !PARAMS.includes(s.name) &&
       defs.length &&
       !defs.some(d => d.params.some(p => p.name === s.name))
     ) {
@@ -456,7 +463,7 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
   }
 
   /* 一度も鳴らないトラック */
-  if (all.some(([s]) => /makes no sound/.test(pointless(s) || ''))) return;
+  if (all.some(([s]) => pointless(s)?.silent)) return;
   const chance = (n: Node): boolean =>
     n.k === 'prob' ||
     n.k === 'pick' ||
