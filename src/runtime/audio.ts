@@ -15,7 +15,30 @@ export interface Audio {
 }
 
 /** 参照が切れて、鳴っている途中で止まるのを防ぐ */
-export let kept: ScriptProcessorNode | null = null;
+export const kept = new Set<ScriptProcessorNode>();
+
+type Way = Pick<Audio, 'send' | 'mode'>;
+async function viaWorklet(ctx: AudioContext, out: AudioNode, onBroken: OnBroken): Promise<Way> {
+  await ctx.audioWorklet.addModule(new URL('../dsp/worklet.js', import.meta.url));
+  const node = new AudioWorkletNode(ctx, 'ferrode', { numberOfInputs: 0, outputChannelCount: [2] });
+  node.connect(out);
+  node.port.onmessage = e => onBroken(e.data.track, e.data.fx);
+  return { send: m => node.port.postMessage(m), mode: 'worklet' };
+}
+function viaScript(ctx: AudioContext, out: AudioNode, onBroken: OnBroken): Way {
+  const engine = new Engine(ctx.sampleRate);
+  const node = ctx.createScriptProcessor(2048, 0, 2);
+  engine.onBroken = onBroken;
+  node.onaudioprocess = ev => {
+    const L = ev.outputBuffer.getChannelData(0);
+    const R = ev.outputBuffer.getChannelData(1);
+    engine.frame = Math.round(ev.playbackTime * ctx.sampleRate);
+    for (let i = 0; i < L.length; i += BLOCK) engine.process(L.subarray(i, i + BLOCK), R.subarray(i, i + BLOCK), BLOCK);
+  };
+  node.connect(out);
+  kept.add(node);
+  return { send: m => engine.receive(m), mode: 'script' };
+}
 
 /** onBroken(トラック名) は、音色が発散してエンジンが止めたときに呼ばれる */
 export async function openAudio(onBroken: OnBroken): Promise<Audio> {
@@ -25,30 +48,9 @@ export async function openAudio(onBroken: OnBroken): Promise<Audio> {
   meter.connect(out).connect(ctx.destination);
   /** 全体の音を消す・戻す。波形は手前の meter で見ているので、消しても進み続ける */
   const hush = (on: boolean): void => void out.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.008);
-  let send: Audio['send'];
-  let mode: Audio['mode'] = 'worklet';
-  try {
-    await ctx.audioWorklet.addModule(new URL('../dsp/worklet.js', import.meta.url));
-    const node = new AudioWorkletNode(ctx, 'ferrode', { numberOfInputs: 0, outputChannelCount: [2] });
-    node.connect(meter);
-    node.port.onmessage = e => onBroken(e.data.track, e.data.fx);
-    send = m => node.port.postMessage(m);
-  } catch (e) {
+  const way = await viaWorklet(ctx, meter, onBroken).catch(e => {
     console.warn('AudioWorklet is unavailable, using a fallback', e);
-    mode = 'script';
-    const engine = new Engine(ctx.sampleRate);
-    const node = ctx.createScriptProcessor(2048, 0, 2);
-    engine.onBroken = onBroken;
-    node.onaudioprocess = ev => {
-      const L = ev.outputBuffer.getChannelData(0);
-      const R = ev.outputBuffer.getChannelData(1);
-      engine.frame = Math.round(ev.playbackTime * ctx.sampleRate);
-      for (let i = 0; i < L.length; i += BLOCK)
-        engine.process(L.subarray(i, i + BLOCK), R.subarray(i, i + BLOCK), BLOCK);
-    };
-    node.connect(meter);
-    kept = node;
-    send = m => engine.receive(m);
-  }
-  return { ctx, meter, send, mode, hush };
+    return viaScript(ctx, meter, onBroken);
+  });
+  return { ctx, meter, ...way, hush };
 }

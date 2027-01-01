@@ -1,7 +1,7 @@
 // パターン = 「時間の範囲を渡すと、そこにある出来事を返す関数」。
 // 1 サイクル = 1 小節。状態を持たないので、未来も過去も同じように調べられる。
 //
-import { F, Fraction, min, max, ONE } from './fraction.ts';
+import { F, Fraction, min, max, ONE, ZERO } from './fraction.ts';
 
 /** 時間の範囲 */
 export interface Span {
@@ -81,13 +81,13 @@ function byCycle<T>(query: (b: Fraction, e: Fraction, c: Fraction) => Ev<T>[], s
 
 /** 0〜1 の決定的な乱数。同じ場所からは必ず同じ値が出る。仕上げの定数は hash-prospector(Chris Wellons, Unlicense)の prospector32 */
 export function hash(x: number, seed = 0): number {
-  let h =
+  const h =
     Math.imul(Math.floor(x) | 0, 0x9e3779b1) ^
     Math.imul(Math.round((x - Math.floor(x)) * 1e6), 0x85ebca6b) ^
     Math.imul(seed + 1, 0xc2b2ae35);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+  const i = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  const j = Math.imul(i ^ (i >>> 12), 0x297a2d39);
+  return ((j ^ (j >>> 15)) >>> 0) / 4294967296;
 }
 
 export const silence = new Pattern<never>(() => []);
@@ -103,17 +103,12 @@ export const stack = <T>(ps: Pattern<T>[]): Pattern<T> =>
 
 /** [[パターン, 重み], ...] を 1 小節に並べる */
 export function seq<T>(items: [Pattern<T>, number][]): Pattern<T> {
-  let total = F(0);
-  const spans = items.map(([p, w]) => {
-    const s = total;
-    total = total.add(F(w));
-    return { p, s, w: F(w) };
-  });
   if (!items.length) return silence;
-  for (const s of spans) {
-    s.s = s.s.div(total);
-    s.w = s.w.div(total);
-  }
+  /** 始まりの位置。最後は全体の長さ */
+  const at = [ZERO];
+  for (const [, w] of items) at.push(at[at.length - 1].add(F(w)));
+  const total = at[items.length];
+  const spans = items.map(([p, w], i) => ({ p, s: at[i].div(total), w: F(w).div(total) }));
   return byCycle((b, e, c) => {
     const out: Ev<T>[] = [];
     for (const { p, s, w } of spans) {
@@ -227,11 +222,11 @@ export function toward<T>(amount: Amount, p: Pattern<T>, q: Pattern<T>): Pattern
     const known = cache.get(c.n);
     if (known !== undefined) return known;
     const end = c.add(ONE);
-    let last: Fraction | null = null;
-    if (!p.query(c, end).some(ev => !over(ev)) && !q.query(c, end).some(over)) {
-      for (const ev of p.onsets(c, end))
-        if (amountAt(ev.w.b) < 1 && (!last || turn(ev.w.b) > turn(last))) last = ev.w.b;
-    }
+    const empty = !p.query(c, end).some(ev => !over(ev)) && !q.query(c, end).some(over);
+    const last = (empty ? p.onsets(c, end) : [])
+      .map(ev => ev.w.b)
+      .filter(t => amountAt(t) < 1)
+      .reduce<Fraction | null>((best, t) => (!best || turn(t) > turn(best) ? t : best), null);
     if (cache.size > 64) cache.clear();
     cache.set(c.n, last);
     return last;
@@ -317,9 +312,12 @@ export function density<T extends { vel?: number }>(
       }
       const c = w.b.floor();
       if (plan(c).drop.has(String(w.b))) continue;
-      let stop: Fraction | null = null; // 打ち直す所で、鳴っている音を切る
-      for (let k = c, i = 0; !stop && i < 5 && k.lt(w.e); k = k.add(ONE), i++)
-        stop = plan(k).add.find(g => w.b.lt(g.t) && g.t.lt(w.e))?.t ?? null;
+      /** 鳴っている音を切る、打ち直す所。小節 k から left 小節分を探す */
+      const cutAt = (k: Fraction, left: number): Fraction | null =>
+        left && k.lt(w.e)
+          ? (plan(k).add.find(g => w.b.lt(g.t) && g.t.lt(w.e))?.t ?? cutAt(k.add(ONE), left - 1))
+          : null;
+      const stop = cutAt(c, 5);
       if (stop) out.push(...clip({ ...ev, v: cut(ev.v, F(0), stop.sub(w.b).div(w.e.sub(w.b))) }, w.b, stop, b, e));
       else out.push(ev);
     }
@@ -386,6 +384,16 @@ export function chop<T>(n: number, order: Pattern<unknown>, p: Pattern<T>, cut: 
   const joins = (x: Slot, y: Slot) => x.e.eq(y.b) && x.len.eq(y.len) && x.s.add(size).eq(y.s);
   const next = (x: Slot) => slots(x.e.floor()).find(y => joins(x, y));
   const prev = (x: Slot) => slots(x.b.sub(size.div(F(64))).floor()).find(y => joins(y, x));
+  /** o から、more の間だけ隣へたどった先 */
+  const reach = (o: Slot, step: typeof next, more: (x: Slot) => boolean): Slot => {
+    const path = [o];
+    while (path.length <= 2048 && more(path[path.length - 1])) {
+      const q = step(path[path.length - 1]);
+      if (!q) break;
+      path.push(q);
+    }
+    return path[path.length - 1];
+  };
   return byCycle(
     (b, e, c) =>
       slots(c).flatMap(o => {
@@ -398,10 +406,8 @@ export function chop<T>(n: number, order: Pattern<unknown>, p: Pattern<T>, cut: 
         return p.query(there(from), there(to)).map(ev => {
           const { w } = ev;
           if (!w) return { ...mapTime(ev, here), loc: [...ev.loc, ...o.loc] };
-          let first = o;
-          let last = o;
-          for (let i = 0, q: Slot | undefined; i < 2048 && w.b.lt(first.s) && (q = prev(first)); i++) first = q;
-          for (let i = 0, q: Slot | undefined; i < 2048 && last.s.add(size).lt(w.e) && (q = next(last)); i++) last = q;
+          const first = reach(o, prev, x => w.b.lt(x.s));
+          const last = reach(o, next, x => x.s.add(size).lt(w.e));
           const s = max(w.b, first.s);
           const t = min(w.e, last.s.add(size));
           const whole = w.e.sub(w.b);
@@ -458,9 +464,8 @@ export function arp<T>(mode: string, rate: number, p: Pattern<T>, pitch: (v: T) 
       e: fe,
     } of groups.values()) {
       evs.sort((x, y) => pitch(x.v) - pitch(y.v));
-      let order = evs;
-      if (mode === 'down') order = [...evs].reverse();
-      if (mode === 'updown') order = [...evs, ...evs.slice(1, -1).reverse()];
+      const order =
+        mode === 'down' ? evs.toReversed() : mode === 'updown' ? [...evs, ...evs.slice(1, -1).reverse()] : evs;
       const d = rate > 0 ? ONE.div(F(rate)) : t.sub(s).div(F(order.length));
       const n = Math.ceil(t.sub(s).div(d).valueOf() - 1e-9);
       for (let i = 0; i < n; i++) {
@@ -477,15 +482,26 @@ export function arp<T>(mode: string, rate: number, p: Pattern<T>, pitch: (v: T) 
 export function euclid(k: number, n: number, rot = 0): number[] {
   n = Math.max(1, Math.round(n));
   k = Math.max(0, Math.min(n, Math.round(k)));
-  let a = Array.from({ length: k }, () => [1]);
-  let z = Array.from({ length: n - k }, () => [0]);
-  while (Math.min(a.length, z.length) > 1 || (a.length && z.length > 1)) {
+  /** a の一つずつに z を配り、余りをまた配る。a と z の中身は、それぞれどれも同じ */
+  const deal = (a: number[][], z: number[][]): number[][] => {
     const m = Math.min(a.length, z.length);
-    const rest = a.length > m ? a.slice(m) : z.slice(m);
-    a = a.slice(0, m).map((x, i) => [...x, ...z[i]]);
-    z = rest;
-  }
-  const flat = [...a, ...z].flat();
+    if (!(m > 1 || (a.length && z.length > 1))) return [...a, ...z];
+    if (a.length > m)
+      return deal(
+        z.map((x, i) => [...a[i], ...x]),
+        a.slice(m),
+      );
+    const times = m === 1 ? z.length - 1 : Math.floor(z.length / m);
+    const more = Array.from({ length: times }, () => z[0]).flat();
+    return deal(
+      a.map(x => [...x, ...more]),
+      z.slice(m * times),
+    );
+  };
+  const flat = deal(
+    Array.from({ length: k }, () => [1]),
+    Array.from({ length: n - k }, () => [0]),
+  ).flat();
   return flat.map((_, i) => flat[(((i + rot) % n) + n) % n]);
 }
 
@@ -497,12 +513,11 @@ export function perCycle<T>(args: Amount[], make: (...args: number[]) => Pattern
     const vals = args.map(a => (typeof a === 'number' ? a : a.at(c)[0]?.v));
     if (!vals.every(v => typeof v === 'number')) return [];
     const key = vals.join();
-    let p = cache.get(key);
-    if (!p) {
-      if (cache.size > 64) cache.clear();
-      p = make(...vals);
-      cache.set(key, p);
-    }
+    const known = cache.get(key);
+    if (known) return known.query(b, e);
+    if (cache.size > 64) cache.clear();
+    const p = make(...vals);
+    cache.set(key, p);
     return p.query(b, e);
   });
 }
@@ -519,10 +534,6 @@ export function curve(p: Pattern<number>, b: Fraction, e: Fraction): number | nu
   const len = e.sub(b);
   const n = Math.min(128, Math.max(2, Math.ceil(len.valueOf() * 64)));
   const out: number[] = [];
-  let last = evs[0].v;
-  for (let i = 0; i < n; i++) {
-    const v = p.at(b.add(len.mul(F(i, n))))[0]?.v;
-    out.push((last = v ?? last));
-  }
+  for (let i = 0; i < n; i++) out.push(p.at(b.add(len.mul(F(i, n))))[0]?.v ?? out.at(-1) ?? evs[0].v);
   return out.every(v => v === out[0]) ? out[0] : out;
 }

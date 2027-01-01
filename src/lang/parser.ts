@@ -9,6 +9,7 @@ import type {
   Setting,
   Param,
   RawBind,
+  RawCall,
   RawExpr,
   Range,
   Seq,
@@ -200,29 +201,33 @@ function readSeq(r: Reader, stop?: string): Seq {
 }
 
 /** 音 1 つに付く修飾 *n /n (k,n) ? @n !n を読む */
-function weigh(r: Reader, node: Node): Item[] {
-  let w = 1;
-  let copies = 1;
-  for (;;) {
-    const from = r.pos;
-    if (r.eat('*')) node = { k: 'fast', node, arg: readFactor(r), from: node.from, to: r.pos };
-    else if (r.eat('/')) node = { k: 'slow', node, arg: readFactor(r), from: node.from, to: r.pos };
-    else if (r.eat('@')) w = readPositive(r, '@');
-    else if (r.eat('!')) copies = Math.round(readPositive(r, '!'));
-    else if (r.eat('?')) {
-      const m = r.re(NUM);
-      node = { k: 'prob', node, x: m ? Number(m[0]) : 0.5 };
-    } else if (r.eat('(')) {
-      const args: Node[] = [];
-      do {
-        r.ws();
-        args.push(readFactor(r));
-        r.ws();
-      } while (r.eat(','));
-      r.expect(')', 'to close (hits, steps)');
-      if (args.length < 2) r.fail('Write it as (hits, steps), for example bd(3,8)', from, r.pos);
-      node = { k: 'euclid', node, args };
-    } else break;
+function weigh(r: Reader, node: Node, w = 1, copies = 1): Item[] {
+  const from = r.pos;
+  const on = (next: Node) => weigh(r, next, w, copies);
+  if (r.eat('*')) {
+    const arg = readFactor(r);
+    return on({ k: 'fast', node, arg, from: node.from, to: r.pos });
+  }
+  if (r.eat('/')) {
+    const arg = readFactor(r);
+    return on({ k: 'slow', node, arg, from: node.from, to: r.pos });
+  }
+  if (r.eat('@')) return weigh(r, node, readPositive(r, '@'), copies);
+  if (r.eat('!')) return weigh(r, node, w, Math.round(readPositive(r, '!')));
+  if (r.eat('?')) {
+    const m = r.re(NUM);
+    return on({ k: 'prob', node, x: m ? Number(m[0]) : 0.5 });
+  }
+  if (r.eat('(')) {
+    const args: Node[] = [];
+    do {
+      r.ws();
+      args.push(readFactor(r));
+      r.ws();
+    } while (r.eat(','));
+    r.expect(')', 'to close (hits, steps)');
+    if (args.length < 2) r.fail('Write it as (hits, steps), for example bd(3,8)', from, r.pos);
+    return on({ k: 'euclid', node, args });
   }
   if (copies > 256) r.fail('! goes up to 256');
   return Array.from({ length: copies }, () => ({ node, w }));
@@ -253,9 +258,9 @@ function readAtom(r: Reader): Node | Range {
     if (!r.eat(CLOSE[open])) r.fail(`"${open}" is not closed. Add "${CLOSE[open]}"`, from);
     return { k: KIND[open], body, from, to: r.pos };
   }
-  let m = r.re(NUM);
-  if (m) {
-    const v = Number(m[0]);
+  const num = r.re(NUM);
+  if (num) {
+    const v = Number(num[0]);
     if (r.src.startsWith('..', r.pos) && /[-\d]/.test(r.src[r.pos + 2] ?? '')) {
       r.pos += 2;
       const to = Number(r.re(NUM)?.[0]);
@@ -266,9 +271,11 @@ function readAtom(r: Reader): Node | Range {
     }
     return { k: 'num', v, from, to: r.pos };
   }
-  if ((m = r.re(NOTE))) return { k: 'note', v: noteToMidi(m[1], m[2], m[3]), from, to: r.pos };
-  if ((m = r.re(NAME))) {
-    const v = m[0];
+  const note = r.re(NOTE);
+  if (note) return { k: 'note', v: noteToMidi(note[1], note[2], note[3]), from, to: r.pos };
+  const name = r.re(NAME);
+  if (name) {
+    const v = name[0];
     const to = r.pos;
     if (v === 'x' || v === 'X') return { k: 'hit', v: v === 'X' ? 1.3 : 1, from, to };
     if (SIGNALS.has(v)) {
@@ -399,23 +406,20 @@ const usage = (n: string) => `for example ${USAGE[n] ?? `${n} 2`}`;
 /** 名前はここでは解決しない。fn は後ろの行で定義されていてもよいので、compile で調べる */
 function readExpr(r: Reader): RawExpr {
   const pipe = (): RawExpr => {
-    let left = compare();
-    for (;;) {
-      r.ws();
-      if (!r.eat('|')) return left;
-      const n = r.name('a function name after "|"');
-      left = call(n, [left]);
-    }
+    const first = compare();
+    const rest: RawCall[] = [];
+    while (r.ws().eat('|')) rest.push(call(r.name('a function name after "|"')));
+    return rest.reduce<RawExpr>((left, c) => ({ ...c, args: [left, ...c.args] }), first);
   };
   const chain = (next: () => RawExpr, ops: Record<string, Operator>) => (): RawExpr => {
-    let left = next();
-    for (;;) {
-      r.ws();
+    const first = next();
+    const rest: [Operator, RawExpr][] = [];
+    while (ops[r.ws().ch]) {
       const op = ops[r.ch];
-      if (!op) return left;
       r.pos++;
-      left = { op, args: [left, next()] };
+      rest.push([op, next()]);
     }
+    return rest.reduce((left, [op, right]) => ({ op, args: [left, right] }), first);
   };
   const unary = (): RawExpr => {
     r.ws();
@@ -428,7 +432,8 @@ function readExpr(r: Reader): RawExpr {
   const product = chain(unary, { '*': 'mul', '/': 'div' });
   const sum = chain(product, { '+': 'add', '-': 'sub' });
   const compare = chain(sum, { '<': 'lt', '>': 'gt' });
-  const call = (n: Spot, args: RawExpr[]): RawExpr => {
+  const call = (n: Spot): RawCall => {
+    const args: RawExpr[] = [];
     if (r.eat('(')) {
       r.ws();
       if (!r.eat(')')) {
@@ -452,7 +457,7 @@ function readExpr(r: Reader): RawExpr {
     const id = r.re(NAME);
     if (!id) r.fail(r.ch ? `"${r.ch}" does not belong in an expression` : 'The expression is unfinished', from);
     const n = { v: id[0], from, to: r.pos };
-    return r.ch === '(' ? call(n, []) : { op: 'name', v: n.v, from: n.from, to: n.to };
+    return r.ch === '(' ? call(n) : { op: 'name', v: n.v, from: n.from, to: n.to };
   };
   return pipe();
 }
@@ -486,6 +491,12 @@ function readBody(r: Reader): RawExpr {
   return binds.length ? { op: 'let', binds, body } : body;
 }
 
+function readDefault(r: Reader): number {
+  const from = r.ws().pos;
+  const v = r.re(NUM);
+  if (!v) r.fail('The default must be a number', from);
+  return Number(v[0]);
+}
 /** 引数の並び (a, b=0.5)。synth と fx の引数には必ず初期値が要る */
 function readParams(r: Reader, needDefault: boolean): Param[] {
   const params: Param[] = [];
@@ -494,15 +505,10 @@ function readParams(r: Reader, needDefault: boolean): Param[] {
   while (!r.ws().eat(')')) {
     const p = r.name('an argument name');
     r.ws();
-    let value: number | undefined;
-    if (r.eat('=')) {
-      r.ws();
-      const f = r.pos;
-      const v = r.re(NUM);
-      if (!v) r.fail('The default must be a number', f);
-      value = Number(v[0]);
-    } else if (needDefault) r.fail(`The argument ${p.v} needs a default, for example ${p.v}=1`, p.from, p.to);
-    else if (params.some(q => q.value !== undefined))
+    const value = r.eat('=') ? readDefault(r) : undefined;
+    if (value === undefined && needDefault)
+      r.fail(`The argument ${p.v} needs a default, for example ${p.v}=1`, p.from, p.to);
+    if (value === undefined && params.some(q => q.value !== undefined))
       r.fail(`The argument ${p.v} has no default, so it goes before the ones that do`, p.from, p.to);
     if (params.some(q => q.name === p.v)) r.fail(`The argument ${p.v} appears twice`, p.from, p.to);
     params.push({ name: p.v, value, from: p.from, to: p.to });
@@ -514,16 +520,16 @@ function readParams(r: Reader, needDefault: boolean): Param[] {
 
 /** 打ち間違いの候補 */
 export function suggest(word: string, names: Iterable<string>): string {
-  const dist = (a: string, b: string) => {
-    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= a.length; i++) {
-      const next = [i];
-      for (let j = 1; j <= b.length; j++)
-        next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + Number(a[i - 1] !== b[j - 1]));
-      row = next;
-    }
-    return row[b.length];
-  };
+  const dist = (a: string, b: string) =>
+    a.split('').reduce(
+      (row, c, i) => {
+        const next = [i + 1];
+        for (let j = 1; j <= b.length; j++)
+          next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + Number(c !== b[j - 1]));
+        return next;
+      },
+      Array.from({ length: b.length + 1 }, (_, i) => i),
+    )[b.length];
   const best = [...names].map((n): [number, string] => [dist(word, n), n]).sort((a, b) => a[0] - b[0])[0];
   return best && best[0] <= Math.max(1, Math.floor(word.length / 3)) ? `. Did you mean "${best[1]}"?` : '';
 }
@@ -533,14 +539,11 @@ export function suggest(word: string, names: Iterable<string>): string {
 /** 行頭が字下げか「|」の行は、前の文の続き */
 export function split(src: string): { from: number; end: number }[] {
   const out: { from: number; end: number }[] = [];
-  let pos = 0;
-  for (const line of src.split('\n')) {
-    const end = pos + line.length;
-    if (line.trim() && !/^\s*#/.test(line)) {
-      if (/^(\s|\|)/.test(line) && out.length) out[out.length - 1].end = end;
-      else out.push({ from: pos + line.length - line.trimStart().length, end });
-    }
-    pos = end + 1;
+  for (const { 0: line, index } of src.matchAll(/[^\n]+/g)) {
+    const end = index + line.length;
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (/^(\s|\|)/.test(line) && out.length) out[out.length - 1].end = end;
+    else out.push({ from: end - line.trimStart().length, end });
   }
   return out;
 }
@@ -563,39 +566,47 @@ function readImport(r: Reader): Pick<ImportSt, 'names' | 'path' | 'pathFrom' | '
   const list = [word('a file after import, for example import synths/lead')];
   while (r.ws().eat(',')) list.push(word('a name after ","'));
   r.ws();
-  let names: Spot[] | null = null;
-  let path = list[0];
-  if (r.ch) {
-    const f = word('from');
-    if (f.v !== 'from')
-      r.fail('Put "," between names, then from and the file: import wob, glass from synths/lead', f.from, f.to);
-    names = list;
-    path = word('a file after from');
-  } else if (list.length > 1) r.fail('Expected from and a file after the names');
-  r.ws();
-  if (r.ch) r.fail(`"${r.ch}" does not belong here`);
-  return { names, path: path.v, pathFrom: path.from, pathTo: path.to };
+  const finish = (names: Spot[] | null, path: Spot) => {
+    r.ws();
+    if (r.ch) r.fail(`"${r.ch}" does not belong here`);
+    return { names, path: path.v, pathFrom: path.from, pathTo: path.to };
+  };
+  if (!r.ch) {
+    if (list.length > 1) r.fail('Expected from and a file after the names');
+    return finish(null, list[0]);
+  }
+  const f = word('from');
+  if (f.v !== 'from')
+    r.fail('Put "," between names, then from and the file: import wob, glass from synths/lead', f.from, f.to);
+  return finish(list, word('a file after from'));
 }
 
 const TRACK = /([-!]?)[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/uy;
+
+/** 誤りのある文が決めようとしていた、トラックか定義 */
+function ownerOf(r: Reader): string | null {
+  const track = r.re(TRACK);
+  if (track) return track[2];
+  const kind = r.ws().re(NAME)?.[0];
+  const name = kind && /^(synth|fn|fx)$/.test(kind) && r.ws().re(NAME)?.[0];
+  return name ? `${kind} ${name}` : null;
+}
 
 export function parse(src: string): { statements: Statement[]; errors: LangError[] } {
   const statements: Statement[] = [];
   const errors: LangError[] = [];
   for (const { from, end } of split(src)) {
     const r: Reader = new Reader(src, from, end);
-    let track: string | null = null;
     try {
       const m = r.re(TRACK);
       if (m) {
-        track = m[2];
         const nameFrom = from + m[0].indexOf(m[2]);
         const head = readStack(r);
         const headTo = r.done;
         const stages = readStages(r);
         statements.push({
           type: 'track',
-          name: track,
+          name: m[2],
           mute: m[1] === '-',
           solo: m[1] === '!',
           head,
@@ -610,7 +621,6 @@ export function parse(src: string): { statements: Statement[]; errors: LangError
       const kw = r.name('"name:" or a setting at the start of a line');
       if (kw.v === 'synth' || kw.v === 'fn' || kw.v === 'fx') {
         const n = r.name(`a name after ${kw.v}`);
-        track = `${kw.v} ${n.v}`;
         const params = readParams(r, kw.v !== 'fn');
         r.expect('=', 'in the definition');
         statements.push({
@@ -665,7 +675,7 @@ export function parse(src: string): { statements: Statement[]; errors: LangError
       }
     } catch (e) {
       if (!(e instanceof LangError)) throw e;
-      e.owner = track;
+      e.owner = ownerOf(new Reader(src, from, end));
       errors.push(e);
     }
   }

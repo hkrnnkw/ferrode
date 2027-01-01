@@ -33,24 +33,28 @@ export function* renderSteps(
   const body = bars * program.barSec;
   const least = Math.ceil((body + (tail ?? 2)) * sampleRate);
   const total = tail === null ? Math.ceil((body + LONGEST) * sampleRate) : least;
-  let end = total;
-  let loud = 0;
   const left = new Float32Array(total);
   const right = new Float32Array(total);
-  for (let i = 0, k = 0; i < total; i += BLOCK, k++) {
-    if (k % 64 === 0) {
-      engine.receive(transport.schedule(Math.min(body, (i + BLOCK * 65) / sampleRate)).msg);
-      yield i / total;
+  /** i の手前から to まで、ほとんど音がないか。余韻が残っていれば、すぐに見つかる */
+  const silent = (i: number, to: number): boolean => {
+    for (let j = to - 1; j >= i - sampleRate * 0.5; j--)
+      if (Math.abs(left[j]) + Math.abs(right[j]) > 3e-4) return false;
+    return true;
+  };
+  /** 最後まで計算し、余韻が消えていればそこで終える。戻り値は終わりの位置 */
+  const fill = function* (): Generator<number, number, void> {
+    for (let i = 0, k = 0; i < total; i += BLOCK, k++) {
+      if (k % 64 === 0) {
+        engine.receive(transport.schedule(Math.min(body, (i + BLOCK * 65) / sampleRate)).msg);
+        yield i / total;
+      }
+      const n = Math.min(BLOCK, total - i);
+      engine.process(left.subarray(i, i + n), right.subarray(i, i + n), n);
+      if (tail === null && i >= least && silent(i, i + n)) return i;
     }
-    const n = Math.min(BLOCK, total - i);
-    engine.process(left.subarray(i, i + n), right.subarray(i, i + n), n);
-    if (tail !== null || i < body * sampleRate) continue;
-    for (let j = i; j < i + n; j++) if (Math.abs(left[j]) + Math.abs(right[j]) > 3e-4) loud = j;
-    if (i >= least && i - loud > sampleRate * 0.5) {
-      end = i;
-      break;
-    }
-  }
+    return total;
+  };
+  const end = yield* fill();
   // 待っても消えない余韻は、最後の 2 秒で絞る
   if (tail === null && end === total)
     for (let j = 0, n = Math.min(total, sampleRate * 2); j < n; j++) {

@@ -22,7 +22,7 @@ import {
   trackPlace,
 } from './place.ts';
 import { degreeToMidi, parseScale, SCALES } from './scales.ts';
-import { type Kind, type Word, ofType } from './syntax.ts';
+import { type Kind, type Stage, type Word, ofType } from './syntax.ts';
 import {
   type Entry,
   AMBIENT_WORDS,
@@ -143,6 +143,14 @@ export function soundsAt(a: Analysis, st: TrackLine): Set<string> {
   return new Set(staged.length ? staged.slice(-1) : known(/([\p{L}_][\p{L}\p{N}_]*)/gu));
 }
 
+/** 変換 scale の音階。誤りは別に知らせているので、読めなければ undefined */
+function scaleOf({ args }: Stage) {
+  try {
+    return parseScale(args[0] as Word, args[1] as Word | undefined);
+  } catch {
+    return undefined;
+  }
+}
 /** 並びの中の数字が、どの高さになるか */
 function degreeCard(a: Analysis, st: TrackLine, text: string): Card {
   const t = trackSt(a, st.name);
@@ -154,14 +162,8 @@ function degreeCard(a: Analysis, st: TrackLine, text: string): Card {
       title: text,
       text: `One hit. ${[...sounds].join(', ')} ignores pitch, so every number sounds the same`,
     };
-  let scale = a.program.scale;
   const own = t?.stages.findLast(s => s.name === 'scale');
-  if (own)
-    try {
-      scale = parseScale(own.args[0] as Word, own.args[1] as Word | undefined);
-    } catch {
-      /* 誤りは別に知らせている */
-    }
+  const scale = (own && scaleOf(own)) ?? a.program.scale;
   const v = Number(text);
   const midi = degreeToMidi(v, scale);
   const moved = t?.stages.some(s => ['add', 'oct', 'semi', 'chord'].includes(s.name));
@@ -340,25 +342,23 @@ const funcCard = (a: Analysis, name: string): Card | null =>
 
 /** 式の数字が、どの関数の何番目の引数か */
 function callCard(a: Analysis, d: Definition, pos: number): Card | null {
-  let depth = 0;
-  let index = 0;
-  for (let i = pos - 1; i >= d.body; i--) {
+  /** 閉じていない括弧の位置と、そのすぐ中の区切り */
+  const open: { at: number; marks: string[] }[] = [];
+  for (let i = d.body; i < pos; i++) {
     const c = a.src[i];
-    if (c === ')') depth++;
-    else if (c === ',' && !depth) index++;
-    else if (c === ';' && !depth) return null;
-    else if (c === '(' && depth-- === 0) {
-      const m = /(\|\s*)?([\p{L}_][\p{L}\p{N}_]*)$/u.exec(a.src.slice(d.body, i));
-      if (!m) {
-        depth = 0;
-        continue;
-      } // ただの括弧なら、その外側を見る
-      const c2 = funcCard(a, m[2]);
-      const params = a.words.fn.get(m[2])?.params ?? funcParams(m[2]);
-      return c2 && { ...c2, at: params[index + (m[1] ? 1 : 0)]?.name };
-    }
+    if (c === '(') open.push({ at: i, marks: [] });
+    else if (c === ')') open.pop();
+    else if (c === ',' || c === ';') open.at(-1)?.marks.push(c);
   }
-  return null;
+  const named = open.map(o => /(\|\s*)?([\p{L}_][\p{L}\p{N}_]*)$/u.exec(a.src.slice(d.body, o.at)));
+  const k = named.findLastIndex(m => m); // ただの括弧なら、その外側を見る
+  const call = named[k];
+  const marks = open.slice(k).flatMap(o => o.marks);
+  if (!call || marks.includes(';')) return null;
+  const [, pipe, name] = call;
+  const card = funcCard(a, name);
+  const params = a.words.fn.get(name)?.params ?? funcParams(name);
+  return card && { ...card, at: params[marks.length + (pipe ? 1 : 0)]?.name };
 }
 
 /** pos の言葉が書かれている所。{ file, from, to } か null。file が null なら main */

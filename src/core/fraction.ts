@@ -55,21 +55,18 @@ function make(n: number, d: number): Fraction {
   return new Fraction(n / g, d / g);
 }
 
-/** 連分数展開による近似 */
+/** 連分数展開による近似。h1/k1 が一つ前、h0/k0 が二つ前の分数 */
 function approximate(x: number, maxDen = 100000): Fraction {
   const sign = x < 0 ? -1 : 1;
-  x = Math.abs(x);
-  let [h0, k0, h1, k1, r] = [0, 1, 1, 0, x];
-  for (let i = 0; i < 24; i++) {
+  const expand = (r: number, h0: number, k0: number, h1: number, k1: number, left: number): Fraction => {
     const a = Math.floor(r);
     const h2 = a * h1 + h0;
     const k2 = a * k1 + k0;
-    if (k2 > maxDen) break;
-    [h0, k0, h1, k1] = [h1, k1, h2, k2];
-    if (r - a < 1e-10) break;
-    r = 1 / (r - a);
-  }
-  return new Fraction(sign * h1, k1);
+    if (!left || k2 > maxDen) return new Fraction(sign * h1, k1);
+    if (r - a < 1e-10) return new Fraction(sign * h2, k2);
+    return expand(1 / (r - a), h1, k1, h2, k2, left - 1);
+  };
+  return expand(Math.abs(x), 0, 1, 1, 0, 24);
 }
 
 /** 数値・分子分母から作る */

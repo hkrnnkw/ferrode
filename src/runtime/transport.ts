@@ -78,22 +78,21 @@ export class Transport {
 
   /** 時刻 sec に鳴っている Program と、曲の中の位置。音がまだ届いていないうちは、始める位置 */
   heard(sec: number): { program: Program; pos: number } {
-    let p = this.parts[0];
-    for (const q of this.parts) if (q.sec <= sec) p = q;
-    let pos = p.from.valueOf() + Math.max(0, sec - p.sec) / p.program.barSec;
-    if (p.loop && pos >= p.loop[1]) pos = p.loop[0] + ((pos - p.loop[0]) % (p.loop[1] - p.loop[0]));
+    const p = this.parts.findLast(q => q.sec <= sec) ?? this.parts[0];
+    const along = p.from.valueOf() + Math.max(0, sec - p.sec) / p.program.barSec;
+    const pos = p.loop && along >= p.loop[1] ? p.loop[0] + ((along - p.loop[0]) % (p.loop[1] - p.loop[0])) : along;
     return { program: p.program, pos };
   }
 
   /** まだ始まっていない部分を取り除いて、その始まりと Program を返す */
   private recall(): { at: Fraction | null; program: Program } {
-    let at: Fraction | null = null;
+    const cut: Fraction[] = [];
     const program = this.current.program;
     while (this.parts.length > 1 && this.cursor.le(this.current.cycle)) {
-      at = this.current.cycle;
+      cut.push(this.current.cycle);
       this.parts.pop();
     }
-    return { at, program };
+    return { at: cut.at(-1) ?? null, program };
   }
 
   /** at から program を鳴らす。繰り返しの外にいれば、次の小節の頭で繰り返しの頭へ移る */
@@ -120,10 +119,9 @@ export class Transport {
 
   /** when: 'bar' = 次の小節の頭、'now' = 予定済みの分が終わりしだい。戻り値は、差し替わる位置 */
   swap(program: Program, when: 'bar' | 'now' = 'bar'): Fraction {
-    let at = when === 'bar' ? ceil(this.cursor) : this.cursor;
+    const want = when === 'bar' ? ceil(this.cursor) : this.cursor;
     const old = this.recall();
-    if (old.at?.lt(at)) at = old.at;
-    return this.place(program, at).from;
+    return this.place(program, old.at?.lt(want) ? old.at : want).from;
   }
 
   /** 演奏したまま、繰り返しを変える。いまの小節が範囲の中なら、音はそのまま続く */
@@ -150,8 +148,8 @@ export class Transport {
       const part = this.parts[i];
       const next = this.parts[i + 1];
       const { program, loop } = part;
-      let to = F(Math.floor((part.cycle.valueOf() + (until - part.sec) / program.barSec) * GRID), GRID);
-      if (next) to = min(to, next.cycle);
+      const reach = F(Math.floor((part.cycle.valueOf() + (until - part.sec) / program.barSec) * GRID), GRID);
+      const to = next ? min(reach, next.cycle) : reach;
       do {
         const m = this.pos(this.cursor, part);
         const at = (c: Fraction) => this.cursor.add(c.sub(m)); // 曲の中の位置から cycle へ

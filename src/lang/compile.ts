@@ -1,5 +1,6 @@
 // 構文木を、時間について問い合わせのできる Program に変える。
 
+import { counter } from '../core/counter.ts';
 import * as P from '../core/pattern.ts';
 import { build } from './build.ts';
 import { type Files, type Modules, BUILTIN, define, link, NONE, pointOut, reached } from './modules.ts';
@@ -88,9 +89,8 @@ const isBus = ({ head }: TrackSt) =>
 
 function makeTrack(st: TrackSt, shared: SharedCx): Track {
   const { name, mute, solo } = st;
-  let k = seedOf(name);
   const route: Route = { fx: [], sends: [], to: null, level: 1, duck: null };
-  const cx: TrackCx = { ...shared, name, seed: () => k++, route };
+  const cx: TrackCx = { ...shared, name, seed: counter(seedOf(name)), route };
   const bus = isBus(st);
   if (bus && solo)
     throw new LangError('A bus cannot be soloed. Put ! on the tracks that feed it', st.from, st.nameFrom);

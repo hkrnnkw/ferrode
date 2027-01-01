@@ -5,6 +5,7 @@
 //   状態 … self・mem・delay の記憶は、呼び出した箇所ごとに別々に持つ
 //   再帰 … 禁止。記憶の大きさが、音を鳴らす前に決まらなくなるため
 
+import { counter } from '../core/counter.ts';
 import { type Part, isPart, PART_NAMES, PARTS } from '../dsp/parts.ts';
 import type { Body, Expr } from '../dsp/protocol.ts';
 import { LangError, suggest } from './parser.ts';
@@ -25,11 +26,11 @@ export interface FnDef {
 }
 export type Fns = Map<string, FnDef | Broken>;
 
-export const digest = (s: string): string => {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
-  return h.toString(36);
-};
+export const digest = (s: string): string =>
+  s
+    .split('')
+    .reduce((h, c) => (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0, 5381)
+    .toString(36);
 
 /** どこでも使える名前。freq と vel は発音ごとに決まるので fx にはなく、in は fx にしかない */
 const AMBIENT = ['freq', 'vel', 't', 'sr', 'pi', 'bar', 'beat', 'pos'];
@@ -44,14 +45,22 @@ const ambient = (scope: Scope, name: string) => !scope.own.has(name);
 
 export const defineFn = (st: DefSt, home: Fns): FnDef => ({ name: st.name, params: st.params, raw: st.body, home });
 
+/** 自分の 1 つ前の結果(self)を使う式か。呼んだ fn の本体の self は、その fn のもの */
+const feeds = (e: Expr): boolean =>
+  e.op === 'let'
+    ? e.binds.some(b => feeds(b.expr)) || feeds(e.body)
+    : e.op === 'var'
+      ? e.v === 'self'
+      : 'args' in e && e.args.some(feeds);
+
 /** 名前をすべて解決した本体を返す */
 export function resolveBody(
   st: Pick<DefSt, 'type' | 'name' | 'nameFrom' | 'nameTo' | 'params' | 'body'>,
   table: Fns,
 ): Body {
-  let nodes = 0;
+  const nodes = counter(1);
   const tick = (from: number, to: number) => {
-    if (++nodes > MAX_NODES)
+    if (nodes() > MAX_NODES)
       throw new LangError(
         `The expression is too large (over ${MAX_NODES} parts once functions are expanded)`,
         from,
@@ -60,7 +69,6 @@ export function resolveBody(
   };
 
   const body = (raw: RawExpr, params: Param[], stack: FnDef[], fns: Fns): Body => {
-    let feeds = false;
     const check = (name: string, from: number, to: number) => {
       if (name === 'self')
         throw new LangError('"self" means the result one sample ago, so it cannot be used as a name', from, to);
@@ -83,10 +91,7 @@ export function resolveBody(
           return { op: 'let', binds, body: walk(e.body, inner) };
         }
         case 'name':
-          if (e.v === 'self') {
-            feeds = true;
-            return { op: 'var', v: 'self' };
-          }
+          if (e.v === 'self') return { op: 'var', v: 'self' };
           if (st.type === 'fx' && ambient(scope, e.v) && (e.v === 'freq' || e.v === 'vel'))
             throw new LangError(
               `${e.v} does not work inside fx, because fx apply to the whole track rather than to one note`,
@@ -175,7 +180,7 @@ export function resolveBody(
     const names = params.map(p => p.name);
     const scope = scopeOf([...AMBIENT, ...(st.type === 'fx' && !stack.length ? ['in'] : []), ...names], names);
     const out = walk(raw, scope);
-    return { feeds, body: out };
+    return { feeds: feeds(out), body: out };
   };
   const self = st.type === 'fn' ? table.get(st.name) : undefined;
   return body(st.body, st.params, self && !self.broken ? [self] : [], table);
