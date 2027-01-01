@@ -1,21 +1,17 @@
-# check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る。
-# main では、どちらも通ったら publish が GitHub Pages に公開する
+# check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る
 name: check
 
 on:
   pull_request:
   push:
     branches: [main]
-  # 公開をやり直すときに使う。済んだ実行の Re-run all jobs では、公開するものが二重になって失敗する
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: check-${{ github.ref }}
-  # main は、公開の途中で止めない
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -42,11 +38,6 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build
-      # 公開するのは、ここで組み立てたもの
-      - uses: actions/upload-pages-artifact@v5
-        if: ${{ github.ref == 'refs/heads/main' && matrix.node == 24 }}
-        with:
-          path: dist
 
   screen:
     runs-on: ubuntu-latest
@@ -73,19 +64,3 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-
-  publish:
-    if: ${{ github.ref == 'refs/heads/main' }}
-    needs: [check, screen]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # 公開の権限は、このジョブにだけ渡す。ここでは、リポジトリのコードも依存も動かさない
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v5
