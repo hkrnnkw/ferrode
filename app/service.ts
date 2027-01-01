@@ -92,11 +92,11 @@ function headersOf(l: Link): Record<string, string> {
     : { authorization: `Bearer ${l.key}` };
 }
 async function call(l: Link, path: string, init: RequestInit): Promise<Response> {
-  const r = await fetch(addressOf(l, path), { ...init, headers: { ...headersOf(l), ...init.headers } }).catch(
-    (e: unknown) => {
-      throw init.signal?.aborted ? e : new Fault('unreachable');
-    },
-  );
+  const headers = { ...headersOf(l), ...init.headers };
+  // 書かれた提供元とは別の所へ、キーや曲の文字を転送しない
+  const r = await fetch(addressOf(l, path), { ...init, headers, redirect: 'error' }).catch((e: unknown) => {
+    throw init.signal?.aborted ? e : new Fault('unreachable');
+  });
   if (r.ok) return r;
   // Google は、通らないキーにも 400 を返す
   const text = await r.text().catch(() => '');

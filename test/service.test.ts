@@ -1,5 +1,8 @@
 import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { type Link, faultOf, models, probe, sampler } from '../app/service.ts';
 
 const link = (service: string, more: Partial<Link> = {}): Link => ({
@@ -14,6 +17,7 @@ interface Call {
   headers: Record<string, string>;
   body: { model: string; stream: boolean; max_tokens?: number } | null;
 }
+const real = globalThis.fetch;
 /** 提供元のまね。頼まれたことを残す */
 function serve(t: TestContext, reply: () => Response): Call[] {
   const calls: Call[] = [];
@@ -144,6 +148,20 @@ test('キーは、https か、この端末の中にだけ送る', async t => {
   assert.equal(await code(ask(link('other', { base: 'http://localhost:1', key: '' }))), null);
   assert.equal(calls[3].headers.authorization, undefined);
 });
+test('別の所へ移すと言われても、曲とキーを送り直さない', async t => {
+  t.mock.method(globalThis, 'fetch', real); // ほかのテストの偽物が残っていても、本物で確かめる
+  const got: string[] = [];
+  const server = createServer((req, res) => {
+    got.push(req.url ?? '');
+    res.writeHead(307, { location: '/elsewhere' }).end();
+  }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  assert.equal(await code(ask(link('other', { base }))), 'unreachable');
+  assert.deepEqual(got, ['/v1/chat/completions']);
+});
+
 test('モデルの一覧と、つながるかの確かめ', async t => {
   serve(t, () => Response.json({ data: [{ id: 'models/a' }, { id: 'b' }, {}] }));
   assert.deepEqual(await models(link('google'), signal), ['a', 'b']);
