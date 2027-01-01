@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  # リリースはタグが違っても、一つずつ順に出す
+  # リリースはタグが違っても同時には出さない。待っている間に次が来たら、前のものは飛ばす
   group: check-${{ github.event_name == 'release' && 'release' || github.ref }}
   # stg と prod は、公開の途中で止めない
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -98,7 +98,6 @@ jobs:
       url: ${{ steps.deploy.outputs.url }}
     # Checks の一覧に、環境の名前で様子を出す。preview のアドレスは、プルリクエストにも書く
     permissions:
-      contents: read
       statuses: write
       pull-requests: write
     env:
@@ -111,11 +110,11 @@ jobs:
       # タグはどのコミットにも付けられるので、stg で見ていないものが本番に出ないようにする
       - if: ${{ github.event_name == 'release' }}
         run: |
-          place=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$COMMIT" --jq .status)
-          case "$place" in
-            identical | behind) ;;
-            *) echo '::error::main にないコミットなので、本番には出しません'; exit 1 ;;
-          esac
+          staged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/status" --jq '.statuses[] | select(.context == "stg") | .state')
+          if [ "$staged" != success ]; then
+            echo '::error::stg に公開されていないコミットなので、本番には出しません。stg への公開がまだ途中なら、済んでからやり直してください'
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
       - run: >-
