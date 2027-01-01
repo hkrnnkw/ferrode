@@ -1,4 +1,4 @@
-# 開いたプルリクエストの担当者を、リポジトリの持ち主にする
+# 開いたプルリクエストの担当者を、その作成者にする
 name: assign
 
 # フォークからのプルリクエストにも書き込めるように pull_request_target を使う。
@@ -15,9 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: gh api "repos/$REPO/issues/$NUMBER/assignees" -f "assignees[]=$OWNER"
+      - run: gh api "repos/$REPO/issues/$NUMBER/assignees" -f "assignees[]=$AUTHOR"
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
-          OWNER: ${{ github.repository_owner }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
