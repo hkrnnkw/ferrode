@@ -544,7 +544,8 @@ export class Magnet implements Frame {
 
   list(): void {
     const names = this.hooks.names();
-    const had = document.activeElement?.closest('.rail') ? document.activeElement.textContent : '';
+    // 焦点のあるボタン。トラックの名前は注文の文字と同じこともあるので、文字では見分けない
+    const had = document.activeElement?.closest<HTMLElement>('.rail [data-key]')?.dataset.key;
     this.tabs.replaceChildren(
       ...[...names, null].map(n => {
         const b = el('button', n ? '' : 'part');
@@ -554,6 +555,7 @@ export class Magnet implements Frame {
           b.append('Part');
           b.title = 'A new part from Claude';
         }
+        b.dataset.key = n === null ? 'part' : `track ${n}`;
         b.setAttribute('aria-pressed', String(n === this.name));
         b.onclick = () => this.show({ name: n });
         return b;
@@ -563,6 +565,7 @@ export class Magnet implements Frame {
     this.chips.replaceChildren(
       ...wishes.map(([label, wish]) => {
         const b = el('button', '', label);
+        b.dataset.key = `ask ${label}`;
         b.setAttribute('aria-pressed', String(this.asked === label && !!this.busy));
         b.onclick = () => this.ask(label, wish);
         return b;
@@ -578,7 +581,7 @@ export class Magnet implements Frame {
     this.seek.setAttribute('aria-pressed', String(!!this.busy));
     if (had)
       [...this.tabs.querySelectorAll('button'), ...this.chips.querySelectorAll('button')]
-        .find(b => b.textContent === had)
+        .find(b => b.dataset.key === had)
         ?.focus({ preventScroll: true });
     this.tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }

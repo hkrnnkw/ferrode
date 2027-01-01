@@ -47,12 +47,19 @@ const pretend = ([A, mode, fine]: [replies: string[], mode: Mode, fine: boolean]
   Object.assign(window, { claude: { use } });
 };
 
-type OpenMagnet = (width: number, height: number, colorScheme: Scheme, mode?: Mode) => Promise<Page>;
+type OpenMagnet = (
+  width: number,
+  height: number,
+  colorScheme: Scheme,
+  mode?: Mode,
+  lang?: 'ja' | 'en',
+) => Promise<Page>;
 export const test = base.extend<{ openMagnet: OpenMagnet }>({
   openMagnet: async ({ open }, use) => {
-    await use((width, height, colorScheme, mode = 'ok') =>
+    await use((width, height, colorScheme, mode = 'ok', lang) =>
       open(width, height, colorScheme, {
         host: 'ferrode.localhost',
+        lang,
         before: async p => {
           await p.addInitScript(pretend, [REPLIES, mode, !!process.env.FINE] as [string[], Mode, boolean]);
         },
