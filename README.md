@@ -72,18 +72,18 @@ mimium-rs(4.2.0)のソースとテスト、SuperCollider の公式ヘルプの�
 実装は TypeScript です。Node は型を外して `.ts` をそのまま動かし、`serve` も型を外してブラウザへ渡すので、書きながら試すときに組み立ては要りません。型は消すだけで済む書き方に限っています(`enum` などは使わない)。
 
 ```bash
-npm install        # 型の検査と組み立てに使う 道具を入れる
-npm run types      # 型の検査
-npm run lint       # 型の検査では分からない誤り(await の付け忘れなど)を調べる
-npm run format     # 書き方をそろえる
-npm test           # 言語・音・画面の部品のテスト
-npm run check:ui   # 画面の検査。初めに一度 npx playwright install chromium でブラウザを入れる
-npm run build      # dist/ に .js の一式を作る。静的なサーバーに置くだけで動く
+pnpm install    # 型の検査と組み立てに使う 道具を入れる
+pnpm types      # 型の検査
+pnpm lint       # 型の検査では分からない誤り(await の付け忘れなど)を調べる
+pnpm format     # 書き方をそろえる
+pnpm test       # 言語・音・画面の部品のテスト
+pnpm check:ui   # 画面の検査。初めに一度 pnpm exec playwright install chromium でブラウザを入れる
+pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置くだけで動く
 ```
 
-プルリクエストでは、全部が GitHub Actions で走ります。画面の検査は、`npm run check:ui -- -g 名前` で一部だけ走らせることもできます。
+プルリクエストでは、全部が GitHub Actions で走ります。画面の検査は、`pnpm check:ui -g 名前` で一部だけ走らせることもできます。
 
-でたらめな入力で落ちないかは、ふだん毎回同じ入力で試します。`FUZZ=10 npm test` とすると、毎回違う入力を 10 倍の回数で試します。落ちたときは、短く縮めた入力が表示されます。
+でたらめな入力で落ちないかは、ふだん毎回同じ入力で試します。`FUZZ=10 pnpm test` とすると、毎回違う入力を 10 倍の回数で試します。落ちたときは、短く縮めた入力が表示されます。
 
 ## しくみ
 

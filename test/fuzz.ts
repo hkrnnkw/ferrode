@@ -13,7 +13,7 @@ export const edits = (source: fc.Arbitrary<string>) => fc.array(source, { minLen
 
 /**
  * runs 回試す。ふだんは毎回同じ入力で、結果が変わらない。
- * FUZZ=10 npm test のようにすると、毎回違う入力を 10 倍の回数で試す
+ * FUZZ=10 pnpm test のようにすると、毎回違う入力を 10 倍の回数で試す
  */
 export function holds<T>(runs: number, input: fc.Arbitrary<T>, check: (input: T) => void): Promise<void> {
   const times = Number(process.env.FUZZ ?? 0);

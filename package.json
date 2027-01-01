@@ -8,6 +8,7 @@
   "bin": {
     "ferrode": "bin/ferrode.ts"
   },
+  "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=22.18"
   },

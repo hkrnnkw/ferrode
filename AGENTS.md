@@ -26,9 +26,9 @@
 
 ## 確かめ方
 
-- 型・lint・書き方・テストは、Claude Code では手を止めるたびに自動で走る(`scripts/check-on-stop.ts`)。ほかの道具では `npm run types && npm run lint && npm run format:check && npm test` を自分で走らせる
-- 画面(`app/`、`index.html`)を変えたら `npm run check:ui` も走らせる。約 1 分かかる。自動では走らない
-- 構文や音の部品を足したら、`FUZZ=10 npm test` で、ふだんと違う入力も試す
+- 型・lint・書き方・テストは、Claude Code では手を止めるたびに自動で走る(`scripts/check-on-stop.ts`)。ほかの道具では `pnpm types && pnpm lint && pnpm format:check && pnpm test` を自分で走らせる
+- 画面(`app/`、`index.html`)を変えたら `pnpm check:ui` も走らせる。約 1 分かかる。自動では走らない
+- 構文や音の部品を足したら、`FUZZ=10 pnpm test` で、ふだんと違う入力も試す
 - 検査が落ちたら、飛ばしたり、時間や基準をゆるめたりせずに原因を調べる。たまにしか落ちない検査も、アプリの不具合を見つけていることがある
 
 ## 先に利用者へ確かめること
