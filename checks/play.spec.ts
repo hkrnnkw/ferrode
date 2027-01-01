@@ -108,3 +108,69 @@ test('音声の出口は、準備の間に何度押しても一つ', async ({ op
   const count = await p.evaluate(() => (window as unknown as { outputs: { count: number } }).outputs.count);
   check(count).toBe(1);
 });
+
+test('音声エンジンが止まったら知らせ、もう一度押せば新しく作って鳴らす', async ({ open }) => {
+  const p = await open(1280, 860, 'light', {
+    lang: 'en',
+    before: async p => {
+      await slowly(0)(p);
+      await p.addInitScript(() => {
+        window.AudioWorkletNode = class extends AudioWorkletNode {
+          constructor(...a: ConstructorParameters<typeof AudioWorkletNode>) {
+            super(...a);
+            Object.assign(window, { engine: this });
+          }
+        };
+      });
+    },
+  });
+  const count = () => p.evaluate(() => (window as unknown as { outputs: { count: number } }).outputs.count);
+  await p.click('#play');
+  await check.poll(() => clocks(p)).toBe(1);
+  await p.evaluate(() =>
+    (window as unknown as { engine: AudioWorkletNode }).engine.dispatchEvent(new Event('processorerror')),
+  );
+  await check(msg(p)).toHaveText(/internal error/);
+  await check(p.locator('#play')).toHaveAttribute('aria-label', 'Play');
+  check(await clocks(p), '演奏の時計も止まる').toBe(0);
+  await p.click('#play');
+  await check.poll(() => clocks(p), 'もう一度鳴る').toBe(1);
+  check(await count(), '音声の出口を作り直す').toBe(2);
+});
+
+test('止まっている間は譜面を描き直さず、変わったときだけ描く', async ({ open }) => {
+  const p = await open(1280, 860, 'light', {
+    before: async p => {
+      await p.addInitScript(() => {
+        const drawn = { count: 0 };
+        Object.assign(window, { drawn });
+        const proto = CanvasRenderingContext2D.prototype;
+        proto.clearRect = new Proxy(Reflect.get(proto, 'clearRect') as () => void, {
+          apply: (f, self, args) => {
+            drawn.count++;
+            Reflect.apply(f, self, args);
+          },
+        });
+      });
+    },
+  });
+  /** f をしてから落ち着くまでに描いた回数 */
+  const draws = async (f: () => Promise<unknown>) => {
+    const count = () => p.evaluate(() => (window as unknown as { drawn: { count: number } }).drawn.count);
+    await W(p, 300);
+    const was = await count();
+    await f();
+    await W(p, 500);
+    return (await count()) - was;
+  };
+  check(await draws(() => Promise.resolve()), '何もしなければ描かない').toBe(0);
+  const acts: [string, () => Promise<unknown>][] = [
+    ['消音', () => p.click('#lanes .mute')],
+    ['ループ', () => p.click('#loop .again')],
+    ['明暗', () => p.emulateMedia({ colorScheme: 'dark' })],
+    ['窓の幅', () => p.setViewportSize({ width: 1000, height: 860 })],
+    ['反映', async () => (await code(p).fill('solo: 0 | pluck\n\n'), p.click('#apply'))],
+  ];
+  for (const [name, f] of acts) check(await draws(f), name).toBeGreaterThan(0);
+  check(await draws(() => p.click('#play')), '鳴っている間は描き続ける').toBeGreaterThan(5);
+});

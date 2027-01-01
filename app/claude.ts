@@ -22,5 +22,15 @@ declare global {
 export const codeOf = (e: unknown): string | undefined => (e as { code?: string } | null | undefined)?.code;
 export const messageOf = (e: unknown): string => (e as Error | null | undefined)?.message ?? String(e);
 
+/** ページの側から借りたもの。貸してもらえなければ null */
+export const borrow = async <T>(asked: Promise<T | null> | undefined): Promise<T | null> => {
+  try {
+    return (await asked) ?? null;
+  } catch (e) {
+    console.warn(e);
+    return null;
+  }
+};
+
 /** 手元ではなく、どこかに置いたものを開いているか */
 export const hosted = (): boolean => !['localhost', '127.0.0.1'].includes(location.hostname);

@@ -4,7 +4,7 @@ import { type Example, EXAMPLES } from '../examples/index.ts';
 import type { OnBroken } from '../src/dsp/protocol.ts';
 import type { Program } from '../src/lang/program.ts';
 import { bundle, unbundle } from './bundle.ts';
-import { type Downloads, hosted, messageOf } from './claude.ts';
+import { type Downloads, borrow, hosted, messageOf } from './claude.ts';
 import { $, el } from './dom.ts';
 import { exportWav, exportZip } from './export.ts';
 import type { Kept } from './files.ts';
@@ -103,7 +103,8 @@ export class Menu {
   /** claude.ai のページで、保存先を借りる */
   private borrow(): void {
     document.body.classList.toggle('no-save', !!window.claude); // ふつうのサーバーに置いたものなら、そのまま保存できる
-    void window.claude?.use?.('downloads').then(d => {
+    if (!window.claude?.use) return;
+    void borrow(window.claude.use('downloads')).then(d => {
       this.downloads = d;
       document.body.classList.toggle('no-save', !d);
       if (!d) return;

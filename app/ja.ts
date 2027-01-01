@@ -217,6 +217,9 @@ export const JA: Record<string, string> = {
   'to close (hits, steps)': '均等割り (打数, 歩数) の終わりに',
   'Write it as (hits, steps), for example bd(3,8)': '均等割りは (打数, 歩数) の形で書きます。例: bd(3,8)',
   '! goes up to 256': '! の回数は 256 までです',
+  'This is nested more than {0} deep': '入れ子は {0} 段までです',
+  'One line takes up to {0} transforms': '一つの行につなげる変換は {0} 個までです',
+  'One note takes up to {0} of * / ? ( )': '一つの音に付ける * / ? ( ) は {0} 個までです',
   '"{0}" needs a positive number after it': '「{0}」の後には正の数が必要です',
   'A number goes here': 'ここには数が必要です',
   '"{0}" is not closed. Add "{1}"': '「{0}」が閉じられていません。「{1}」が必要です',
@@ -603,6 +606,8 @@ export const JA: Record<string, string> = {
   'Claude is only available when this page is open in Claude':
     'Claude のテイクは、claude.ai でこのページを開いているときに使えます',
   'Applied. Your other edits still wait for Apply': '反映しました。ほかの書きかけは Apply 待ちです',
+  'The sound stopped because of an internal error. Press Play to start again':
+    '内部の誤りで音が止まりました。再生を押すと、もう一度鳴らせます',
   'Could not start audio: {0}': '音声を開始できませんでした: {0}',
   'Exporting {0} bars {1}': '{0} 小節を書き出しています {1}',
   'Exported {0} bars to ferrode.zip, with ferrode.wav inside':

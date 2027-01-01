@@ -124,3 +124,25 @@ test('でたらめな入力でも LangError 以外で落ちない', async () => 
 test('修飾がとても長く続いても読める', () => {
   for (const mark of ['@1', '!1']) assert.deepEqual(compile(`a: bd${mark.repeat(20000)}`).errors, []);
 });
+
+test('深すぎる入れ子と長すぎる連なりは、その行だけの誤りになる', () => {
+  const long = (n: number): [string, string][] => [
+    [`b: ${'['.repeat(n)}x${']'.repeat(n)}`, 'deep'],
+    [`b: ${'['.repeat(n)}`, 'deep'],
+    [`b: bd${' | every 2 (rev'.repeat(n)}${')'.repeat(n)}`, 'deep'],
+    [`synth s = ${'('.repeat(n)}1${')'.repeat(n)}`, 'deep'],
+    [`synth s = ${'-'.repeat(n)}freq`, 'deep'],
+    [`synth s = ${'sin('.repeat(n)}1${')'.repeat(n)}`, 'deep'],
+    [`b: bd${' | rev'.repeat(n)}`, 'transforms'],
+    [`b: bd${'?'.repeat(n)}`, 'One note'],
+    [`b: bd${'*1'.repeat(n)}`, 'One note'],
+  ];
+  for (const [line, why] of long(4000)) {
+    const { errors, program } = compile(`a: bd\n${line}`);
+    assert.equal(errors.length, 1, line.slice(0, 20));
+    assert.match(errors[0].message, new RegExp(why));
+    assert.ok(program.tracks.has('a'), 'ほかの行は鳴る');
+  }
+  for (const [line] of long(90).filter((_, i) => i !== 1))
+    assert.deepEqual(compile(line).errors, [], line.slice(0, 20));
+});

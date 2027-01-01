@@ -142,12 +142,16 @@ export class Score {
   private slots = 0;
   /** 升に入っている小節 */
   private shown: number[] = [];
+  /** 止まっている間に描いた絵の条件。同じなら描き直さない。絵が古くなったら空にする */
+  private drawn = '';
   constructor(canvas: HTMLCanvasElement, list: HTMLElement, press: Press) {
     const g = canvas.getContext('2d');
     if (!g) throw new Error('This browser cannot draw on a canvas');
     this.canvas = canvas;
     this.list = list;
     this.g = g;
+    canvas.addEventListener('contextrestored', () => this.stale());
+    document.fonts?.addEventListener('loadingdone', () => this.stale());
     list.addEventListener('click', e => {
       const b = closest<HTMLButtonElement>(e, 'button');
       if (b) press(b.closest('li')?.dataset.name, b.className, b.value);
@@ -167,10 +171,15 @@ export class Score {
         css.getPropertyValue(`--${k}`).trim(),
       ]),
     );
+    this.stale();
+  }
+  private stale(): void {
+    this.drawn = '';
   }
 
   clear(): void {
     this.trace = null;
+    this.stale();
   }
 
   /** 再生位置が前回から進んだ分だけ、波形を書き足す。描いた所は、次に同じ升へ来るまで動かない */
@@ -226,10 +235,12 @@ export class Score {
     this.canvas.height = h * d;
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
+    this.stale();
   }
 
   /** was は、試聴している間の、元の曲とトラック */
   setProgram(program: Program, chop: Chop, quiet = false, was: Score['was'] = null): void {
+    this.stale();
     this.was = was;
     const tracks = [...program.tracks.values()];
     this.count = tracks.length;
@@ -304,6 +315,8 @@ export class Score {
   ): void {
     const { g, w, h, d, lane, c: ink } = this;
     if (!w || w < 0) return;
+    const view = sound ? '' : [now, loop, mark].join('/');
+    if (view && view === this.drawn) return;
     const slots = w >= 760 ? 4 : w >= 480 ? 3 : 2;
     const px = w / slots;
     const bar = Math.floor(now);
@@ -436,6 +449,7 @@ export class Score {
     g.fillStyle = ink.hot;
     g.fillRect(Math.round(((bar % slots) + now - bar) * px * d) / d, RULER, 4, h);
     if (this.open >= 0) this.strip(now, sound, bars.get(bar) ?? [], span);
+    this.drawn = view;
   }
 
   /** 音 1 つ。c 小節目を left から幅 px に描く */
