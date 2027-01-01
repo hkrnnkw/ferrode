@@ -8,6 +8,7 @@
   "bin": {
     "ferrode": "bin/ferrode.ts"
   },
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=22.18"
   },
@@ -25,7 +26,7 @@
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "fast-check": "5.0.1",
-    "oxlint": "1.100.0",
+    "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
     "prettier": "3.10.3",
     "typescript": "^7.1.2"

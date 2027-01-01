@@ -34,7 +34,7 @@ const memo = resolve(root, git(root, 'rev-parse', '--git-path', 'checked-on-stop
 if (existsSync(memo) && readFileSync(memo, 'utf8') === now) process.exit(0);
 
 if (!existsSync(join(root, 'node_modules'))) {
-  console.error('変更を調べる道具がありません。npm ci で入れてください');
+  console.error('変更を調べる道具がありません。pnpm install で入れてください');
   process.exit(2);
 }
 const run = (name: string, cmd: string, ...args: string[]) =>
@@ -49,10 +49,10 @@ const run = (name: string, cmd: string, ...args: string[]) =>
   });
 const failed = (
   await Promise.all([
-    run('npm run types', 'npm', 'run', '-s', 'types'),
-    run('npm run lint', 'npm', 'run', '-s', 'lint'),
-    run('npm run format:check (npm run format で直る)', 'npm', 'run', '-s', 'format:check'),
-    run('npm test', process.execPath, '--test', '--test-reporter=spec', 'test/*.test.ts'),
+    run('pnpm types', 'pnpm', '-s', 'run', 'types'),
+    run('pnpm lint', 'pnpm', '-s', 'run', 'lint'),
+    run('pnpm format:check (pnpm format で直る)', 'pnpm', '-s', 'run', 'format:check'),
+    run('pnpm test', process.execPath, '--test', '--test-reporter=spec', 'test/*.test.ts'),
   ])
 ).filter(Boolean);
 writeFileSync(memo, now);
