@@ -11,7 +11,8 @@ const tsc = join(root, 'node_modules/typescript/bin/tsc');
 
 await rm(dist, { recursive: true, force: true });
 execFileSync(process.execPath, [tsc, '-p', join(root, 'tsconfig.build.json')], { stdio: 'inherit' });
-for (const f of ['index.html', 'app/style', 'LICENSE']) await cp(join(root, f), join(dist, f), { recursive: true });
+for (const f of ['index.html', 'app/style', 'app/fonts', 'LICENSE'])
+  await cp(join(root, f), join(dist, f), { recursive: true });
 // 画面が読むファイルの写し忘れは、手元のサーバーでは気づけない
 const page = await readFile(join(dist, 'index.html'), 'utf8');
 const lost = [...page.matchAll(/(?:href|src)="(?!https?:|data:|#)([^"]+)"/g)]

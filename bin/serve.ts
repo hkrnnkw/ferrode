@@ -10,6 +10,7 @@ const TYPE: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.ts': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2',
 };
 const OPEN = new Set(['app', 'src', 'examples']);
 

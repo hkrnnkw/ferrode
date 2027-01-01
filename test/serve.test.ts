@@ -1,6 +1,7 @@
 import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +34,24 @@ test('serve は、画面に要るものを渡す', async t => {
   assert.match(js.type ?? '', /javascript/);
   assert.doesNotMatch(js.body, /: Fraction\b/); // 型は外れている
   assert.equal((await get('/examples/index.js')).status, 200);
+});
+
+test('書体は手元のファイルだけで足り、権利の表示が付いている', async t => {
+  const get = await start(t);
+  const css = (await get('/app/style/fonts.css')).body;
+  const urls = [...css.matchAll(/url\('?([^')]+)'?\)/g)].map(m => new URL(m[1], 'http://x/app/style/').pathname);
+  assert.ok(urls.length > 100);
+  for (const path of new Set(urls)) {
+    const { status, type } = await get(path);
+    assert.deepEqual([status, type], [200, 'font/woff2'], path);
+  }
+  const root = new URL('..', import.meta.url);
+  for (const dir of new Set(urls.map(u => u.slice(1, u.lastIndexOf('/')))))
+    assert.match(
+      readFileSync(new URL(`${dir}/OFL.txt`, root), 'utf8'),
+      /^Copyright [^]*SIL OPEN FONT LICENSE Version 1\.1/,
+    );
+  assert.doesNotMatch((await get('/')).body, /<(?:link|script)[^>]*(?:href|src)="https?:/);
 });
 
 test('serve は、画面に要らないものを渡さない', async t => {
