@@ -83,8 +83,9 @@ const PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }
 export const noteToMidi = (l: string, acc: string, o: string) =>
   PC[l.toLowerCase()] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + (Number(o) + 1) * 12;
 
-const DEEP = 100; // 入れ子の深さの限り。深すぎると、読んだ後の計算でスタックがあふれる
-const LONG = 256; // 一つの音に重ねる修飾と、つなげる変換の数の限り
+// 読んだ木が高すぎると、後の計算でスタックがあふれるので、読む段階で止める
+const DEEP = 100; // 括弧の入れ子
+const TALL = 256; // 入れ子と、音に付けた修飾と、つなげた変換や計算を、合わせた高さ
 
 class Reader {
   readonly src: string;
@@ -93,8 +94,10 @@ class Reader {
   /** 空白と注釈を読み飛ばす前と後の位置 */
   tight = 0;
   skipped = -1;
-  /** いま何段目の入れ子か */
+  /** いま何段目の括弧の中か */
   private depth = 0;
+  /** ここまでに読んだ木の高さ。並んだものは、いちばん高いものだけを数える */
+  private height = 0;
   constructor(src: string, pos: number, end: number) {
     this.src = src;
     this.pos = pos;
@@ -140,12 +143,24 @@ class Reader {
   fail(msg: string, from = this.pos, to = from + 1): never {
     throw new LangError(msg, from, Math.min(to, Math.max(this.end, from + 1)));
   }
-  /** 入れ子を一段深く読む。読み損じたら、この Reader はもう使わない */
+  /** 括弧の中を読む。読み損じたら、この Reader はもう使わない */
   nest<T>(read: () => T): T {
     if (++this.depth > DEEP) this.fail(`This is nested more than ${DEEP} deep`);
     const made = read();
     this.depth--;
     return made;
+  }
+  /** 隣と並ぶものを読む。高さは足さず、高いほうをとる */
+  beside<T>(read: () => T): T {
+    const before = this.height;
+    this.height = 0;
+    const made = read();
+    this.height = Math.max(before, this.height);
+    return made;
+  }
+  /** 読んだものを、もう一段包む */
+  wrap(from: number): void {
+    if (++this.height > TALL) this.fail(`Nesting and chaining go up to ${TALL} steps in all`, from, this.pos);
   }
   name(what: string): Spot {
     this.ws();
@@ -193,7 +208,7 @@ function readSeq(r: Reader, stop?: string): Seq {
     }
     if ((c === '.' && !/\d/.test(r.src[r.pos + 1] ?? '')) || c === '~') {
       r.pos++;
-      items.push(...weigh(r, { k: 'rest' }));
+      items.push(...r.beside(() => weigh(r, { k: 'rest' })));
       continue;
     }
     if (c === '_') {
@@ -202,12 +217,14 @@ function readSeq(r: Reader, stop?: string): Seq {
       items[items.length - 1].w += 1;
       continue;
     }
-    const n0 = readAtom(r);
-    if (n0.k === 'range') {
-      for (const v of n0.list) items.push({ node: { k: 'num', v, from: n0.from, to: n0.to }, w: 1 });
-      continue;
-    }
-    items.push(...weigh(r, n0));
+    items.push(
+      ...r.beside(() => {
+        const n0 = readAtom(r);
+        return n0.k === 'range'
+          ? n0.list.map((v): Item => ({ node: { k: 'num', v, from: n0.from, to: n0.to }, w: 1 }))
+          : weigh(r, n0);
+      }),
+    );
   }
   return { k: 'seq', items, from: start, to: r.pos };
 }
@@ -219,8 +236,9 @@ function readMark(r: Reader): ((node: Node) => Partial<Marked>) | null {
   const from = r.pos;
   const k = r.eat('*') ? 'fast' : r.eat('/') ? 'slow' : null;
   if (k) {
-    const arg = readFactor(r);
+    const arg = r.beside(() => readFactor(r));
     const to = r.pos;
+    r.wrap(from);
     return node => ({ node: { k, node, arg, from: node.from, to } });
   }
   if (r.eat('@')) {
@@ -233,32 +251,30 @@ function readMark(r: Reader): ((node: Node) => Partial<Marked>) | null {
   }
   if (r.eat('?')) {
     const m = r.re(NUM);
+    r.wrap(from);
     return node => ({ node: { k: 'prob', node, x: m ? Number(m[0]) : 0.5 } });
   }
   if (!r.eat('(')) return null;
   const args: Node[] = [];
   do {
     r.ws();
-    args.push(readFactor(r));
+    args.push(r.beside(() => readFactor(r)));
     r.ws();
   } while (r.eat(','));
   r.expect(')', 'to close (hits, steps)');
   if (args.length < 2) r.fail('Write it as (hits, steps), for example bd(3,8)', from, r.pos);
+  r.wrap(from);
   return node => ({ node: { k: 'euclid', node, args } });
 }
 /** first に続く修飾をすべて読んで当てる */
 function weigh(r: Reader, first: Node): Item[] {
-  const marks: { mark: NonNullable<ReturnType<typeof readMark>>; layer: number }[] = [];
+  const marks: NonNullable<ReturnType<typeof readMark>>[] = [];
   for (;;) {
-    const from = r.pos;
-    const wraps = !!r.ch && '*/?('.includes(r.ch); // 音を一重包む修飾か。@ と ! は包まない
     const mark = readMark(r);
     if (!mark) break;
-    const layer = (marks.at(-1)?.layer ?? 0) + Number(wraps);
-    if (layer > LONG) r.fail(`One note takes up to ${LONG} of * / ? ( )`, from, r.pos);
-    marks.push({ mark, layer });
+    marks.push(mark);
   }
-  const { node, w, copies } = marks.reduce<Marked>((m, { mark }) => ({ ...m, ...mark(m.node) }), {
+  const { node, w, copies } = marks.reduce<Marked>((m, mark) => ({ ...m, ...mark(m.node) }), {
     node: first,
     w: 1,
     copies: 1,
@@ -290,6 +306,7 @@ function readAtom(r: Reader): Node | Range {
     const body = r.nest(() => readStack(r, CLOSE[open]));
     r.ws();
     if (!r.eat(CLOSE[open])) r.fail(`"${open}" is not closed. Add "${CLOSE[open]}"`, from);
+    r.wrap(from);
     return { k: KIND[open], body, from, to: r.pos };
   }
   const num = r.re(NUM);
@@ -341,7 +358,7 @@ function readStages(r: Reader, stop?: string): Stage[] {
     if (!r.ch || r.ch === stop) return out;
     if (!r.eat('|') && !(stop && !out.length)) r.fail(`"${r.ch}" does not belong here. Transforms are joined with "|"`);
     const n = r.name('a transform or sound after "|"');
-    if (out.length >= LONG) r.fail(`One line takes up to ${LONG} transforms`, n.from, n.to);
+    r.wrap(n.from); // 変換は前の全部を包むので、( ) の中の変換も足していく
     const kinds = entry(STAGES, n.v) ?? ['pat?'];
     const args: Arg[] = [];
     for (const kind of kinds) {
@@ -443,24 +460,32 @@ function readExpr(r: Reader): RawExpr {
   const pipe = (): RawExpr => {
     const first = compare();
     const rest: RawCall[] = [];
-    while (r.ws().eat('|')) rest.push(call(r.name('a function name after "|"')));
+    while (r.ws().eat('|')) {
+      const n = r.name('a function name after "|"');
+      rest.push(r.beside(() => call(n)));
+      r.wrap(n.from);
+    }
     return rest.reduce<RawExpr>((left, c) => ({ ...c, args: [left, ...c.args] }), first);
   };
   const chain = (next: () => RawExpr, ops: Record<string, Operator>) => (): RawExpr => {
     const first = next();
     const rest: [Operator, RawExpr][] = [];
     while (ops[r.ws().ch]) {
+      const from = r.pos;
       const op = ops[r.ch];
       r.pos++;
-      rest.push([op, next()]);
+      rest.push([op, r.beside(next)]);
+      r.wrap(from);
     }
     return rest.reduce((left, [op, right]) => ({ op, args: [left, right] }), first);
   };
   const unary = (): RawExpr => {
     r.ws();
     if (r.ch === '-' && !/[\d.]/.test(r.src[r.pos + 1] ?? '')) {
-      r.pos++;
-      return { op: 'mul', args: [{ op: 'num', v: -1 }, r.nest(unary)] };
+      const from = r.pos++;
+      const arg = r.nest(unary);
+      r.wrap(from);
+      return { op: 'mul', args: [{ op: 'num', v: -1 }, arg] };
     }
     return primary();
   };
@@ -472,9 +497,10 @@ function readExpr(r: Reader): RawExpr {
     if (r.eat('(')) {
       r.ws();
       if (!r.eat(')')) {
-        do args.push(r.nest(pipe));
+        do args.push(r.beside(() => r.nest(pipe)));
         while (r.ws().eat(','));
         r.expect(')', `to close ${n.v}( )`);
+        r.wrap(n.from);
       }
     }
     return { op: 'call', v: n.v, args, from: n.from, to: n.to };
@@ -510,7 +536,7 @@ function readBody(r: Reader): RawExpr {
       break;
     }
     r.pos++;
-    const expr = readExpr(r);
+    const expr = r.beside(() => readExpr(r));
     r.ws();
     if (!r.eat(';'))
       r.fail(
