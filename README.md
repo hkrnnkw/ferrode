@@ -18,7 +18,11 @@ bass: <0 0 3 -2> | beat x.x.x.xx.x.x.x.x | oct -2 | acid | cut sine(200, 1800, 4
 
 ## 動かす
 
-動かすだけなら、Node.js 22.18 以上のほかに入れるものはありません。TypeScript のまま動きます。画面は、Chrome や Edge など Chromium 系のブラウザで開いてください。Firefox と Safari は対象外で、動作を確かめていません。
+**https://hkrnnkw.github.io/ferrode/** を開けば、何も入れずに使えます。画面は、Chrome や Edge など Chromium 系のブラウザで開いてください。Firefox と Safari は対象外で、動作を確かめていません。
+
+### 手元で動かす
+
+Node.js 22.18 以上のほかに入れるものはありません。TypeScript のまま動きます。
 
 エディタを開く(起動したら、ブラウザで http://localhost:4321 を開きます)
 
@@ -74,7 +78,7 @@ pnpm check:ui   # 画面の検査。初めに一度 pnpm exec playwright install
 pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置くだけで動く
 ```
 
-プルリクエストでは、全部が GitHub Actions で走ります。画面の検査は、`pnpm check:ui -g 名前` で一部だけ走らせることもできます。
+プルリクエストでは、全部が GitHub Actions で走ります。`main` に入ったものは、同じ検査を通ってから GitHub Pages に公開されます。画面の検査は、`pnpm check:ui -g 名前` で一部だけ走らせることもできます。
 
 でたらめな入力で落ちないかは、ふだん毎回同じ入力で試します。`FUZZ=10 pnpm test` とすると、毎回違う入力を 10 倍の回数で試します。落ちたときは、短く縮めた入力が表示されます。
 

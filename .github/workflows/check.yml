@@ -1,4 +1,5 @@
-# check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る
+# check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る。
+# main では、どちらも通ったら publish が GitHub Pages に公開する
 name: check
 
 on:
@@ -11,7 +12,8 @@ permissions:
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # main は、公開の途中で止めない
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -38,6 +40,11 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build
+      # 公開するのは、ここで組み立てたもの
+      - uses: actions/upload-pages-artifact@v5
+        if: ${{ github.event_name == 'push' && matrix.node == 24 }}
+        with:
+          path: dist
 
   screen:
     runs-on: ubuntu-latest
@@ -64,3 +71,19 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  publish:
+    if: ${{ github.event_name == 'push' }}
+    needs: [check, screen]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # 公開の権限は、このジョブにだけ渡す。ここでは、リポジトリのコードも依存も動かさない
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
