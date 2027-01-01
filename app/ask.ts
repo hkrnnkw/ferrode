@@ -157,6 +157,17 @@ export const lineOf = (src: string, name: string): string | null => {
 };
 
 /**
+ * 曲の文字が was から now に変わった後の、注釈の行の終わりの位置。at は was の中での位置。
+ * 同じ注釈が並んでいれば、何番目かで見分ける。なくなっていれば null
+ */
+export function follow(was: string, now: string, at: number): number | null {
+  const ends = (src: string, line: string) =>
+    [...src.matchAll(/^.*$/gm)].filter(m => m[0] === line).map(m => m.index + line.length);
+  const line = was.slice(was.lastIndexOf('\n', at - 1) + 1, at);
+  return ends(now, line)[ends(was, line).indexOf(at)] ?? null;
+}
+
+/**
  * テイクを曲へ入れる書き換え [from, to, 文字]。
  * 同じ名前のトラックがあれば置き換え(消音と独奏の印は残す)、なければ after の位置か、最後のトラックの次の行に足す。
  * 場面で鳴らす曲では、いまの場面にも名前を加える

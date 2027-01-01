@@ -1,6 +1,6 @@
 /* 譜面の下。ファイルの木、タブ、入力欄、早見表 */
 main {
-  flex: 1;
+  flex: 1 1 0px; /* 0% だと、#lower の最低の高さに、コード全体の高さが数えられる */
   display: flex;
   min-height: 0;
   background: var(--page);

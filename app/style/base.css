@@ -166,15 +166,21 @@ h1 {
 }
 
 /* 画面の上下。上は譜面か磁石、下はコードと、下の帯と知らせ。分ける割合(--upper)は split.ts が決める。
-   下の帯や知らせが伸びても、縮むのはコードの欄だけで、境は動かない */
+   下の帯や知らせが伸びても、縮むのはコードの欄だけで、境は動かない。窓が低くてコードの欄が尽きたときだけ、上が縮む */
+#halves {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 #score,
 #magnet {
   flex: calc(var(--upper, 0.5) * 100) 1 0;
   min-height: min(200px, 34%);
+  max-height: max(100% - 240px - var(--w), 60% - var(--w));
 }
 #lower {
   flex: calc((1 - var(--upper, 0.5)) * 100) 1 0;
-  min-height: min(240px, 40%);
   display: flex;
   flex-direction: column;
 }

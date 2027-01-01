@@ -3,7 +3,7 @@
 import { analyze } from '../src/lang/assist.ts';
 import type { Files } from '../src/lang/modules.ts';
 import type { Program } from '../src/lang/program.ts';
-import { type Checked, type Take, type Where, checkTake, lean, placeTake, splice } from './ask.ts';
+import { type Checked, type Take, type Where, checkTake, follow, lean, placeTake, splice } from './ask.ts';
 import { type Dot, compare, shape } from './dial.ts';
 import { type Heard, listen } from './ear.ts';
 import { type Box, type Frame, type Point, frameSpan, settleAt, wanted } from './orbit.ts';
@@ -34,6 +34,13 @@ export interface Song {
 /** 円の中心がここまで近づけば、案に重なったとみなす距離 */
 const snapOf = (frame: Frame) => frame.r * 0.55;
 
+/** 円の中心を、動かせる範囲に収める */
+function within({ w, h }: Frame, x: number, y: number): Point {
+  const mx = w / 2 - 40;
+  const my = h / 2 - 40;
+  return [Math.max(-mx, Math.min(mx, x)), Math.max(-my, Math.min(my, y))];
+}
+
 export class Pull {
   private readonly song: Song;
   /** 変奏するトラック。新しいパートなら null */
@@ -50,7 +57,8 @@ export class Pull {
   force: Point = [0, 0];
   /** いまの音の測り */
   private own: Heard | null = null;
-  /** 最後に見た、いまの文 */
+  /** 最後に見た、曲の文字と、いまの文。where.after は、この文字の中での位置 */
+  private src = '';
   private line: string | null = null;
   private memo: { text: string; program: Program } | null = null;
 
@@ -105,11 +113,16 @@ export class Pull {
 
   /* ---------- 円を動かす ---------- */
 
+  /** 舞台の大きさが変わった。寄せ方は変えずに、円を同じ割合の所へ移す。案に重ねた円は、arrange が案と一緒に動かす */
+  refit(was: Frame, now: Frame): void {
+    if (this.top >= 1) return;
+    const [ax, ay] = frameSpan(was);
+    const [bx, by] = frameSpan(now);
+    this.p = within(now, (this.p[0] * bx) / ax, (this.p[1] * by) / ay);
+  }
   /** 円を (x, y) へ。音が変わるなら true */
   move(frame: Frame, x: number, y: number): boolean {
-    const mx = frame.w / 2 - 40;
-    const my = frame.h / 2 - 40;
-    this.p = [Math.max(-mx, Math.min(mx, x)), Math.max(-my, Math.min(my, y))];
+    this.p = within(frame, x, y);
     const snap = snapOf(frame);
     const gap = (t: Placed) => Math.hypot(this.p[0] - t.x, this.p[1] - t.y);
     const hit = this.takes.findIndex(t => gap(t) < snap);
@@ -152,6 +165,7 @@ export class Pull {
     this.name = name;
     this.brief = brief;
     this.where = { after };
+    this.src = this.song.base();
     this.clear(null);
     this.force = [0, 0];
     this.own = null;
@@ -163,9 +177,9 @@ export class Pull {
     this.near = [];
     this.asked = asked;
   }
-  /** いまの曲の中で、案を確かめる */
-  check(take: Omit<Take, 'name'>, src = this.song.base()): Checked | null {
-    return checkTake(src, take, { name: this.name, files: this.song.files(), ...this.where });
+  /** いまの曲の中で、案を確かめる。where は、src の中での差し込む場所 */
+  check(take: Omit<Take, 'name'>, src = this.song.base(), where = this.where): Checked | null {
+    return checkTake(src, take, { name: this.name, files: this.song.files(), ...where });
   }
   /** 変奏するトラックがまだ測れていなければ、測る */
   async hearOwn(): Promise<void> {
@@ -206,8 +220,8 @@ export class Pull {
 
   /* ---------- 曲が変わったとき ---------- */
 
-  /** 変奏していたトラックが、曲からなくなったか */
-  get orphan(): boolean {
+  /** 変奏するトラックの文が、曲から読めないか。なくなったか、書き損じている */
+  get unread(): boolean {
     return !!this.name && !this.lineNow;
   }
   /** 案を、いまの曲に合わせ直す。測り直しが要るなら true */
@@ -215,6 +229,9 @@ export class Pull {
     const src = this.song.base();
     const line = this.lineNow;
     const changed = this.line !== line;
+    const { after } = this.where;
+    if (typeof after === 'number') this.where = { ...this.where, after: follow(this.src, src, after) };
+    this.src = src;
     this.line = line;
     this.takes = this.takes.map(t => ({ ...t, ...this.check(t, src) })).filter(t => t.code !== line);
     return changed && !!this.name && !!line && this.takes.length > 0;

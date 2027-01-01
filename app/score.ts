@@ -259,6 +259,7 @@ export class Score {
     const around = this.canvas.parentElement ?? this.canvas;
     if (!around.clientHeight) return; // 磁石を出していて、見えていない
     const h = Math.max(around.clientHeight, this.top(Math.max(1, this.count)) + OUT);
+    this.canvas.style.height = `${h}px`; // 前の高さのまま幅を測ると、はみ出してスクロールバーの分だけ狭くなる
     const w = around.clientWidth - this.list.offsetWidth;
     const d = devicePixelRatio || 1;
     if (this.w === w && this.h === h && this.d === d) return;

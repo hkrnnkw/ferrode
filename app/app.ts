@@ -428,6 +428,7 @@ new Split($('split'), $('head'), $('lower'), () => {
   // ResizeObserver を待つと、引いている間の一コマごとに絵が遅れる
   score.fit();
   magnet.fit();
+  hints.dismiss();
 });
 
 /** Ctrl と一緒に押すキー。当てはまらなければ undefined */

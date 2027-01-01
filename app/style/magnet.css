@@ -1,7 +1,15 @@
 /* 磁石。いまの音を真ん中に置き、AI の案へ引き寄せる */
 #magnet {
+  --stage: 200px; /* 案が重ならず、円も端まで引ける、舞台の最低の高さ(test/magnet.test.ts が確かめる) */
+  --rail: 51px;
   display: none;
   flex-direction: column;
+  min-height: min(var(--rail) + var(--stage), 100% - 180px);
+}
+@media (max-width: 699px) {
+  #magnet {
+    --stage: 240px;
+  }
 }
 .field #magnet {
   display: flex;
@@ -151,11 +159,18 @@
   background: var(--hot);
   color: var(--on-hot);
 }
-#magnet .stage {
+/* 枠が舞台より低ければ、譜面と同じように縦に送る */
+#magnet .view {
   flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+}
+#magnet .stage {
+  flex: 1 0 var(--stage);
   position: relative;
   overflow: hidden;
-  min-height: 0;
 }
 #magnet canvas {
   position: absolute;

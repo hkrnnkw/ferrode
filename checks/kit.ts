@@ -58,6 +58,31 @@ export const shot = (p: Page, name: string) => p.screenshot({ path: test.info().
 /** 横にはみ出していない */
 export const fits = (p: Page) =>
   check.poll(() => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'はみ出し').toBe(0);
+/** 演奏しながら境の線を step ずつ 20 回動かし、譜面の絵が消えていたコマを返す */
+export const blanks = (p: Page, step: number) =>
+  p.locator('#split').evaluate(async (bar, step) => {
+    const roll = document.querySelector<HTMLCanvasElement>('#roll')!;
+    const y = bar.getBoundingClientRect().top + 1;
+    const send = (type: string, dy: number) =>
+      bar.dispatchEvent(new PointerEvent(type, { clientX: 400, clientY: y + dy, pointerId: 1, bubbles: true }));
+    /** 小節番号の段に、何か描いてあるか */
+    const drawn = () =>
+      roll
+        .getContext('2d')!
+        .getImageData(0, 0, roll.width, 30)
+        .data.some(v => v > 0);
+    bar.setPointerCapture = () => {};
+    send('pointerdown', 0);
+    const out: number[] = [];
+    for (let i = 1; i <= 20; i++) {
+      send('pointermove', i * step);
+      // 絵を描いて、画面に出した後
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
+      if (!drawn()) out.push(i);
+    }
+    send('pointerup', 20 * step);
+    return out;
+  }, step);
 export const example = async (p: Page, name: string) => {
   await p.click('#more');
   await p.click(`#examples button:has-text("${name}")`);

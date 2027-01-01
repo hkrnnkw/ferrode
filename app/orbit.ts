@@ -48,13 +48,15 @@ const reachOf = ({ w, h, small, r }: Frame): Point => [
 ];
 
 /** (x, y) に置いた案の、円と説明が占める範囲。狭い画面では説明を外側の上か下に、ほかでは外側の横に付ける */
-function area({ small, r: radius }: Frame, x: number, y: number, note: string): Box[] {
+function area({ w, small, r: radius }: Frame, x: number, y: number, note: string): Box[] {
   const r = radius + 6;
   const long = [...note].reduce((n, c) => n + (c > '\u2fff' ? 15.5 : 8), 8);
   if (small) {
     const tall = 8 + Math.ceil(long / 124) * 17;
     const disc: Box = [x - r, y - r, x + r, y + r];
-    return [disc, y < 0 ? [x - 66, y - r - tall, x + 66, y - r] : [x - 66, y + r, x + 66, y + r + tall]];
+    const side = w / 2 - 70;
+    const mid = clamp(x, -side, side); // 説明は、左右の端で止まる
+    return [disc, y < 0 ? [mid - 66, y - r - tall, mid + 66, y - r] : [mid - 66, y + r, mid + 66, y + r + tall]];
   }
   const t = r + Math.min(194, long);
   return [[x - (x < 0 ? t : r), y - r, x + (x < 0 ? r : t), y + r]];

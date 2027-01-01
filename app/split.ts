@@ -31,6 +31,7 @@ export class Split {
     this.above = above;
     this.below = below;
     this.changed = changed;
+    bar.addEventListener('mousedown', e => e.preventDefault()); // 引いても、コードの欄から焦点を奪わない
     bar.addEventListener('pointerdown', e => {
       if (e.button) return;
       bar.setPointerCapture(e.pointerId);

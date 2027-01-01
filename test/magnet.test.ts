@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/lang/assist.ts';
-import { lineOf, placeTake, splice } from '../app/ask.ts';
+import { follow, lineOf, placeTake, splice } from '../app/ask.ts';
 import { type Box, frameOf, frameSpan, settleAt } from '../app/orbit.ts';
 import { Pull } from '../app/pull.ts';
 
@@ -110,9 +110,9 @@ test('曲が変われば、同じになった案を外す。トラックが消�
     TAKES.slice(1),
   );
   assert.ok(!pull.rebase());
-  assert.ok(!pull.orphan);
+  assert.ok(!pull.unread);
   song.src = 'b: x x | bd';
-  assert.ok(pull.orphan);
+  assert.ok(pull.unread);
 });
 test('低い舞台でも、案は上下にはみ出さず、中央の円にも互いにも重ならない', () => {
   const notes = ['rolling sixteenths, octave jumps', 'climbing phrygian riff', 'three-three-two', '低く、間を空けて'];
@@ -121,9 +121,16 @@ test('低い舞台でも、案は上下にはみ出さず、中央の円にも�
     [1280, 318],
     [1280, 200],
     [900, 270],
+    [700, 200],
+    [699, 240],
     [390, 420],
+    // 最低の高さ(app/style/magnet.css の --stage)
     [390, 240],
-  ])
+    [320, 240],
+  ]) {
+    const [, room] = frameSpan(frameOf(w, h));
+    assert.ok(room <= h / 2 - 40, `${w}×${h}: 円を上下の端まで引ける`);
+    assert.ok(frameOf(w, h).R <= h / 2 - 46, `${w}×${h}: 中央の円が、上下の言葉にかからない`);
     for (const start of [-1.5, 0, 0.8, 3]) {
       const f = frameOf(w, h);
       const at = `${w}×${h} で ${start} から`;
@@ -143,6 +150,43 @@ test('低い舞台でも、案は上下にはみ出さず、中央の円にも�
           assert.ok(Math.hypot(x - X, y - Y) > f.r * 2, `${at}: 案どうしが重なる`);
       }
     }
+  }
+});
+test('舞台の大きさが変わっても、円は同じ割合の所にいて、外へ出ない', () => {
+  const { pull } = make('a', []);
+  const [x, y] = frameSpan(frame);
+  pull.move(frame, x * 0.5, -y);
+  const low = frameOf(1200, 200);
+  pull.refit(frame, low);
+  const [px, py] = pull.p;
+  assert.ok(py < 0 && py >= -60, `舞台の中: ${py}`);
+  assert.deepEqual(pull.force, [0.5, 1]);
+  pull.move(low, px, py);
+  assert.deepEqual(pull.force, [0.5, 1], 'つかみ直しても、音は同じ');
+});
+test('注釈の後に入れる場所は、ほかの行が増えても減っても付いていく', () => {
+  const was = '# pad\na: 0 | acid\n# pad\nb: x | bd';
+  const second = was.lastIndexOf('# pad') + 5;
+  const at = (now: string, from = second) => {
+    const to = follow(was, now, from);
+    return to === null ? null : `${now.slice(0, to)}@`;
+  };
+  assert.equal(at(was), '# pad\na: 0 | acid\n# pad@');
+  assert.equal(at(`# new\n${was}\n# end`), '# new\n# pad\na: 0 | acid\n# pad@');
+  assert.equal(at(`# new\n${was}`, 5), '# new\n# pad@');
+  assert.equal(at('# pad\nb: x | bd'), null, '二つ目がなくなった');
+  assert.equal(at('# pad, slow\na: 0 | acid\n# pad, slow'), null, '書き直した');
+  assert.equal(at('', 5), null);
+
+  const { song, pull } = make(null, []);
+  song.src = `# pad\n${SRC}`;
+  pull.start(null, 'pad', 5);
+  song.src = `# night song\n\n${song.src}`;
+  pull.rebase();
+  assert.equal(
+    splice(song.src, placeTake(song.src, { name: 'c', code: 'c: 0 | pad' }, pull.where)),
+    `# night song\n\n# pad\nc: 0 | pad\n${SRC}`,
+  );
 });
 test('舞台の大きさが変わって案が動けば、重ねた円も付いていく。つかんでいる間は動かさない', () => {
   const { pull, to } = make('a', TAKES);

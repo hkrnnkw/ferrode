@@ -601,6 +601,8 @@ export const JA: Record<string, string> = {
     '{0} は場面「{1}」では鳴らないので、ここでは聞こえません',
   '{0} is silent in this mix, so you will not hear it here':
     '{0} は消音または独奏のために鳴らないので、ここでは聞こえません',
+  'The line of {0} has an error. Fix it and apply to pull it again':
+    '{0} の行に誤りがあります。直して反映すると、また引けます',
   'Written into the code. Ctrl+Z takes it back': 'コードに入れました。Ctrl+Z で元に戻せます',
   'Applied. Your other edits still wait for Apply': '反映しました。ほかの書きかけは Apply 待ちです',
   'The sound stopped because of an internal error. Press Play to start again':

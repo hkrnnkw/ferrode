@@ -1,7 +1,7 @@
 // 画面の上下: 上の譜面と磁石の切り替え、下に出たままのコード、境の線
 import type { Page } from '@playwright/test';
-import { check, code, example, fits, shot, W } from './kit.ts';
-import { circle, side, test } from './magnet.ts';
+import { blanks, check, code, example, fits, msg, shot, W } from './kit.ts';
+import { circle, done, keep, line, me, seek, side, spark, tags, test } from './magnet.ts';
 
 const bar = (p: Page) => p.locator('#split');
 const height = (p: Page, id: string) => p.locator(id).evaluate(e => e.getBoundingClientRect().height);
@@ -84,30 +84,7 @@ test('境を引いている間も、譜面の絵は途切れない', async ({ op
   const p = await openMagnet(1280, 860, 'light');
   await p.click('#play');
   await W(p, 300);
-  const blank = await bar(p).evaluate(async e => {
-    const roll = document.querySelector<HTMLCanvasElement>('#roll')!;
-    const y = e.getBoundingClientRect().top + 1;
-    const send = (type: string, dy: number) =>
-      e.dispatchEvent(new PointerEvent(type, { clientX: 400, clientY: y + dy, pointerId: 1, bubbles: true }));
-    /** 小節番号の段に、何か描いてあるか */
-    const drawn = () =>
-      roll
-        .getContext('2d')!
-        .getImageData(0, 0, roll.width, 30)
-        .data.some(v => v > 0);
-    e.setPointerCapture = () => {};
-    send('pointerdown', 0);
-    const out: number[] = [];
-    for (let i = 1; i <= 20; i++) {
-      send('pointermove', i * 5);
-      // 絵を描いて、画面に出した後
-      await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
-      if (!drawn()) out.push(i);
-    }
-    send('pointerup', 100);
-    return out;
-  });
-  check(blank, '消えたコマ').toEqual([]);
+  for (const step of [5, -5]) check(await blanks(p, step), `消えたコマ(${step}px ずつ)`).toEqual([]);
 });
 
 test('磁石を出したまま書く・反映する・曲を替える', async ({ openMagnet }) => {
@@ -133,6 +110,121 @@ test('磁石を出したまま書く・反映する・曲を替える', async ({
   await check(p.locator('#magnet'), '曲を替えても磁石のまま').toBeVisible();
   await check(on).not.toHaveText('Part');
 });
+
+const on = (p: Page) => p.locator('#magnet .tabs [aria-pressed=true]');
+
+test('引いている行を書き損じても、案は残り、直せばまた引ける', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'dark', 'ok', 'en');
+  const was = await code(p).inputValue();
+  await spark(p, 'bass').click();
+  await seek(p).click();
+  await done(p);
+  const many = await tags(p).count();
+  check(many).toBeGreaterThan(2);
+  await code(p).fill(was.replace(/^bass: .*$/m, 'bass: <0 0 ('));
+  await p.keyboard.press('Control+Enter');
+  await check(on(p), '書き損じても移らない').toHaveText('bass');
+  await check(tags(p), '案は残る').toHaveCount(many);
+  await side(p, 'up').click();
+  await check(msg(p), '直すまでは引けない').toHaveText(/^The line of bass has an error/);
+  await check(p.locator('#pull')).toBeHidden();
+  await code(p).fill(was);
+  await p.keyboard.press('Control+Enter');
+  await check(on(p)).toHaveText('bass');
+  await check(tags(p), '直しても残る').toHaveCount(many);
+  await W(p, 400);
+  await side(p, 'up').click();
+  await check(line(p), 'また引ける').toHaveText(/^bass: .*(density|toward)/s);
+});
+
+test('注釈から頼んだパートは、書き足した後でも注釈の次に入る。取り消せばパートに戻る', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  const song = '# a warm pad\nkick: x x x x | bd\n';
+  await code(p).fill(song);
+  await code(p).evaluate((c: HTMLTextAreaElement) => c.setSelectionRange(3, 3));
+  await p.keyboard.press('Control+k');
+  await done(p);
+  await code(p).fill(`# night song, second draft\n${song}`);
+  await p.keyboard.press('Control+Enter');
+  await tags(p).first().click();
+  await check(circle(p)).toHaveText('100');
+  await keep(p).click();
+  await check(code(p)).toHaveValue(/^# night song, second draft\n# a warm pad\n\w+: [^]*\nkick: x x x x \| bd\n$/);
+  await check(on(p)).not.toHaveText('Part');
+  await p.keyboard.press('Control+z');
+  await check(code(p)).toHaveValue(`# night song, second draft\n${song}`);
+  await check(on(p), '取り消せばパートに戻る').toHaveText('Part');
+});
+
+test('円を引いたまま境を動かしても、円は舞台の中にいて、音は変わらない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'dark');
+  await p.click('#to-magnet');
+  const [x, y] = await me(p);
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.mouse.move(x + 200, y - 115, { steps: 5 });
+  await p.mouse.up();
+  const was = await line(p).textContent();
+  for (const dy of [-400, 300]) {
+    await pull(p, dy);
+    const [stage, disc] = await Promise.all(
+      ['#magnet .view', '#magnet .me'].map(s =>
+        p.locator(s).evaluate(e => e.getBoundingClientRect().toJSON() as DOMRect),
+      ),
+    );
+    const mid = disc.top + disc.height / 2;
+    check(mid, `${dy}: 円の中心が見えている`).toBeGreaterThan(stage.top);
+    check(mid, `${dy}: 円の中心が見えている`).toBeLessThan(stage.bottom);
+    await check(line(p), `${dy}: 文は同じ`).toHaveText(was ?? '');
+  }
+});
+
+test('境を引いても、書いている所から焦点は移らず、候補は閉じる', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await code(p).fill('');
+  await code(p).pressSequentially('kick: x | ro');
+  await check(p.locator('.offers')).toBeVisible();
+  await pull(p, 90);
+  await check(p.locator('.offers'), '元の場所に残らない').toBeHidden();
+  await check(code(p)).toBeFocused();
+  const was = await bar(p).getAttribute('aria-valuenow');
+  await p.keyboard.press('Enter');
+  await p.keyboard.type('hat');
+  await check(code(p), '続けて打てる').toHaveValue('kick: x | ro\nhat');
+  await check(bar(p), 'Enter で半分に戻らない').toHaveAttribute('aria-valuenow', was ?? '');
+});
+
+for (const [width, height] of [
+  [844, 390],
+  [1280, 420],
+  [375, 553],
+])
+  test(`低い窓でも、知らせは下に切れず、磁石は端まで引ける(${width}×${height})`, async ({ openMagnet }) => {
+    const p = await openMagnet(width, height, 'light');
+    const foot = (name: string) =>
+      check
+        .poll(() => p.locator('footer').evaluate(e => innerHeight - e.getBoundingClientRect().bottom), name)
+        .toBeCloseTo(0, 0);
+    await foot('譜面');
+    await pull(p, 400);
+    await foot('境を下の端まで引く');
+    await bar(p).dblclick({ position: { x: 300, y: 1 } });
+    await p.click('#to-magnet');
+    await foot('磁石');
+    for (const to of ['down', 'up'] as const) {
+      await side(p, to).scrollIntoViewIfNeeded();
+      const hit = await side(p, to).evaluate(e => {
+        const r = e.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
+      });
+      check(hit, `${to} を押せる`).toBe(true);
+    }
+    await circle(p).focus();
+    for (let i = 0; i < 12; i++) await p.keyboard.press('ArrowUp');
+    await check(line(p), '上の端まで引ける').toHaveText(/density 1$/);
+    await foot('下の帯が出ている');
+    await shot(p, 'low');
+  });
 
 test('狭い画面でも、上下に分かれる', async ({ openMagnet }) => {
   const p = await openMagnet(390, 800, 'dark');
