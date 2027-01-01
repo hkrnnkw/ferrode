@@ -74,8 +74,8 @@ body:not(.claude) #lanes .out .spark {
   display: none;
 }
 #lanes .spark[aria-expanded='true'] {
-  background: var(--ai);
-  color: var(--on-ai);
+  background: var(--hot);
+  color: var(--on-hot);
 }
 #lanes .tools {
   flex: 0 0 100%;
@@ -177,15 +177,7 @@ body:not(.claude) #lanes .out .spark {
 }
 #slices i {
   font-style: normal;
-  color: var(--hot);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) #slices i {
-    color: var(--focus);
-  }
-}
-:root[data-theme='dark'] #slices i {
-  color: var(--focus);
+  color: var(--mark);
 }
 #slices button:hover {
   background: color-mix(in srgb, var(--hot) 12%, transparent);

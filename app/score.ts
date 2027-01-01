@@ -158,7 +158,7 @@ export class Score {
     new ResizeObserver(() => this.fit()).observe(canvas.parentElement ?? canvas);
   }
 
-  /** 色は style/base.css に合わせる */
+  /** 色は style/color.css の役割から取る */
   private ink(): void {
     const css = getComputedStyle(document.documentElement);
     this.c = Object.fromEntries(

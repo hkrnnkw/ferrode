@@ -113,12 +113,12 @@
   gap: 9px;
   border: 0;
   border-left: var(--w) solid var(--line);
-  background: var(--ai);
-  color: var(--on-ai);
+  background: var(--hot);
+  color: var(--on-hot);
   font-size: 15px;
 }
 #magnet .rail .seek:hover {
-  background: var(--glow);
+  background: var(--hot-over);
 }
 #magnet .seek[hidden] {
   display: none;
@@ -201,7 +201,7 @@
   display: none;
 }
 #magnet .side[data-n] {
-  color: var(--mine);
+  color: var(--mark);
 }
 #magnet .side[data-n]::after {
   content: attr(data-n);
@@ -251,21 +251,7 @@
   text-underline-offset: 4px;
 }
 #magnet .tag.near {
-  color: var(--mine);
-}
-:root {
-  --mine: #1020c4;
-  --spark: #93a4ff;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --mine: #9cadff;
-    --spark: #2036e0;
-  }
-}
-:root[data-theme='dark'] {
-  --mine: #9cadff;
-  --spark: #2036e0;
+  color: var(--mark);
 }
 
 /* いまの混ざり方を文字にした帯。寄せている間だけ、譜面の側にも出る */
@@ -291,7 +277,7 @@
 }
 #pull mark {
   background: none;
-  color: var(--mine);
+  color: var(--mark);
 }
 #pull button {
   flex: none;
@@ -307,11 +293,11 @@
   gap: 10px;
   border-left: var(--w) solid var(--line);
   font-size: 17px;
-  background: var(--ai);
-  color: var(--on-ai);
+  background: var(--hot);
+  color: var(--on-hot);
 }
 #pull .keep:hover:not(:disabled) {
-  background: var(--glow);
+  background: var(--hot-over);
 }
 #pull button:disabled {
   background: none;

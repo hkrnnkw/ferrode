@@ -1,0 +1,145 @@
+/* 色はすべてここで決める。ほかのファイルは、下の「役割」の名前だけを使う(test/color.test.ts が調べる)。
+   長く見ていられるように、地と文字に純白と純黒は使わない */
+
+/* 色見本。名前の数は明るさ(OKLCH の L × 100)で、系統ごとに色相をそろえてある */
+:root {
+  /* 鉄黒。地・文字・罫線 */
+  --iron-20: #161614;
+  --iron-25: #222220;
+  --iron-30: #2e2e2c;
+  --iron-35: #3b3b38;
+  --iron-40: #484845;
+  --iron-55: #72726f;
+  --iron-73: #a8a8a5;
+  --iron-78: #b7b7b5;
+  --iron-83: #c7c7c4;
+  --iron-88: #d8d8d5;
+  --iron-93: #e8e8e5;
+  /* 青。いま鳴っている所、押す所、選んだ所 */
+  --blue-40: #1122c6;
+  --blue-50: #234be9;
+  /* 霞。鮮やかさを抑えた青。過ぎた音と、暗い地に載せる青い文字 */
+  --mist-50: #4f5ca7;
+  --mist-65: #7989d8;
+  --mist-78: #a1b2ff;
+  /* コードの色分けと、注意・誤り。面には使わない */
+  --green-40: #025449;
+  --green-80: #8bcdbf;
+  --orange-40: #6b3900;
+  --orange-80: #eeae7b;
+  --yellow-40: #5a4400;
+  --yellow-80: #dbba66;
+  --red-40: #861600;
+  --red-80: #ffa28e;
+  /* ガラス。透かして重ねるだけに使う。最後の数は不透明度(%)。純白と純黒(100 と 0)は、ここだけで使う */
+  --iron-93-a70: #e8e8e5b3;
+  --iron-93-a80: #e8e8e5cc;
+  --iron-25-a70: #222220b3;
+  --iron-25-a80: #222220cc;
+  --iron-100-a8: #ffffff14;
+  --iron-100-a18: #ffffff2e;
+  --iron-100-a50: #ffffff80;
+  --iron-100-a70: #ffffffb3;
+  --iron-0-a18: #0000002e;
+  --iron-0-a35: #00000059;
+}
+
+/* 役割。明るい画面 */
+:root {
+  color-scheme: light;
+  /* 地 */
+  --page: var(--iron-88); /* コードを書く面 */
+  --field: var(--iron-83); /* 題字や譜面の奥の面 */
+  --band: var(--iron-78); /* 見出しの帯 */
+  --press: var(--iron-73); /* マウスを重ねた所 */
+  /* 文字と線 */
+  --ink: var(--iron-25); /* 文字。選んだ所の面にも使う */
+  --on-ink: var(--iron-88); /* ink の面に載せる文字 */
+  --soft: var(--iron-40); /* 補足の文字 */
+  --line: var(--iron-25); /* 太い罫線 */
+  --hair: var(--iron-73); /* 細い罫線 */
+  /* 青 */
+  --hot: var(--blue-40); /* 鳴っている所、押すボタン */
+  --hot-over: var(--blue-50); /* hot の面にマウスを重ねたとき */
+  --on-hot: var(--iron-93); /* hot の面に載せる文字 */
+  --mark: var(--blue-40); /* 地の上の青い文字と線。焦点の枠、数値 */
+  --trail: var(--mist-65); /* 鳴り終わった音、未反映の印 */
+  --sound: var(--mist-78); /* 鳴っている文字の下に敷く色 */
+  --spark: var(--mist-78); /* ink の面に載せる青 */
+  /* コードの色分けと知らせ */
+  --verb: var(--green-40); /* 音色と部品の名前 */
+  --key: var(--orange-40); /* tempo や synth などの決まった語 */
+  --warn: var(--yellow-40); /* 注意 */
+  --bad: var(--red-40); /* 誤り */
+  /* ガラス */
+  --milk: var(--iron-93); /* にじみの上にかける乳色 */
+  --deep: var(--iron-35); /* 早見表の奥の題字 */
+  --plate: var(--iron-93-a80); /* 譜面に重ねる札 */
+  --pane: var(--iron-93-a70); /* 浮かぶ窓の面 */
+  --lit: var(--iron-100-a50); /* いまの小節の明るみ */
+  --hi: var(--iron-100-a70); /* 縁の明るい側 */
+  --lo: var(--iron-0-a18); /* 縁の暗い側 */
+}
+/* 役割。暗い画面。端末に合わせるときと、メニューで選んだときの二か所に、同じものを書く */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --page: var(--iron-20);
+    --field: var(--iron-25);
+    --band: var(--iron-30);
+    --press: var(--iron-35);
+    --ink: var(--iron-88);
+    --on-ink: var(--iron-25);
+    --soft: var(--iron-73);
+    --line: var(--iron-55);
+    --hair: var(--iron-35);
+    --hot: var(--blue-50);
+    --hot-over: var(--blue-40);
+    --on-hot: var(--iron-93);
+    --mark: var(--mist-78);
+    --trail: var(--mist-50);
+    --sound: var(--blue-40);
+    --spark: var(--blue-50);
+    --verb: var(--green-80);
+    --key: var(--orange-80);
+    --warn: var(--yellow-80);
+    --bad: var(--red-80);
+    --milk: var(--iron-20);
+    --deep: var(--iron-40);
+    --plate: var(--iron-25-a80);
+    --pane: var(--iron-25-a70);
+    --lit: var(--iron-100-a8);
+    --hi: var(--iron-100-a18);
+    --lo: var(--iron-0-a35);
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: var(--iron-20);
+  --field: var(--iron-25);
+  --band: var(--iron-30);
+  --press: var(--iron-35);
+  --ink: var(--iron-88);
+  --on-ink: var(--iron-25);
+  --soft: var(--iron-73);
+  --line: var(--iron-55);
+  --hair: var(--iron-35);
+  --hot: var(--blue-50);
+  --hot-over: var(--blue-40);
+  --on-hot: var(--iron-93);
+  --mark: var(--mist-78);
+  --trail: var(--mist-50);
+  --sound: var(--blue-40);
+  --spark: var(--blue-50);
+  --verb: var(--green-80);
+  --key: var(--orange-80);
+  --warn: var(--yellow-80);
+  --bad: var(--red-80);
+  --milk: var(--iron-20);
+  --deep: var(--iron-40);
+  --plate: var(--iron-25-a80);
+  --pane: var(--iron-25-a70);
+  --lit: var(--iron-100-a8);
+  --hi: var(--iron-100-a18);
+  --lo: var(--iron-0-a35);
+}

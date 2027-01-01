@@ -1,4 +1,5 @@
 // くり返しと、外観の切り替え
+import { readFileSync } from 'node:fs';
 import { check, code, fits, msg, shot, test, W } from './kit.ts';
 
 test('くり返し: 範囲を選ぶ・広げる・移る・外す', async ({ open }) => {
@@ -73,6 +74,14 @@ test('くり返し: 範囲を選ぶ・広げる・移る・外す', async ({ ope
   await check(msg(p), '同じ小節で外れる').toHaveText('Loop off');
 });
 
+/** 暗い画面の地の色。color.css の色見本から取る */
+const dark = (() => {
+  const css = readFileSync(new URL('../app/style/color.css', import.meta.url), 'utf8');
+  const role = /\[data-theme='dark'\] \{[^}]*--page: var\(--([\w-]+)\)/.exec(css)?.[1];
+  const hex = new RegExp(`--${role}: #(\\w{6});`).exec(css)?.[1] ?? '';
+  return `rgb(${[0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+})();
+
 test('外観: 選んだものが残り、Auto は表示側に従う', async ({ open }) => {
   const p = await open(1280, 900, 'light', { lang: 'en' });
   const theme = () => p.evaluate(() => document.documentElement.dataset.theme ?? null);
@@ -81,7 +90,8 @@ test('外観: 選んだものが残り、Auto は表示側に従う', async ({ o
   await W(p, 150);
   await p.click('#look [value=dark]');
   await check.poll(theme, 'Dark').toBe('dark');
-  await check(p.locator('body'), 'Dark の地の色').toHaveCSS('background-color', 'rgb(22, 22, 21)');
+  await check(p.locator('html'), 'Dark の配色').toHaveCSS('color-scheme', 'dark');
+  await check(p.locator('body'), 'Dark の地の色').toHaveCSS('background-color', dark);
   await shot(p, 'l2');
   await p.reload();
   await W(p, 400);
