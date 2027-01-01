@@ -88,7 +88,7 @@ pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置
 | stg | `main` ブランチ | https://stg.ferrode.pages.dev |
 | preview | `Preview` のラベルを付けたプルリクエスト | `https://<番号>.ferrode.pages.dev` |
 
-本番に出すときは、`main` から `release` へのプルリクエストを作り、検査が通ってからマージします。stg と preview も、アドレスを知っていれば誰でも開けます。ラベルは後から付けても構いません。付いている間は、push するたびに新しくなります。外すと更新が止まりますが、出したものは消えません。フォークと Dependabot のプルリクエストには、preview は出ません。
+本番に出すときは、`main` から `release` へのプルリクエストを作り、検査が通ってからマージします。stg と preview も、アドレスを知っていれば誰でも開けます。ラベルは後から付けても構いません。検査が通ると、Checks の一覧に `preview` が出て、公開の様子とページへのリンクが見えます。付いている間は、push するたびに新しくなります。外すと更新が止まりますが、出したものは消えません。フォークと Dependabot のプルリクエストには、preview は出ません。
 
 公開には、リポジトリの Actions の設定に、変数 `CLOUDFLARE_ACCOUNT_ID` と秘密の値 `CLOUDFLARE_API_TOKEN`(Cloudflare Pages の編集だけを許したもの)が要ります。変数がなければ、検査だけが走ります。
 

@@ -92,8 +92,21 @@ jobs:
     environment:
       name: ${{ github.ref_name == 'release' && 'prod' || github.ref_name == 'main' && 'stg' || 'preview' }}
       url: ${{ steps.deploy.outputs.url }}
+    # Checks の一覧に、環境の名前で様子を出す
+    permissions:
+      statuses: write
+    env:
+      # プルリクエストでは、github.sha は試しにマージしたものを指すので、先頭のコミットを使う
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      STAGE: ${{ github.ref_name == 'release' && 'prod' || github.ref_name == 'main' && 'stg' || 'preview' }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     # 鍵を持つので、ここではリポジトリのコードも依存も動かさない
     steps:
+      - run: >-
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" --silent
+          -f context="$STAGE" -f state=pending -f target_url="$RUN" -f description='Publishing'
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/download-artifact@v8
         with:
           name: site
@@ -109,7 +122,6 @@ jobs:
           PROJECT: ferrode
           # アドレスの頭に付く名前。release だけは、何も付かない
           NAME: ${{ github.event.pull_request.number || (github.ref_name == 'main' && 'stg' || 'release') }}
-          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.jsonl
           WRANGLER_SEND_METRICS: 'false'
         run: |
@@ -127,3 +139,12 @@ jobs:
           if [ "$NAME" = release ]; then url="https://$host"; else url="https://$NAME.$host"; fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        run: |
+          if [ "$RESULT" = success ]; then set -- success "$URL" "Published to ${URL#https://}"; else set -- failure "$RUN" 'Could not publish'; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" --silent \
+            -f context="$STAGE" -f state="$1" -f target_url="$2" -f description="$3"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.deploy.outcome }}
+          URL: ${{ steps.deploy.outputs.url }}
