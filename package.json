@@ -5,11 +5,15 @@
   "type": "module",
   "license": "MIT",
   "private": true,
-  "bin": { "ferrode": "bin/ferrode.js" },
-  "engines": { "node": ">=20" },
+  "bin": {
+    "ferrode": "bin/ferrode.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "start": "node bin/ferrode.js serve",
-    "test": "node --test test/*.test.js",
+    "start": "node --disable-warning=ExperimentalWarning bin/ferrode.ts serve",
+    "test": "node --test test/*.test.ts",
     "check:ui": "node checks/run.mjs"
   }
 }

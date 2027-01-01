@@ -14,14 +14,14 @@ bass: <0 0 3 -2> | beat x.x.x.xx.x.x.x.x | oct -2 | acid | cut sine(200, 1800, 4
   | duck kick 0.5 0.15
 ```
 
-依存パッケージもビルドも不要です。Node.js 20 以上があれば動きます。
+動かすだけなら、Node.js 22.18 以上のほかに入れるものはありません。TypeScript のまま動きます。
 
 ```bash
-node bin/ferrode.js serve
+node bin/ferrode.ts serve
 ```
 
 ```bash
-node bin/ferrode.js render examples/hello.ferrode --bars 8
+node bin/ferrode.ts render examples/hello.ferrode --bars 8
 ```
 
 ```bash

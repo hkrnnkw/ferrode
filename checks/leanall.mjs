@@ -1,7 +1,7 @@
 // 曲例のトラックどうしを半分ずつ混ぜた文(toward)が、どれも案として通る
-import { EXAMPLES } from '../examples/index.js';
-import { analyze } from '../src/lang/assist.js';
-import { lineOf, lean, checkTake } from '../app/ask.js';
+import { EXAMPLES } from '../examples/index.ts';
+import { analyze } from '../src/lang/assist.ts';
+import { lineOf, lean, checkTake } from '../app/ask.ts';
 let n = 0;
 let bad = 0;
 const own = EXAMPLES.map(x => ({ x, pg: analyze(x.code, null, new Map(Object.entries(x.files ?? {}))).program }));

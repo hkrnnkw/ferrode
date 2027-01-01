@@ -1,0 +1,145 @@
+// 構文木を、時間について問い合わせのできる Program に変える。
+
+import * as P from '../core/pattern.ts';
+import { build } from './build.ts';
+import { BUILTIN, define, link, NONE, pointOut, reached } from './modules.ts';
+import { parse, LangError, suggest } from './parser.ts';
+import { Program } from './program.ts';
+import { sortRoutes } from './route.ts';
+import { parseScale } from './scales.ts';
+import { applyStages, seedOf } from './stages.ts';
+
+export { PARAMS } from './modules.ts';
+export { degreeToMidi, parseScale, SCALES } from './scales.ts';
+export { Program };
+export const builtinSynths = BUILTIN.synths;
+export const builtinFns = BUILTIN.fns;
+export const builtinFx = BUILTIN.fx;
+
+/**
+ * ソースを Program にする。誤りのある文だけは前回(prev)の内容を引き継ぐので、
+ * 演奏中に書き損じても音は止まらない。
+ * files は main のほかのファイル(場所 → 文字)。import されているものの誤りも errors に入り、file に場所が付く
+ * @returns {{ program: Program, errors: LangError[], statements: object[], modules: Map }}
+ */
+export function compile(src, prev = null, files = NONE) {
+  const { statements, errors } = parse(src);
+  const of = type => statements.filter(s => s.type === type);
+  const modules = link(files, prev?.modules);
+  const pg = new Program();
+  const defined = define({ statements, errors, prev, get: p => modules.get(p), files });
+  const { failed, attempt, broken, params, own, fns, synths, fx } = defined; // attempt は、投げられた誤りを errors と failed に入れる
+  Object.assign(pg, { fns, synths, fx, params, own, modules });
+
+  for (const st of of('set')) attempt(null, () => applySetting(pg, st));
+
+  const tracks = of('track');
+  const trackNames = new Set([...tracks.map(t => t.name), ...[...failed].filter(f => !/^(synth|fn|fx) /.test(f))]);
+  const buses = new Set([
+    ...tracks.filter(isBus).map(t => t.name),
+    ...[...failed].filter(n => prev?.tracks.get(n)?.bus),
+  ]);
+  const cx = { broken, synths, params, fx, trackNames, buses };
+  for (const st of tracks)
+    attempt(st.name, () => {
+      if (pg.tracks.has(st.name))
+        throw new LangError(
+          `There are two tracks named "${st.name}". Rename one of them`,
+          st.nameFrom,
+          st.nameFrom + st.name.length,
+        );
+      pg.tracks.set(st.name, makeTrack(st, cx));
+    });
+  for (const name of failed) {
+    const old = prev?.tracks.get(name);
+    if (old && !pg.tracks.has(name)) pg.tracks.set(name, { ...old, stale: true });
+  }
+  // 画面の並びが書き損じで入れ替わらないよう、ソースの順にそろえる
+  const order = new Map([
+    ...errors.filter(e => e.owner).map(e => [e.owner, e.from]),
+    ...tracks.map(t => [t.name, t.from]),
+  ]);
+  pg.tracks = new Map([...pg.tracks].sort((a, b) => order.get(a[0]) - order.get(b[0])));
+  attempt(null, () => sortRoutes(pg));
+  pg.anySolo = [...pg.tracks.values()].some(t => t.solo);
+
+  for (const st of of('scene')) attempt(null, () => pg.scenes.set(st.name, membersOf(st, trackNames, buses)));
+  const song = of('song').pop();
+  if (song) attempt(null, () => applySong(pg, song));
+
+  errors.sort((a, b) => a.from - b.from);
+  pointOut(errors, modules);
+  for (const p of reached(statements, modules)) errors.push(...modules.get(p).errors);
+  return { program: pg, errors, statements, modules };
+}
+
+/** 「名前: in」で始まる行か */
+const isBus = ({ head }) =>
+  head.k === 'seq' && head.items.length === 1 && head.items[0].node.k === 'word' && head.items[0].node.v === 'in';
+
+function makeTrack(st, shared) {
+  const { name, mute, solo } = st;
+  let k = seedOf(name);
+  const route = { fx: [], sends: [], to: null, level: 1, duck: null };
+  const cx = { ...shared, name, seed: () => k++, route };
+  const bus = isBus(st);
+  if (bus && solo)
+    throw new LangError('A bus cannot be soloed. Put ! on the tracks that feed it', st.from, st.nameFrom);
+  const pattern = applyStages(bus ? P.silence : build(st.head, 'head', cx), st.stages, cx, true);
+  return { name, pattern, mute, solo, bus, route, synths: cx.synths, stale: false };
+}
+
+/** scene で鳴るトラックの名前。左から順に、足したり(名前)外したり(-名前)する */
+function membersOf(st, trackNames, buses) {
+  const set = new Set();
+  for (const it of st.items) {
+    const names = it.v === 'all' ? [...trackNames] : [it.v];
+    if (it.v !== 'all' && !trackNames.has(it.v))
+      throw new LangError(`No track named "${it.v}"${suggest(it.v, trackNames)}`, it.from, it.to);
+    if (buses.has(it.v))
+      throw new LangError(
+        `${it.v} is a bus, so it keeps working without being in a scene. Put - at the start of its line to stop it`,
+        it.from,
+        it.to,
+      );
+    for (const n of names) it.neg ? set.delete(n) : set.add(n);
+  }
+  return set;
+}
+
+function applySong(pg, song) {
+  const items = song.body.items.map(({ node, w }) => {
+    if (node.k !== 'word')
+      throw new LangError(
+        'song only takes scene names. Give the length in bars: intro@4',
+        node.from ?? song.from,
+        node.to ?? song.to,
+      );
+    if (!pg.scenes.has(node.v))
+      throw new LangError(`No scene named "${node.v}"${suggest(node.v, pg.scenes.keys())}`, node.from, node.to);
+    return [P.pure(node.v, [node.from, node.to]), w];
+  });
+  pg.song = P.alternate(items);
+  pg.songBars = items.reduce((a, [, w]) => a + w, 0);
+}
+
+/** tempo・meter・scale など、曲全体の設定 */
+function applySetting(pg, { key, args }) {
+  const [a, b] = args;
+  const num = (x, lo, hi, what) => {
+    if (typeof x?.v !== 'number')
+      throw new LangError(`${what} must be a number`, x?.from ?? args[0].from, x?.to ?? args[0].to);
+    const v = x.v / (x.den ?? 1);
+    if (!(v >= lo && v <= hi)) throw new LangError(`${what} must be between ${lo} and ${hi}`, x.from, x.to);
+    return v;
+  };
+  if (key === 'tempo') pg.tempo = num(a, 20, 400, 'The tempo');
+  else if (key === 'meter') {
+    if (!a.den) throw new LangError('Write the meter as a fraction: meter 7/8', a.from, a.to);
+    pg.beats = num(a, 0.0625, 8, 'The meter') * 4;
+  } else if (key === 'room') pg.room = num(a, 0, 1, 'The reverb length');
+  else if (key === 'master') pg.master = num(a, 0, 1.5, 'The master volume');
+  else if (key === 'echo')
+    pg.echo = { time: num(a, 0.001, 2, 'The echo time'), feedback: b ? num(b, 0, 0.95, 'The echo repeat') : 0.45 };
+  else if (key === 'scale') pg.scale = parseScale({ ...a, v: String(a.v) }, b);
+}
