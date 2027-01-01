@@ -49,7 +49,7 @@ test('境を引く・半分に戻す・覚えている', async ({ openMagnet }) 
   check(await height(p, '#editor'), '端で余分に引いた分は、溜まらない').toBeGreaterThan(139);
 });
 
-test('譜面は枠いっぱいに伸び、収まらなければ送れる', async ({ openMagnet }) => {
+test('境を動かしても、譜面の行の高さは変わらない', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'dark');
   const size = () =>
     p.evaluate(() => {
@@ -60,10 +60,21 @@ test('譜面は枠いっぱいに伸び、収まらなければ送れる', async
     });
   await code(p).fill('a: 0 3 5 <7 12> | acid\n');
   await p.click('#apply');
+  const row = () =>
+    p
+      .locator('#lanes [data-name]')
+      .first()
+      .evaluate(e => e.getBoundingClientRect().height);
+  const out = () => height(p, '#lanes .out');
+  const was = [await row(), await out()];
+  await pull(p, 100);
+  check([await row(), await out()], '枠が高くなっても同じ').toEqual(was);
   const [box, ...inside] = await size();
-  check(inside, '一つだけでも余らない').toEqual([box, box, box]);
+  check(inside, '升目は枠の下まで続く').toEqual([box, box, box]);
   await example(p, 'Jungle');
-  await pull(p, -120);
+  const many = [await row(), await out()];
+  await pull(p, -220);
+  check([await row(), await out()], '枠が低くなっても同じ').toEqual(many);
   const [low, roll, lanes, all] = await size();
   check([roll, lanes], '並びと絵の高さはそろう').toEqual([all, all]);
   check(all, '低ければ縦に送る').toBeGreaterThan(low);

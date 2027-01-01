@@ -13,7 +13,7 @@ import { tr } from './say.ts';
 // 鳴り終えた小節の升には、その先の小節を入れる。
 
 const RULER = 34; // 小節番号と場面の名前を書く帯の高さ
-const OUT = 64; // いちばん下の、出力の波形を残す帯の高さ。いちばん低いとき
+const OUT = 64; // いちばん下の、出力の波形を残す帯の高さ
 const STRIP = 84; // 切り分けるために開いた帯の高さ
 const FONT = "Archivo, 'Noto Sans JP', sans-serif";
 
@@ -125,6 +125,7 @@ function chopTools({ grids, grid, edited }: Chop): HTMLElement {
 function outRow(quiet: boolean): HTMLElement {
   const li = document.createElement('li');
   li.className = 'out';
+  li.style.height = `${OUT}px`;
   li.append(
     button('spark', { icon: ICONS.spark, text: 'Part', title: 'A new part from the AI' }),
     button('hush', {
@@ -153,11 +154,8 @@ export class Score {
   private readonly cache = new Map<Program, Map<number, Mark[]>>();
   /** 画面の色 */
   private c: Record<string, string> = {};
-  /** トラック 1 つの高さと、出力の波形の高さ。枠が広ければ、同じ割合で伸ばして埋める */
+  /** トラック 1 つの高さ。枠の高さが変わっても変えない */
   private lane = 34;
-  private out = OUT;
-  /** 切り分けの帯。トラックのすぐ下に置く */
-  private slices: HTMLElement | null = null;
   /** 切り分けで開いているトラックの番号。なければ -1 */
   private open = -1;
   private count = 0;
@@ -241,7 +239,7 @@ export class Score {
   /** from 列から to 列までの波形を塗る */
   private wave(t: Trace, from: number, to: number, left: number, step: number, mid: number, color: string): void {
     const { g } = this;
-    const amp = this.out / 2 - 4;
+    const amp = OUT / 2 - 4;
     const y = (v: number) => mid - Math.sign(v) * Math.min(1, Math.abs(v)) ** 0.75 * amp; // 小さい音も見えるように少し持ち上げる
     g.fillStyle = color;
     for (let i = from; i < to; i++)
@@ -256,19 +254,11 @@ export class Score {
     return RULER + i * this.lane + (this.open >= 0 && i > this.open ? STRIP : 0);
   }
 
-  /** 枠の大きさに合わせる。トラックが多くて収まらなければ、縦に送る */
+  /** 枠の大きさに合わせる。行の高さはそのままで、余れば出力の波形の上を空け、収まらなければ縦に送る */
   fit(): void {
     const around = this.canvas.parentElement ?? this.canvas;
     if (!around.clientHeight) return; // 磁石を出していて、見えていない
-    const rows = Math.max(1, this.count);
-    const least = this.count > 7 ? 30 : 38;
-    const rest = RULER + (this.open >= 0 ? STRIP : 0);
-    this.lane = Math.floor(least * Math.max(1, (around.clientHeight - rest) / (rows * least + OUT)));
-    const h = Math.max(around.clientHeight, rest + rows * this.lane + OUT);
-    this.out = h - rest - rows * this.lane;
-    around.style.setProperty('--lane', `${this.lane}px`);
-    around.style.setProperty('--out', `${this.out}px`);
-    if (this.slices) this.slices.style.top = `${this.top(this.open) + this.lane}px`;
+    const h = Math.max(around.clientHeight, this.top(Math.max(1, this.count)) + OUT);
     const w = around.clientWidth - this.list.offsetWidth;
     const d = devicePixelRatio || 1;
     if (this.w === w && this.h === h && this.d === d) return;
@@ -286,8 +276,10 @@ export class Score {
     this.was = was;
     const tracks = [...program.tracks.values()];
     this.count = tracks.length;
+    this.lane = tracks.length > 7 ? 30 : 38;
     this.open = tracks.findIndex(t => t.name === chop.name);
     const around = this.list.parentElement ?? this.list;
+    around.style.setProperty('--lane', `${this.lane}px`);
     around.style.setProperty('--strip', `${STRIP}px`);
     this.list.style.paddingTop = `${RULER}px`;
     this.list.replaceChildren(...tracks.map(t => trackRow(t, chop)), outRow(quiet));
@@ -305,7 +297,7 @@ export class Score {
         ];
       });
     this.index = new Map(tracks.map((t, i) => [t.name, i]));
-    this.slices = chop.box;
+    chop.box.style.top = `${this.top(this.open) + this.lane}px`;
     this.fit();
   }
 
@@ -360,7 +352,7 @@ export class Score {
     const slots = w >= 760 ? 4 : w >= 480 ? 3 : 2;
     const px = w / slots;
     const bar = Math.floor(now);
-    const foot = h - this.out;
+    const foot = h - OUT;
     if (this.slots !== slots) {
       this.slots = slots;
       this.clear();
@@ -480,7 +472,7 @@ export class Score {
   /** いちばん下の、出力の波形。いまの小節で鳴った所までを強い色にする */
   private output(s: number, left: number, here: boolean, { now, sound, px, cols }: View): void {
     const { g, h, trace, c: ink } = this;
-    const mid = Math.round(h - this.out / 2) + 0.5;
+    const mid = Math.round(h - OUT + OUT / 2) + 0.5;
     const step = px / cols;
     g.fillStyle = ink.hair;
     g.fillRect(left, mid - 0.5, px + 1, 1);
@@ -518,9 +510,7 @@ export class Score {
     // 高さの動かないトラックは、棒の高さで強さを見せる
     const flat = hi - lo < 0.5;
     const nh = Math.round(
-      flat
-        ? tall * Math.min(0.8, 0.26 + e.vel * 0.34)
-        : Math.max(5, Math.min(Math.max(9, tall * 0.1), tall / (hi - lo + 2))),
+      flat ? tall * Math.min(0.8, 0.26 + e.vel * 0.34) : Math.max(5, Math.min(9, tall / (hi - lo + 2))),
     );
     const y = Math.round(top + (flat ? (tall - nh) / 2 : 5 + (1 - (e.midi - lo) / (hi - lo)) * (tall - 10 - nh)));
     g.globalAlpha = dim * (e.on ? 1 : 0.22);
