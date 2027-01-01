@@ -43,8 +43,30 @@ void main() {
   gl_FragColor = vec4(mix(ink, hot, blue) * on, on);
 }`;
 
+/** 砂鉄を引くもの [x, y, 強さ, 近さ, 半径] */
+export type Pole = [x: number, y: number, pull: number, near: number, reach: number];
+/** 文字を置くために空ける所 [中心 x, y, 幅の半分, 高さの半分] */
+export type Gap = [x: number, y: number, halfWidth: number, halfHeight: number];
+interface Scene {
+  /** 中央の円 [x, y, 半径] */
+  me: [x: number, y: number, radius: number];
+  poles: Pole[];
+  boxes: Gap[];
+  ink: string;
+  hot: string;
+  /** 渦の強さ */
+  twist?: number;
+}
+
 export class Sand {
-  constructor(canvas) {
+  private readonly canvas: HTMLCanvasElement;
+  /** 描けない環境では null */
+  private gl: WebGLRenderingContext | null;
+  private u: (name: string) => WebGLUniformLocation | null = () => null;
+  private count = 0;
+  /** 粒を撒いたときの画面の広さ */
+  private sown = '';
+  constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const gl = (this.gl = canvas.getContext('webgl', { antialias: false, alpha: true }));
     if (!gl) return;
@@ -53,8 +75,9 @@ export class Sand {
       this.gl = null;
     });
     const pg = gl.createProgram();
-    const part = (type, src) => {
+    const part = (type: GLenum, src: string) => {
       const s = gl.createShader(type);
+      if (!s) return; // 文脈を失っている。下の LINK_STATUS で分かる
       gl.shaderSource(s, src);
       gl.compileShader(s);
       gl.attachShader(pg, s);
@@ -68,13 +91,14 @@ export class Sand {
       return;
     }
     gl.useProgram(pg);
-    const spots = {};
+    const spots: Record<string, WebGLUniformLocation | null> = {};
     this.u = n => (spots[n] ??= gl.getUniformLocation(pg, n));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    [
+    const inputs: [name: string, count: number, at: number][] = [
       ['seed', 2, 0],
       ['dice', 4, 8],
-    ].forEach(([n, k, at]) => {
+    ];
+    inputs.forEach(([n, k, at]) => {
       const i = gl.getAttribLocation(pg, n);
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, k, gl.FLOAT, false, 24, at);
@@ -84,8 +108,7 @@ export class Sand {
   }
 
   /** 粒を撒く。画面の広さが変わったときだけ */
-  scatter(w, h) {
-    const { gl } = this;
+  private scatter(gl: WebGLRenderingContext, w: number, h: number): void {
     const cols = Math.ceil(w / STEP);
     const rows = Math.ceil(h / STEP);
     const out = new Float32Array(cols * rows * 6);
@@ -103,8 +126,7 @@ export class Sand {
     this.sown = `${w}/${h}`;
   }
 
-  /** me: [x, y, 半径]、poles: [x, y, 強さ, 近さ, 半径]、boxes: 文字を置くために空ける所 [中心 x, y, 幅の半分, 高さの半分]、twist: 渦の強さ */
-  draw({ me, poles, boxes, ink, hot, twist = 0 }) {
+  draw({ me, poles, boxes, ink, hot, twist = 0 }: Scene): void {
     const { gl, canvas, u } = this;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -114,16 +136,16 @@ export class Sand {
       canvas.width = Math.round(w * d);
       canvas.height = Math.round(h * d);
     }
-    if (this.sown !== `${w}/${h}`) this.scatter(w, h);
+    if (this.sown !== `${w}/${h}`) this.scatter(gl, w, h);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    const flat = (list, n, k) => {
+    const flat = (list: number[][], n: number, k: number) => {
       const out = new Float32Array(n * k);
       list.slice(0, n).forEach((v, i) => out.set(v.slice(0, k), i * k));
       return out;
     };
-    const rgb = c => {
+    const rgb = (c: string): [number, number, number] => {
       const v = parseInt(c.slice(1, 7), 16);
       return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
     };

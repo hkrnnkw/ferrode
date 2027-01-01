@@ -1,0 +1,17 @@
+// 画面の要素を作る・探すときの、小さな手助け
+
+/** 要素を作る。cls は class、kids は中身 */
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls = '',
+  ...kids: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids.filter(k => k !== ''));
+  return e;
+}
+
+/** できごとが起きた所を含む、selector に合う要素 */
+export const closest = <T extends HTMLElement = HTMLElement>(e: Event, selector: string): T | null =>
+  e.target instanceof Element ? e.target.closest<T>(selector) : null;

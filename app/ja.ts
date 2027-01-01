@@ -1,7 +1,7 @@
 // 説明文の日本語。左が画面のもとの文(英語)、右がその訳。{0} {1} は文の中で変わる所。
 // ここにない文は英語のまま出る。
 
-export const JA = {
+export const JA: Record<string, string> = {
   'fast factor': 'fast 倍率',
   'Repeat the whole pattern that many times faster': '全体を倍の速さで繰り返す',
   'slow factor': 'slow 倍率',

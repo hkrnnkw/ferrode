@@ -3,40 +3,61 @@
 
 import { F } from '../src/core/fraction.ts';
 import { usesPitch } from '../src/lang/lint.ts';
+import type { Program } from '../src/lang/program.ts';
+
+/** 円に描く音。t は頭からの小節数、d は長さ、flat は高さのない音。id は場所と高さ、full は音色や長さも含めた見分け */
+export interface Dot {
+  t: number;
+  d: number;
+  midi: number;
+  vel: number;
+  flat: boolean;
+  id: string;
+  full: string;
+}
 
 export const TURN = 2; // 一周の小節数
-const cache = new WeakMap();
+const cache = new WeakMap<Program, Map<string, Dot[]>>();
 /** program の中の name が、bar からの一周で鳴らす音 */
-export function shape(program, name, bar) {
-  if (!cache.has(program)) cache.set(program, new Map());
-  const m = cache.get(program);
+export function shape(program: Program, name: string, bar: number): Dot[] {
+  const m = cache.get(program) ?? new Map<string, Dot[]>();
+  cache.set(program, m);
   const key = `${name}/${bar}`;
-  if (!m.has(key)) {
+  let dots = m.get(key);
+  if (!dots) {
     if (m.size > 12) m.clear();
-    const track = program.tracks?.get(name); // 引いている間に何度も呼ぶので、このトラックだけを調べる
-    m.set(
-      key,
-      (track?.pattern.onsets(F(bar), F(bar + TURN)) ?? [])
-        .map(ev => program.finish(track, ev, true, true))
-        .map(e => {
-          const t = e.cycle.valueOf() - bar;
-          const id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;
-          return {
-            t,
-            d: Math.min(e.dur, TURN - t),
-            midi: e.midi,
-            vel: e.vel,
-            flat: !usesPitch(e.synth),
-            id,
-            full: `${id}/${e.dur.toFixed(3)}/${e.synth.id}/${e.vel}/${JSON.stringify(e.p)}`,
-          };
-        }),
-    );
+    const track = program.tracks.get(name); // 引いている間に何度も呼ぶので、このトラックだけを調べる
+    const evs = track
+      ? track.pattern.onsets(F(bar), F(bar + TURN)).map(ev => program.finish(track, ev, true, true))
+      : [];
+    dots = evs.map(e => {
+      const t = e.cycle.valueOf() - bar;
+      const id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;
+      return {
+        t,
+        d: Math.min(e.dur, TURN - t),
+        midi: e.midi,
+        vel: e.vel,
+        flat: !usesPitch(e.synth),
+        id,
+        full: `${id}/${e.dur.toFixed(3)}/${e.synth.id}/${e.vel}/${JSON.stringify(e.p)}`,
+      };
+    });
+    m.set(key, dots);
   }
-  return m.get(key);
+  return dots;
+}
+export interface Difference {
+  /** 新しく入ったか、鳴り方の変わった音 */
+  fresh: Set<Dot>;
+  gone: Dot[];
+  came: number;
+  left: number;
+  /** 変わった音の割合 */
+  ratio: number;
 }
 /** was から now へ、入った音・抜けた音・同じ場所のまま音色や長さの変わった音 */
-export function compare(was, now) {
+export function compare(was: Dot[], now: Dot[]): Difference {
   const a = new Map(was.map(e => [e.id, e]));
   const b = new Map(now.map(e => [e.id, e]));
   const n = now.filter(e => !a.has(e.id));
@@ -47,13 +68,18 @@ export function compare(was, now) {
     came: n.length,
     left: o.length,
     ratio:
-      (n.length + o.length + now.filter(e => a.has(e.id) && a.get(e.id).full !== e.full).length * 0.5) /
+      (n.length + o.length + now.filter(e => a.has(e.id) && a.get(e.id)?.full !== e.full).length * 0.5) /
       Math.max(1, new Set([...a.keys(), ...b.keys()]).size),
   };
 }
 
+/** 高さごとの、内側(0)から外側(1)までの位置 */
+export interface Heights {
+  count: number;
+  of: Map<number, number>;
+}
 /** 高さの割り振り。出てくる高さを低い順に、内側から均等に並べる。飛び抜けた音があっても、面を使い切れる */
-export const range = lists => {
+export const range = (lists: Dot[][]): Heights => {
   const all = [
     ...new Set(
       lists
@@ -65,6 +91,18 @@ export const range = lists => {
   return { count: all.length, of: new Map(all.map((m, i) => [m, all.length > 1 ? i / (all.length - 1) : 0.5])) };
 };
 
+interface Look {
+  ink: string;
+  mark: string;
+  faint: string;
+  span: Heights;
+  fresh?: Set<Dot> | null;
+  gone?: Dot[];
+  head?: number | null;
+  hole?: number;
+  up?: number;
+}
+
 const { cos, sin, exp, min, max, abs, floor, round, PI } = Math;
 /**
  * 銅版画のように、細い輪の線で面を埋め、音の所だけ線を太らせる。
@@ -73,22 +111,22 @@ const { cos, sin, exp, min, max, abs, floor, round, PI } = Math;
  * head(いまの位置)があれば、鳴っている音がひと回り太くなる
  */
 export function dial(
-  g,
-  x,
-  y,
-  r,
-  now,
-  { ink, mark, faint, span, fresh = null, gone = [], head = null, hole = 0.14, up = 1 },
-) {
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  now: Dot[],
+  { ink, mark, faint, span, fresh = null, gone = [], head = null, hole = 0.14, up = 1 }: Look,
+): void {
   const n = max(6, min(18, round((r * (0.94 - hole)) / 4.6)));
   const pitch = (r * (0.94 - hole)) / n;
   const size = max(144, round((r * 3.6) / 32) * 32);
   const at = head === null ? null : ((head % TURN) + TURN) % TURN;
-  const R = i => r * hole + (i + 0.5) * pitch;
+  const R = (i: number) => r * hole + (i + 0.5) * pitch;
   const full = pitch * 0.84;
   const even = span.count < 2;
   /** 音の集まりを、輪ごとの線の太さにする */
-  const field = list => {
+  const field = (list: Dot[]) => {
     const f = new Float32Array(n * size);
     for (const e of list) {
       const long = e.flat ? 0.05 : e.d;
@@ -118,9 +156,9 @@ export function dial(
     }
     return f;
   };
-  const turn = j => -PI / 2 + (j / size) * PI * 2;
+  const turn = (j: number) => -PI / 2 + (j / size) * PI * 2;
   /** 太った所だけを、閉じた形にしてたどる */
-  const trace = (f, least) => {
+  const trace = (f: Float32Array, least: number) => {
     g.beginPath();
     for (let i = 0; i < n; i++)
       for (let j = 0; j < size; j++) {

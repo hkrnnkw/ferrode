@@ -3,7 +3,49 @@
 // 開けるのは一度に 1 ファイル。文字・取り消しの記録・カーソルは、ファイル(page)ごとに持つ。
 // ブラウザの取り消しはページ全体で一つなので、別のファイルの変更まで戻ってしまう。だから使わない。
 
-const TOKENS = [
+/** 文字の範囲 [始め, 終わり) */
+export type Span = [from: number, to: number];
+/** 書き換えの大きさ。from の所で del 文字が消え、ins 文字が入った */
+export interface Edit {
+  from: number;
+  del: number;
+  ins: number;
+}
+/** 色や線の種類 */
+type Ink = 'comment' | 'number' | 'pipe' | 'verb' | 'head' | 'key' | 'warn' | 'error' | 'active';
+/** 書き換えの由来。scrub は数字をつまんだとき、put は画面の操作 */
+type Origin = 'type' | 'scrub' | 'put';
+/** 取り消せる書き換え 1 つ。out が消えた文字、in が入った文字 */
+interface Step {
+  from: number;
+  out: string;
+  in: string;
+  kind: Origin;
+  at: number;
+}
+/** ファイル 1 つの、文字・取り消しの記録・カーソル・送り位置。cut は、次の入力を前とまとめない */
+export interface Page {
+  text: string;
+  undo: Step[];
+  redo: Step[];
+  sel: Span;
+  top: number;
+  cut?: boolean;
+}
+/** 文字の中の数字 */
+interface Figure {
+  from: number;
+  text: string;
+}
+interface Hooks {
+  onEdit: (e: Edit, path: string) => void;
+  /** 数字を動かした */
+  onScrub: () => void;
+  /** 入力欄より先にキーを受け取る。使ったら true */
+  onKey: (e: KeyboardEvent) => boolean;
+}
+
+const TOKENS: [kind: Ink, re: RegExp][] = [
   ['comment', /(?:^|(?<=\s))#[^\n]*/gu],
   [
     'key',
@@ -18,32 +60,50 @@ const NUMBER = /(?<![\p{L}\p{N}_#.])-?\d+(?:\.\d+)?|(?<![\p{L}\p{N}_#.])-?\.\d+/
 
 const PAUSE = 700; // これより間が空いたら、取り消しの区切りにする(ミリ秒)
 const DEPTH = 500;
-const blank = text => ({ text, undo: [], redo: [], sel: [0, 0], top: 0 });
+const blank = (text: string): Page => ({ text, undo: [], redo: [], sel: [0, 0], top: 0 });
+
+const ISSUES = ['error', 'warn'] as const;
+/** null なら空、そうでなければ一つだけの並び */
+const asList = <T>(x: T | null): T[] => (x === null ? [] : [x]);
 
 export class Editor {
-  /** @param {{ onEdit?: (e: {from:number, del:number, ins:number}, path: string) => void, onScrub?: () => void, onKey?: (e: KeyboardEvent) => boolean }} hooks */
-  constructor(area, paint, hooks) {
-    Object.assign(this, { area, paint, hooks });
+  readonly area: HTMLTextAreaElement;
+  private readonly paint: HTMLElement;
+  private readonly hooks: Hooks;
+  private readonly node: Text;
+  private readonly canPaint: boolean;
+  /** canPaint でなければ空 */
+  private readonly marks = {} as Record<Ink, Highlight>;
+  private issues: { error: Span[]; warn: Span[] } = { error: [], warn: [] };
+  readonly pages = new Map<string, Page>([['main', blank('')]]);
+  /** 開いているファイル */
+  path = 'main';
+  /** 画面に映してある文字 */
+  private last = '';
+  private snap: Map<string, string> | null = null;
+  /** 日本語変換の途中 */
+  private composing = false;
+  /** 取り消しややり直しの途中 */
+  private travel = false;
+  /** 次の Tab で欄の外へ出る */
+  private leave = false;
+  constructor(area: HTMLTextAreaElement, paint: HTMLElement, hooks: Hooks) {
+    this.area = area;
+    this.paint = paint;
+    this.hooks = hooks;
     this.node = paint.appendChild(document.createTextNode(''));
     this.canPaint = 'highlights' in CSS && typeof Highlight === 'function';
     document.documentElement.classList.toggle('nohl', !this.canPaint);
-    this.marks = {};
     if (this.canPaint)
-      for (const k of ['comment', 'number', 'pipe', 'verb', 'head', 'key', 'warn', 'error', 'active']) {
+      for (const k of ['comment', 'number', 'pipe', 'verb', 'head', 'key', 'warn', 'error', 'active'] as const) {
         this.marks[k] = new Highlight();
         CSS.highlights.set(k, this.marks[k]);
       }
     if (this.canPaint) {
       this.marks.comment.priority = 5;
       this.marks.error.priority = 8;
-      ['active'].forEach((k, i) => {
-        this.marks[k].priority = 9 + i;
-      });
+      this.marks.active.priority = 9;
     }
-    this.issues = { error: [], warn: [] };
-    this.pages = new Map([['main', blank('')]]);
-    this.path = 'main';
-    this.last = '';
     area.addEventListener('input', () => this.sync('type'));
     area.addEventListener('compositionstart', () => {
       this.composing = true;
@@ -64,17 +124,27 @@ export class Editor {
   }
 
   /** 開いているファイルの文字 */
-  get text() {
+  get text(): string {
     return this.area.value;
   }
-  get page() {
-    return this.pages.get(this.path);
+  private get page(): Page {
+    return this.pageOf(this.path);
   }
-  read(path) {
-    return path === this.path ? this.area.value : this.pages.get(path)?.text;
+  /** path のファイル。なければ、呼んだ側の間違い */
+  pageOf(path: string): Page {
+    const page = this.pages.get(path);
+    if (!page) throw new Error(`There is no file ${path}`);
+    return page;
+  }
+  /** 送りの付いた枠 */
+  private get box(): HTMLElement {
+    return this.area.closest<HTMLElement>('#editor') ?? this.area;
+  }
+  read(path: string): string {
+    return path === this.path ? this.area.value : (this.pages.get(path)?.text ?? '');
   }
   /** main のほかのファイル。中身が変わるまで、同じ Map を返す */
-  get files() {
+  get files(): Map<string, string> {
     return (this.snap ??= new Map(
       [...this.pages.keys()]
         .filter(p => p !== 'main')
@@ -83,44 +153,41 @@ export class Editor {
     ));
   }
 
-  add(path, text) {
+  add(path: string, text: string): void {
     this.pages.set(path, blank(text));
     if (path === this.path) this.show();
     if (path !== 'main') this.snap = null;
   }
-  drop(path) {
-    const page = this.pages.get(path);
+  drop(path: string): Page {
+    const page = this.pageOf(path);
     if (path === this.path) this.open('main');
     page.text = this.read(path);
     this.pages.delete(path);
     this.snap = null;
     return page;
   }
-  rename(from, to) {
-    const page = this.pages.get(from);
+  rename(from: string, to: string): void {
+    const page = this.pageOf(from);
     this.pages.delete(from);
     this.pages.set(to, page);
     if (this.path === from) this.path = to;
     this.snap = null;
   }
 
-  open(path) {
+  open(path: string): void {
     if (path === this.path || !this.pages.has(path)) return;
     const was = this.page;
-    const box = this.area.closest('#editor');
-    if (was)
-      Object.assign(was, {
-        text: this.area.value,
-        sel: [this.area.selectionStart, this.area.selectionEnd],
-        top: box.scrollTop,
-        cut: true,
-      });
+    const { box } = this;
+    was.text = this.area.value;
+    was.sel = [this.area.selectionStart, this.area.selectionEnd];
+    was.top = box.scrollTop;
+    was.cut = true;
     this.path = path;
     this.show();
     this.area.setSelectionRange(...this.page.sel);
     box.scrollTop = this.page.top;
   }
-  show() {
+  private show(): void {
     this.last = this.area.value = this.page.text;
     this.issues = { error: [], warn: [] };
     this.mark('active', []);
@@ -128,22 +195,26 @@ export class Editor {
   }
 
   /** 開いていないファイルも書き換えられる。sel を渡さなければ、カーソルは元の文字の所に残る */
-  write(path, from, to, s) {
-    if (path === this.path) return this.replace(from, to, s, null);
-    const page = this.pages.get(path);
+  write(path: string, from: number, to: number, s: string): void {
+    if (path === this.path) {
+      this.replace(from, to, s, null);
+      return;
+    }
+    const page = this.pageOf(path);
     const out = page.text.slice(from, to);
     page.text = page.text.slice(0, from) + s + page.text.slice(to);
-    page.sel = page.sel.map(x => (x <= from ? x : x >= to ? x + s.length - (to - from) : from));
+    const keep = (x: number) => (x <= from ? x : x >= to ? x + s.length - (to - from) : from);
+    page.sel = [keep(page.sel[0]), keep(page.sel[1])];
     this.log(page, { from, out, in: s }, 'put');
     this.tell({ from, del: to - from, ins: s.length }, path);
   }
-  tell(e, path) {
+  private tell(e: Edit, path: string): void {
     if (path !== 'main') this.snap = null;
-    this.hooks.onEdit?.(e, path);
+    this.hooks.onEdit(e, path);
   }
 
   /** 取り消しの記録。続けて打った文字や、つまんで動かした数字は、一つにまとめる */
-  log(page, e, kind) {
+  private log(page: Page, e: Omit<Step, 'kind' | 'at'>, kind: Origin): void {
     if (this.travel) return;
     const last = page.undo.at(-1);
     const now = Date.now();
@@ -167,14 +238,14 @@ export class Editor {
       if (page.undo.length > DEPTH) page.undo.shift();
     }
   }
-  undo(path = this.path) {
+  undo(path = this.path): boolean {
     return this.step(path, 'undo', 'redo');
   }
-  redo(path = this.path) {
+  redo(path = this.path): boolean {
     return this.step(path, 'redo', 'undo');
   }
-  step(path, a, b) {
-    const page = this.pages.get(path);
+  private step(path: string, a: 'undo' | 'redo', b: 'undo' | 'redo'): boolean {
+    const page = this.pageOf(path);
     const e = page[a].pop();
     if (!e) return false;
     const [put, cut] = a === 'undo' ? [e.out, e.in] : [e.in, e.out];
@@ -190,19 +261,19 @@ export class Editor {
   }
 
   /** 入力欄の文字に画面を合わせる。変わった所があれば記録して知らせる */
-  sync(kind = 'put') {
+  sync(kind: Origin = 'put'): void {
     const s = this.area.value;
     const old = this.last;
-    let edited = null;
+    let edited: Edit | null = null;
     if (s !== old) {
       let a = 0;
       let z = 0;
       const n = Math.min(s.length, old.length);
       while (a < n && s[a] === old[a]) a++;
       while (z < n - a && s[s.length - 1 - z] === old[old.length - 1 - z]) z++;
-      edited = { from: a, del: old.length - a - z, ins: s.length - a - z };
-      for (const k of Object.keys(this.issues))
-        this.issues[k] = this.issues[k].map(r => follow(r, [edited])).filter(Boolean);
+      const edit = { from: a, del: old.length - a - z, ins: s.length - a - z };
+      edited = edit;
+      for (const k of ISSUES) this.issues[k] = this.issues[k].flatMap(r => asList(follow(r, [edit])));
       this.log(this.page, { from: a, out: old.slice(a, old.length - z), in: s.slice(a, s.length - z) }, kind);
     }
     this.last = s;
@@ -218,10 +289,10 @@ export class Editor {
         if (k === 'comment' || !quiet.some(([f, t]) => m.index >= f && m.index < t))
           h.add(this.range(m.index, m.index + m[0].length));
     }
-    for (const [k, ranges] of Object.entries(this.issues)) this.mark(k, ranges);
+    for (const k of ISSUES) this.mark(k, this.issues[k]);
   }
 
-  range(from, to) {
+  private range(from: number, to: number): StaticRange {
     const n = this.node.data.length;
     const r = new StaticRange({
       startContainer: this.node,
@@ -233,8 +304,8 @@ export class Editor {
   }
 
   /** ranges: [[from, to], ...] */
-  mark(kind, ranges) {
-    if (this.issues[kind]) this.issues[kind] = ranges;
+  mark(kind: Ink, ranges: Span[]): void {
+    if (kind === 'error' || kind === 'warn') this.issues[kind] = ranges;
     if (!this.canPaint) return;
     const h = this.marks[kind];
     h.clear();
@@ -242,9 +313,15 @@ export class Editor {
   }
 
   /** 開いているファイルを書き換える。sel が null なら、カーソルは元の文字の所に残る */
-  replace(from, to, s, sel = [from + s.length, from + s.length], kind = 'put') {
+  replace(
+    from: number,
+    to: number,
+    s: string,
+    sel: Span | null = [from + s.length, from + s.length],
+    kind: Origin = 'put',
+  ): void {
     const { area } = this;
-    const box = area.closest('#editor');
+    const { box } = this;
     const top = box.scrollTop;
     area.setRangeText(s, from, to, 'preserve');
     this.sync(kind);
@@ -252,44 +329,44 @@ export class Editor {
     box.scrollTop = top;
   }
 
-  goto(from, to = from) {
+  goto(from: number, to = from): void {
     this.area.focus();
     this.area.setSelectionRange(from, to);
     this.reveal(from);
   }
 
   /** from の行が見える所まで送る */
-  reveal(from) {
+  private reveal(from: number): void {
     const r = document.createRange();
     from = Math.min(from, this.node.data.length - 1);
     r.setStart(this.node, from);
     r.setEnd(this.node, Math.min(from + 1, this.node.data.length));
-    const box = this.area.closest('#editor');
+    const { box } = this;
     const b = box.getBoundingClientRect();
     const y = r.getBoundingClientRect().top;
     if (y < b.top + 20 || y > b.bottom - 60) box.scrollTop += y - b.top - b.height / 3;
   }
 
-  numberAt(pos) {
+  private numberAt(pos: number): Figure | null {
     for (const m of this.text.matchAll(NUMBER))
       if (m.index <= pos && pos <= m.index + m[0].length) return { from: m.index, text: m[0] };
     return null;
   }
 
   /** 数字を、書かれている桁の単位で steps だけ動かす */
-  nudge(n, base, steps) {
+  private nudge(n: Figure, base: string, steps: number): Figure {
     const digits = (base.split('.')[1] ?? '').length;
     const s = (Number(base) + steps * 10 ** -digits).toFixed(digits).replace(/^-(0(?:\.0+)?)$/, '$1');
     if (s === n.text) return n;
     this.replace(n.from, n.from + n.text.length, s, [n.from, n.from + s.length], 'scrub');
-    this.hooks.onScrub?.();
+    this.hooks.onScrub();
     return { from: n.from, text: s };
   }
 
-  key(e) {
+  private key(e: KeyboardEvent): void {
     const { area } = this;
     if (e.isComposing) return;
-    if (this.hooks.onKey?.(e)) {
+    if (this.hooks.onKey(e)) {
       e.preventDefault();
       this.leave = false;
       return;
@@ -315,7 +392,7 @@ export class Editor {
     this.leave = e.key === 'Escape'; // Esc の後の Tab は欄の外へ移動する
   }
 
-  toggleComment() {
+  private toggleComment(): void {
     const { selectionStart: a, selectionEnd: b } = this.area;
     const s = this.text;
     const from = s.lastIndexOf('\n', a - 1) + 1;
@@ -327,7 +404,7 @@ export class Editor {
     this.replace(from, to, out, [from, from + out.length]);
   }
 
-  bindScrub() {
+  private bindScrub(): void {
     const { area } = this;
     addEventListener('keydown', e => e.key === 'Alt' && document.body.classList.add('scrub'));
     addEventListener('keyup', e => e.key === 'Alt' && document.body.classList.remove('scrub'));
@@ -341,8 +418,8 @@ export class Editor {
       const base = n.text;
       const x0 = e.clientX;
       area.setPointerCapture(e.pointerId);
-      const move = m => {
-        n = this.nudge(n, base, Math.round((m.clientX - x0) / 6));
+      const move = (m: PointerEvent) => {
+        if (n) n = this.nudge(n, base, Math.round((m.clientX - x0) / 6));
       };
       const stop = () => {
         active = false;
@@ -360,7 +437,7 @@ export class Editor {
   }
 
   /** 文字 1 つの場所。折り返しの継ぎ目では、空の矩形が混ざるので最後のものを使う */
-  charRect(i) {
+  private charRect(i: number): DOMRect {
     const r = document.createRange();
     r.setStart(this.node, i);
     r.setEnd(this.node, i + 1);
@@ -369,7 +446,7 @@ export class Editor {
   }
 
   /** from から to までの場所。折り返していれば、pos のある行だけ */
-  rectOf(from, to, pos = from) {
+  rectOf(from: number, to: number, pos = from): DOMRect | null {
     if (from >= this.node.data.length) return null;
     const r = document.createRange();
     const here = this.charRect(pos);
@@ -379,7 +456,7 @@ export class Editor {
   }
 
   /** 画面上の点にある文字の位置。文字がなければ null */
-  offsetAt(x, y) {
+  offsetAt(x: number, y: number): number | null {
     let lo = 0;
     let hi = this.text.length - 1;
     const half = parseFloat(getComputedStyle(this.paint).lineHeight) / 2;
@@ -398,7 +475,7 @@ export class Editor {
   }
 
   /** 画面上の点にある数字。文字の位置は下に敷いた #paint で測る */
-  numberUnder(x, y) {
+  private numberUnder(x: number, y: number): Figure | null {
     const r = document.createRange();
     for (const m of this.text.matchAll(NUMBER)) {
       r.setStart(this.node, m.index);
@@ -412,7 +489,7 @@ export class Editor {
 }
 
 /** 評価した後に入力された分だけ位置をずらす。消えた文字なら null */
-export function follow([from, to], edits) {
+export function follow([from, to]: Span, edits: Edit[]): Span | null {
   for (const { from: f, del, ins } of edits) {
     if (to <= f) continue;
     if (from >= f + del) {
@@ -424,7 +501,7 @@ export function follow([from, to], edits) {
 }
 
 /** 文字 a から b への違いを、follow が読める書き換えの並びにする。行ごとに比べる */
-export function changes(a, b) {
+export function changes(a: string, b: string): Edit[] {
   if (a === b) return [];
   const p = a.split(/(?<=\n)/);
   const q = b.split(/(?<=\n)/);
@@ -434,7 +511,7 @@ export function changes(a, b) {
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--)
       same[i][j] = p[i] === q[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
-  const out = [];
+  const out: Edit[] = [];
   let i = 0;
   let j = 0;
   let at = 0;

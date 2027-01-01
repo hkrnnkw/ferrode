@@ -1,16 +1,12 @@
 // ファイルの木と、開いているファイルのタブ。並べて選ばせるだけで、文字の中身には触らない。
 
-import { ICONS } from './icons.ts';
+import { closest, el } from './dom.ts';
+import { type Icon, ICONS } from './icons.ts';
 import { tr } from './say.ts';
-import { folderOf, nameOf, tidy, treeOf } from './files.ts';
+import type { Marks } from './work.ts';
+import { type Folder, folderOf, nameOf, tidy, treeOf } from './files.ts';
 
-const el = (tag, cls, text) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-};
-const icon = (cls, name, title) => {
+const icon = (cls: string, name: Icon, title: string) => {
   const b = el('button', cls);
   b.type = 'button';
   b.innerHTML = ICONS[name];
@@ -19,22 +15,45 @@ const icon = (cls, name, title) => {
   return b;
 };
 
+type Kind = 'file' | 'folder';
+interface Hooks {
+  /** main のほかの場所 */
+  paths: () => string[];
+  /** 開いている場所 */
+  at: () => string;
+  marks: (path: string) => Marks;
+  /** フォルダの印 */
+  within: (dir: string) => Marks;
+  say: (text: string) => void;
+  save: () => void;
+  /** 押して出した・しまった */
+  shown: (on: boolean) => void;
+  /** type は、続けて打つつもりか */
+  open: (path: string, type?: boolean) => void;
+  create: (path: string) => void;
+  rename: (from: string, to: string, folder: boolean) => void;
+  remove: (path: string, folder: boolean) => void;
+  bring: (path: string) => void;
+}
+
 export class Tree {
-  /**
-   * paths() は main のほかの場所、at() は開いている場所。
-   * open(場所, 続けて打つか)・create・rename・remove・bring は、選ばれた操作を実行する。marks(path) は { bad, due, idle } を返す
-   */
-  constructor(nav, tabs, hooks) {
-    Object.assign(this, {
-      nav,
-      tabs,
-      hooks,
-      folders: new Set(),
-      shut: new Set(),
-      opened: [],
-      edit: null,
-      focus: 'main',
-    });
+  private readonly hooks: Hooks;
+  private readonly bar: HTMLElement;
+  private readonly list: HTMLElement;
+  private readonly strip: HTMLElement;
+  /** 一覧を出す・しまうボタン。一覧の中と、タブの隣 */
+  private readonly toggles: HTMLButtonElement[];
+  /** 中身のないフォルダ */
+  folders = new Set<string>();
+  /** 閉じているフォルダ */
+  shut = new Set<string>();
+  /** タブで開いているファイル */
+  opened: string[] = [];
+  /** 名前を打っている所。fresh なら新しく作る */
+  edit: { path: string; kind: Kind; fresh?: boolean } | null = null;
+  focus = 'main';
+  constructor(nav: HTMLElement, tabs: HTMLElement, hooks: Hooks) {
+    this.hooks = hooks;
     this.bar = nav.appendChild(el('div', 'bar'));
     this.list = nav.appendChild(el('ul'));
     this.list.setAttribute('role', 'tree');
@@ -56,31 +75,31 @@ export class Tree {
     this.list.addEventListener('click', e => this.click(e));
     this.list.addEventListener('keydown', e => this.key(e));
     this.list.addEventListener('focusin', e => {
-      const li = e.target.closest('li');
+      const li = closest(e, 'li');
       if (li?.dataset.path) this.focus = li.dataset.path;
     });
     this.strip.addEventListener('click', e => {
-      const t = e.target.closest('.tab');
-      if (!t) return;
-      if (e.target.closest('.shut')) this.close(t.dataset.path);
-      else this.hooks.open(t.dataset.path, e.detail > 0);
+      const path = closest(e, '.tab')?.dataset.path;
+      if (!path) return;
+      if (closest(e, '.shut')) this.close(path);
+      else this.hooks.open(path, e.detail > 0);
     });
     this.strip.addEventListener('auxclick', e => {
-      const t = e.target.closest('.tab');
-      if (t && e.button === 1) {
+      const path = closest(e, '.tab')?.dataset.path;
+      if (path && e.button === 1) {
         e.preventDefault();
-        this.close(t.dataset.path);
+        this.close(path);
       }
     });
   }
 
-  get shown() {
+  get shown(): boolean {
     return document.body.classList.contains('files');
   }
   /** by が true なら、押した人のいる所へ焦点を渡す */
-  show(on, by = false) {
+  show(on: boolean, by = false): void {
     document.body.classList.toggle('files', on);
-    for (const t of this.toggles) t.setAttribute('aria-expanded', on);
+    for (const t of this.toggles) t.setAttribute('aria-expanded', String(on));
     this.edit = null;
     this.draw();
     if (by) {
@@ -90,40 +109,43 @@ export class Tree {
   }
 
   /** ファイルを開いた後に呼ぶ。木では、そこまでのフォルダを開いておく */
-  reveal(path) {
+  reveal(path: string): void {
     if (path !== 'main' && !this.opened.includes(path)) this.opened.push(path);
     for (let d = folderOf(path); d; d = folderOf(d)) this.shut.delete(d);
     this.focus = path;
     this.draw();
     this.strip.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  close(path) {
+  private close(path: string): void {
     const i = this.opened.indexOf(path);
     if (i < 0) return;
     this.opened.splice(i, 1);
     if (this.hooks.at() === path) this.hooks.open(this.opened[Math.min(i, this.opened.length - 1)] ?? 'main');
     else this.draw();
   }
-  forget(path) {
+  forget(path: string): void {
     this.opened = this.opened.filter(p => p !== path);
   }
 
-  draw() {
-    const had = this.list.contains(document.activeElement) && !document.activeElement.matches('input');
-    const rows = [];
+  draw(): void {
+    const had = this.list.contains(document.activeElement) && !document.activeElement?.matches('input');
+    const rows: HTMLElement[] = [];
     const at = this.hooks.at();
-    const row = (path, kind, depth) => {
-      if (this.edit?.path === path && !this.edit.fresh) return rows.push(this.input(depth));
+    const row = (path: string, kind: Kind, depth: number) => {
+      if (this.edit?.path === path && !this.edit.fresh) {
+        rows.push(this.input(this.edit, depth));
+        return;
+      }
       const li = el('li', kind);
       const m = kind === 'file' ? this.hooks.marks(path) : this.hooks.within(path);
       li.dataset.path = path;
-      li.style.setProperty('--in', depth);
+      li.style.setProperty('--in', String(depth));
       li.setAttribute('role', 'treeitem');
-      li.setAttribute('aria-level', depth + 1);
-      if (kind === 'folder') li.setAttribute('aria-expanded', !this.shut.has(path));
-      else li.setAttribute('aria-selected', path === at);
-      for (const k of ['bad', 'due', 'idle']) li.classList.toggle(k, !!m[k]);
-      li.title = [path, m.about].filter(Boolean).map(tr).join('\n');
+      li.setAttribute('aria-level', String(depth + 1));
+      if (kind === 'folder') li.setAttribute('aria-expanded', String(!this.shut.has(path)));
+      else li.setAttribute('aria-selected', String(path === at));
+      for (const k of ['bad', 'due', 'idle'] as const) li.classList.toggle(k, !!m[k]);
+      li.title = [path, m.about].flatMap(s => (s ? tr(s) : [])).join('\n');
       const twist = el('i');
       twist.innerHTML = path === 'main' ? ICONS.main : kind === 'folder' ? ICONS.twist : '';
       li.append(twist, el('span', '', nameOf(path)));
@@ -134,12 +156,12 @@ export class Tree {
       }
       rows.push(li);
     };
-    const walk = (n, depth) => {
+    const walk = (n: Folder, depth: number) => {
       for (const f of n.folders) {
         row(f.path, 'folder', depth);
         if (!this.shut.has(f.path)) walk(f, depth + 1);
       }
-      if (this.edit?.fresh && this.edit.path === n.path) rows.push(this.input(depth));
+      if (this.edit?.fresh && this.edit.path === n.path) rows.push(this.input(this.edit, depth));
       for (const p of n.files) row(p, 'file', depth);
     };
     row('main', 'file', 0);
@@ -147,7 +169,7 @@ export class Tree {
     this.list.replaceChildren(...rows);
     const live = rows.find(r => r.dataset.path === this.focus) ?? rows[0];
     for (const r of rows) if (r.dataset.path) r.tabIndex = r === live ? 0 : -1;
-    if (this.edit) this.list.querySelector('input').focus();
+    if (this.edit) this.list.querySelector('input')?.focus();
     else if (had) live.focus({ preventScroll: true });
 
     this.strip.replaceChildren(
@@ -157,9 +179,9 @@ export class Tree {
         const m = this.hooks.marks(p);
         t.dataset.path = p;
         b.setAttribute('role', 'tab');
-        b.setAttribute('aria-selected', p === at);
+        b.setAttribute('aria-selected', String(p === at));
         b.title = p;
-        for (const k of ['bad', 'due']) t.classList.toggle(k, !!m[k]);
+        for (const k of ['bad', 'due'] as const) t.classList.toggle(k, !!m[k]);
         t.append(b);
         if (p !== 'main') t.append(icon('shut', 'close', 'Close this tab. The file stays'));
         return t;
@@ -169,31 +191,30 @@ export class Tree {
 
   /* ---------- 名前の入力 ---------- */
 
-  fresh(kind) {
+  private fresh(kind: Kind): void {
     if (!this.shown) this.show(true);
     const li = this.list.querySelector('li[tabindex="0"]');
-    const path = li?.classList.contains('folder') ? this.focus : folderOf(this.focus ?? '');
+    const path = li?.classList.contains('folder') ? this.focus : folderOf(this.focus);
     this.edit = { path: this.exists(path) ? path : '', kind, fresh: true };
     this.shut.delete(this.edit.path);
     this.draw();
   }
-  exists(folder) {
+  exists(folder: string): boolean {
     return (
       this.folders.has(folder) ||
       this.hooks.paths().some(p => p.startsWith(`${folder}/`)) ||
       [...this.folders].some(f => f.startsWith(`${folder}/`))
     );
   }
-  isFolder(path) {
+  private isFolder(path: string): boolean {
     return !this.hooks.paths().includes(path) && path !== 'main';
   }
 
-  input(depth) {
-    const { path, kind, fresh } = this.edit;
+  private input({ path, kind, fresh }: NonNullable<Tree['edit']>, depth: number): HTMLElement {
     const li = el('li', `edit ${kind}`);
     const box = el('input');
     const i = el('i');
-    li.style.setProperty('--in', depth);
+    li.style.setProperty('--in', String(depth));
     li.setAttribute('role', 'none');
     i.innerHTML = kind === 'folder' ? ICONS.twist : '';
     Object.assign(box, { spellcheck: false, autocapitalize: 'off', autocomplete: 'off', value: fresh ? '' : path });
@@ -201,14 +222,15 @@ export class Tree {
     li.append(i, box);
     if (!fresh) queueMicrotask(() => box.setSelectionRange(path.lastIndexOf('/') + 1, path.length));
     let done = false;
-    const end = keep => {
+    /** keep は、打った名前を使うか。'blur' は、ほかの所へ移ったとき */
+    const end = (keep: boolean | 'blur') => {
       if (done) return;
       const typed = box.value.trim();
       const to = keep && typed ? tidy(typed, fresh ? path : '') : null;
       if (keep && typed && to !== path) {
         const no = !to
           ? 'Names take letters, numbers, - and _. Use / for folders'
-          : this.taken(to, kind)
+          : this.taken(to)
             ? `"${to}" already exists`
             : !fresh && kind === 'folder' && to.startsWith(`${path}/`)
               ? 'A folder cannot go inside itself'
@@ -220,7 +242,10 @@ export class Tree {
         }
         done = true;
         this.edit = null;
-        if (no) return this.draw();
+        if (no || !to) {
+          this.draw();
+          return;
+        }
         this.focus = to;
         if (!fresh) this.hooks.rename(path, to, kind === 'folder');
         else if (kind === 'folder') {
@@ -233,7 +258,7 @@ export class Tree {
       }
       this.draw();
       if (keep !== 'blur' && document.activeElement === document.body)
-        this.list.querySelector('li[tabindex="0"]')?.focus();
+        this.list.querySelector<HTMLElement>('li[tabindex="0"]')?.focus();
     };
     box.addEventListener('keydown', e => {
       e.stopPropagation();
@@ -253,7 +278,7 @@ export class Tree {
     return li;
   }
   /** ファイルとフォルダに同じ名前を付けると、import がどちらを指すか分からなくなる */
-  taken(to) {
+  private taken(to: string): boolean {
     return (
       to === 'main' ||
       to.startsWith('main/') ||
@@ -264,43 +289,43 @@ export class Tree {
 
   /* ---------- 操作 ---------- */
 
-  click(e) {
-    const li = e.target.closest('li');
+  private click(e: MouseEvent): void {
+    const li = closest(e, 'li');
     const path = li?.dataset.path;
-    const b = e.target.closest('button');
+    const b = closest(e, 'button');
     if (!path) return;
     this.focus = path;
     if (b) this.act(b.className, path);
-    else if (li.classList.contains('folder')) this.fold(path);
+    else if (li?.classList.contains('folder')) this.fold(path);
     else this.hooks.open(path, true);
   }
-  act(what, path) {
+  private act(what: string, path: string): void {
     if (what === 'ren') {
       this.edit = { path, kind: this.isFolder(path) ? 'folder' : 'file' };
       this.draw();
     } else if (what === 'del') this.hooks.remove(path, this.isFolder(path));
     else if (what === 'bring') this.hooks.bring(path);
   }
-  fold(path, shut = !this.shut.has(path)) {
+  private fold(path: string, shut = !this.shut.has(path)): void {
     this.shut[shut ? 'add' : 'delete'](path);
     this.hooks.save();
     this.draw();
   }
 
-  key(e) {
-    const li = e.target.closest('li');
+  private key(e: KeyboardEvent): void {
+    const li = closest(e, 'li');
     const path = li?.dataset.path;
-    if (!path || e.ctrlKey || e.metaKey || e.altKey) return;
-    const rows = [...this.list.children].filter(r => r.dataset.path);
+    if (!li || !path || e.ctrlKey || e.metaKey || e.altKey) return;
+    const rows = [...this.list.querySelectorAll<HTMLElement>('li')].filter(r => r.dataset.path);
     const i = rows.indexOf(li);
     const folder = li.classList.contains('folder');
-    const go = r => {
+    const go = (r: HTMLElement | undefined) => {
       if (!r) return;
       li.tabIndex = -1;
       r.tabIndex = 0;
       r.focus();
     };
-    const act = {
+    const keys: Record<string, () => unknown> = {
       ArrowDown: () => go(rows[i + 1]),
       ArrowUp: () => go(rows[i - 1]),
       Home: () => go(rows[0]),
@@ -316,7 +341,8 @@ export class Tree {
       ' ': () => (folder ? this.fold(path) : this.hooks.open(path)),
       F2: () => path !== 'main' && this.act('ren', path),
       Delete: () => path !== 'main' && this.act('del', path),
-    }[e.key];
+    };
+    const act = keys[e.key];
     if (act) {
       e.preventDefault();
       act();

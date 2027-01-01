@@ -4,7 +4,8 @@ import { SCALES } from '../src/lang/compile.ts';
 import { PRELUDE } from '../src/lang/prelude.ts';
 import { tr } from './say.ts';
 
-const S = [
+/** [見出し, [書き方, 説明] の並び, 押しても書き込まないもの(キー)か] */
+const S: [title: string, rows: [code: string, text: string][], plain?: boolean][] = [
   [
     'Keys',
     [
@@ -149,8 +150,8 @@ export const SHEET = S.slice(1)
   .join('\n\n');
 
 /** 言語を切り替えたときは、もう一度呼ぶと作り直す */
-export function buildReference(el, insert) {
-  el.replaceChildren(el.firstElementChild);
+export function buildReference(el: HTMLElement, insert: (text: string) => void): void {
+  el.replaceChildren(...[...el.children].slice(0, 1));
   for (const [title, rows, plain] of S) {
     const h = document.createElement('h2');
     const dl = document.createElement('dl');

@@ -7,23 +7,27 @@
 //   filing    ファイルの操作          tree     その一覧
 
 import { brokenNotice } from '../src/runtime/notice.ts';
-import { F } from '../src/core/fraction.ts';
+import { type Fraction, F } from '../src/core/fraction.ts';
 import { analyze, origin } from '../src/lang/assist.ts';
 import { parse } from '../src/lang/parser.ts';
-import { EXAMPLES } from '../examples/index.ts';
+import { Program } from '../src/lang/program.ts';
+import { ofType } from '../src/lang/syntax.ts';
+import type { Shown } from '../src/runtime/transport.ts';
+import { type Example, EXAMPLES } from '../examples/index.ts';
 import { lineOf, placeTake, splice } from './ask.ts';
 import { Audition } from './audition.ts';
+import { type Downloads, messageOf } from './claude.ts';
 import { Chop, readChop, editChop } from './chop.ts';
 import { Diagnosis } from './diagnosis.ts';
-import { Editor, follow, changes } from './editor.ts';
+import { type Edit, Editor, follow, changes } from './editor.ts';
 import { exportWav } from './export.ts';
-import { addImport } from './files.ts';
+import { type Change, addImport } from './files.ts';
 import { Filing } from './filing.ts';
 import { Hints } from './hints.ts';
-import { ICONS } from './icons.ts';
+import { type Icon, ICONS } from './icons.ts';
 import { buildLook } from './look.ts';
 import { Loop } from './loop.ts';
-import { Magnet } from './magnet.ts';
+import { type Request, Magnet } from './magnet.ts';
 import { Message } from './message.ts';
 import { Player } from './player.ts';
 import { buildReference } from './reference.ts';
@@ -33,15 +37,22 @@ import { loadFiles, recall, remember, saveFiles } from './storage.ts';
 import { Tree } from './tree.ts';
 import { Work } from './work.ts';
 
-const $ = id => document.getElementById(id);
+/** 種類の決まっている部品。ほかは、ただの HTMLElement として扱う */
+interface Parts {
+  code: HTMLTextAreaElement;
+  roll: HTMLCanvasElement;
+  apply: HTMLButtonElement;
+  wav: HTMLButtonElement;
+}
+const $ = <K extends string>(id: K) => document.getElementById(id) as K extends keyof Parts ? Parts[K] : HTMLElement;
 const narrow = matchMedia('(max-width: 860px)');
 const touch = matchMedia('(pointer: coarse)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const quietly = { preventScroll: true };
 const TREE = 'ferrode.tree'; // ファイルの一覧を出しているか
 
-let program = null; // いまの Program。止まっていても、譜面はこれを映す
-const edits = new Map(); // Program ごとの、反映後に入力された変更。光らせる場所を今の文字に合わせるため
+let program = new Program(); // いまの Program。止まっていても、譜面はこれを映す。最初の反映までは空
+const edits = new Map<Program, Edit[]>(); // Program ごとの、反映後に入力された変更。光らせる場所を今の文字に合わせるため
 
 /* ---------- 部品 ---------- */
 
@@ -73,11 +84,11 @@ const score = new Score($('roll'), $('lanes'), press);
 const chop = new Chop($('slices'), {
   read: name => {
     const st = work.track(name);
-    return st && !program?.tracks.get(name)?.bus ? { beats: program?.beats ?? 4, chop: readChop(st) } : null;
+    return st && !program.tracks.get(name)?.bus ? { beats: program.beats, chop: readChop(st) } : null;
   },
   write: (name, slices) =>
     amend(src => {
-      const st = parse(src).statements.find(s => s.type === 'track' && s.name === name);
+      const st = ofType(parse(src).statements, 'track').find(s => s.name === name);
       return st && editChop(src, st, slices);
     }),
   say,
@@ -126,12 +137,12 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   imported: () => work.imported,
   line: name => lineOf(work.applied, name),
   names: () => [...(audition.base ?? program).tracks.values()].filter(t => !t.bus).map(t => t.name),
-  scene: () => program?.sceneAt(bar()) || null,
+  scene: () => program.sceneAt(bar()) || null,
   say,
   draw: () => ({ pos: position(), live: player.playing, program: audition.base ?? program }),
   hear: (text, name, where) => audition.hear(text, name, where),
   silent: name => {
-    const t = name && program.tracks.get(name);
+    const t = name === null ? undefined : program.tracks.get(name);
     return !t || program.audible(t, bar()) ? null : (program.sceneAt(bar()) ?? '');
   },
   wake: () => {
@@ -144,7 +155,7 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   },
   leave: () => {
     view(false);
-    (magnet.name ? lane(magnet.name, 'spark') : $('lanes').querySelector('.out .spark'))?.focus(quietly);
+    (magnet.name ? lane(magnet.name, 'spark') : $('lanes').querySelector<HTMLElement>('.out .spark'))?.focus(quietly);
   },
   lost: () => {
     document.body.classList.remove('claude');
@@ -165,27 +176,30 @@ const hints = new Hints(editor, {
 const diagnosis = new Diagnosis(editor, work, message, { hinting: () => hints.open, redraw: redrawTree });
 
 /** 譜面の左にある、トラック name のボタン。刻みの幅のように同じ kind が並ぶ所は、value で選ぶ */
-function lane(name, kind, value) {
-  return $('lanes').querySelector(`li[data-name="${name}"] .${kind}${value ? `[value="${value}"]` : ''}`);
+function lane(name: string, kind: string, value = ''): HTMLElement | null {
+  return $('lanes').querySelector<HTMLElement>(`li[data-name="${name}"] .${kind}${value ? `[value="${value}"]` : ''}`);
 }
 /** いま聞こえている位置(小節)。止まっていれば、次に再生を始める所 */
-function position() {
+function position(): number {
   return player.position ?? loop.range?.[0] ?? 0;
 }
 const bar = () => F(Math.floor(position()));
 
 /** 譜面に曲を映す。切り分けの帯も、いまの文字に合わせ直す */
-function stage(next) {
+function stage(next: Program): void {
   chop.sync();
-  const before = audition.base && magnet.moved ? { program: audition.base, name: magnet.name } : null;
+  const before = audition.base && magnet.moved && magnet.name ? { program: audition.base, name: magnet.name } : null;
   score.setProgram(next, chop, player.quiet, before);
 }
 
 /* ---------- 反映 ---------- */
 
+/** 切り替える時。次の小節からか、すぐに */
+type When = 'bar' | 'now';
+
 let marked = ''; // 木に印を付けたときの、反映待ちのファイル
 /** まだ反映していない変更があれば、Apply を青く灯す */
-function due(redraw = false) {
+function due(redraw = false): void {
   $('apply').classList.toggle('due', work.waiting);
   const now = [...editor.pages.keys()].filter(p => work.unsaved(p)).join();
   if (redraw || now !== marked) redrawTree();
@@ -193,7 +207,7 @@ function due(redraw = false) {
 }
 
 /** いま書いてある文字を反映する */
-function evaluate(when = 'bar', quiet = false) {
+function evaluate(when: When = 'bar', quiet = false): void {
   const made = work.study();
   diagnosis.cancel();
   diagnosis.catchUp();
@@ -212,13 +226,13 @@ function evaluate(when = 'bar', quiet = false) {
   diagnosis.report(made.errors, made.warnings, note);
 }
 /** 曲の側が変わったので、試聴を終えて円を中央に戻す */
-function rebase() {
+function rebase(): void {
   audition.end();
   magnet.settle();
 }
 
 /** 演奏を next へ切り替える。戻り値は切り替わる小節 */
-function follows(next, when) {
+function follows(next: Program, when: When): Fraction | null {
   const at = player.swap(next, when);
   const live = new Set([next, ...player.programs]);
   for (const k of edits.keys()) if (!live.has(k)) edits.delete(k);
@@ -226,7 +240,7 @@ function follows(next, when) {
 }
 
 /** エディタの文字とは別の text を鳴らす。光らせる場所は、エディタの文字との違いから割り出す */
-function perform(text, when) {
+function perform(text: string, when: When): void {
   program = analyze(text, program, work.appliedFiles).program;
   edits.set(program, changes(text, editor.read('main')));
   stage(program);
@@ -237,10 +251,10 @@ function perform(text, when) {
  * 画面の操作による書き換え。op(文字) は [from, to, 文字] か、当てはまらなければ null。
  * まだ反映していない書きかけがあれば、それはそのまま待たせて、この操作の分だけを鳴らす
  */
-function amend(op) {
+function amend(op: (src: string) => Change | null | undefined): void {
   const { waiting } = work;
   const e = op(editor.read('main'));
-  const a = waiting && op(work.applied);
+  const a = waiting ? op(work.applied) : null;
   if (!e) return;
   rewrite(...e);
   if (!waiting) {
@@ -254,24 +268,26 @@ function amend(op) {
   say('Applied. Your other edits still wait for Apply');
 }
 /** 画面の操作で文字を書き換える。カーソルの位置と、操作していた場所は変えない */
-function rewrite(from, to, s) {
-  const was = document.activeElement;
-  const slot = was?.closest('#slices') && was.dataset.i;
-  const name = was?.closest('#lanes li')?.dataset.name;
-  const { className: kind, value } = was ?? {};
+function rewrite(from: number, to: number, s: string): void {
+  const was = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const slot = was?.closest('#slices') ? was.dataset.i : undefined;
+  const name = was?.closest<HTMLElement>('#lanes li')?.dataset.name;
+  const kind = was?.className ?? '';
+  const value = was instanceof HTMLButtonElement ? was.value : '';
   editor.write('main', from, to, s);
-  if (slot || name) setTimeout(() => (slot ? $('slices').children[slot] : lane(name, kind, value))?.focus(quietly));
+  if (slot) setTimeout(() => $('slices').querySelectorAll('button')[Number(slot)]?.focus(quietly));
+  else if (name) setTimeout(() => lane(name, kind, value)?.focus(quietly));
 }
 
 /** 入力欄の外で Ctrl+Z を押したときも、画面の操作による書き換えを一つ戻して鳴らす */
-function undo() {
+function undo(): void {
   if (editor.undo('main')) evaluate('now');
 }
 
 /* ---------- 演奏 ---------- */
 
 /** text を渡すと、エディタの文字の代わりにそれを鳴らす(試聴) */
-async function play(text = null) {
+async function play(text: string | null = null): Promise<void> {
   if (player.playing) {
     stop();
     return;
@@ -279,7 +295,7 @@ async function play(text = null) {
   try {
     await player.open();
   } catch (e) {
-    say(`Could not start audio: ${e.message}`);
+    say(`Could not start audio: ${messageOf(e)}`);
     return;
   }
   const made = text === null ? work.study() : analyze(text, program, work.appliedFiles);
@@ -297,58 +313,58 @@ async function play(text = null) {
   showPlaying(true);
   if (text === null) diagnosis.report(made.errors, made.warnings, '');
 }
-function stop() {
+function stop(): void {
   player.stop();
   showPlaying(false);
   editor.mark('active', []);
 }
-function showPlaying(on) {
+function showPlaying(on: boolean): void {
   document.body.classList.toggle('on', on);
   $('play').setAttribute('aria-label', on ? 'Stop' : 'Play');
 }
 
 let warned = 0;
 /** 発散した音を止めた知らせ。同じ音色が鳴るたびに呼ばれるので、表示は 1 秒に 1 回まで */
-function broken(track, fx) {
+function broken(track: string, fx?: string): void {
   if (performance.now() - warned < 1000) return;
   warned = performance.now();
   say(brokenNotice(track, fx));
 }
 
+const asList = <T>(x: T | null): T[] => (x === null ? [] : [x]);
 let lit = ''; // いま光らせている範囲
 /** 鳴っている音の、コードの中での場所を光らせる */
-function light(notes) {
+function light(notes: Shown[]): void {
   const ranges = calm.matches
     ? []
-    : notes.flatMap(e => e.loc.map(l => follow(l, edits.get(e.program) ?? [])).filter(Boolean));
+    : notes.flatMap(e => e.loc.flatMap(l => asList(follow(l, edits.get(e.program) ?? []))));
   const key = ranges.join(';');
   if (editor.path !== 'main' || key === lit) return;
   lit = key;
   editor.mark('active', ranges);
 }
-function frame() {
+function frame(): void {
   requestAnimationFrame(frame);
   const now = position();
-  let heard = { program, wave: null };
-  if (player.playing) {
-    heard = player.hear();
-    light(heard.notes);
-  } else lit = '';
-  const pg = heard.program;
-  if (!pg) return;
+  const heard = player.hear();
+  if (heard) light(heard.notes);
+  else lit = '';
+  const pg = heard?.program ?? program;
   magnet.frame();
-  $('pos').firstChild.data = `${Math.floor(now) + 1}`;
-  $('pos').lastChild.textContent = `.${Math.floor((now % 1) * pg.beats) + 1}`;
+  const { firstChild, lastChild } = $('pos');
+  if (firstChild) firstChild.nodeValue = `${Math.floor(now) + 1}`;
+  if (lastChild) lastChild.textContent = `.${Math.floor((now % 1) * pg.beats) + 1}`;
   if (document.body.classList.contains('field')) return;
-  const programAt = c => (player.playing && c > now ? player.transport.current.program : pg);
-  score.draw(now, heard.wave, programAt, loop.range, loop.shown);
+  const programAt = (c: number) => (c > now ? (player.transport?.current.program ?? pg) : pg);
+  score.draw(now, heard?.wave ?? null, programAt, loop.range, loop.shown);
 }
 
 /* ---------- 譜面のボタン ---------- */
 
-function press(name, kind, value) {
+function press(name: string | undefined, kind: string, value: string): void {
   if (kind === 'hush') hush();
   else if (kind === 'spark') askFor({ name: name ?? null });
+  else if (name === undefined) return;
   else if (kind === 'chop') chop.toggle(name);
   else if (kind === 'grid') {
     chop.setGrid(Number(value));
@@ -356,14 +372,14 @@ function press(name, kind, value) {
   } else if (kind === 'clear') chop.clear();
   else toggle(name, kind);
 }
-function hush() {
+function hush(): void {
   player.hush();
   stage(program);
-  $('lanes').querySelector('.hush').focus(quietly);
+  $('lanes').querySelector<HTMLElement>('.hush')?.focus(quietly);
   say(player.quiet ? 'Sound off. The music keeps running' : 'Sound on');
 }
 /** Mute と Solo は、行頭の - や ! を書き換える。演奏の状態は常に文字の側にある */
-function toggle(name, kind) {
+function toggle(name: string, kind: string): void {
   const mark = kind === 'mute' ? '-' : '!';
   amend(src => {
     const heads = src.matchAll(/^([-!]?)([ \t]*)([\p{L}_][\p{L}\p{N}_]*)(?=[ \t]*:)/gmu);
@@ -374,7 +390,7 @@ function toggle(name, kind) {
 
 /* ---------- ファイル ---------- */
 
-function save() {
+function save(): void {
   saveFiles({
     main: editor.read('main'),
     files: editor.files,
@@ -385,17 +401,17 @@ function save() {
   });
 }
 /** 名前を打っている間は、木を書き直さない */
-function redrawTree() {
+function redrawTree(): void {
   if (!tree.edit) tree.draw();
 }
 /** ファイルが増えたり減ったりした後 */
-function changed() {
+function changed(): void {
   save();
   diagnosis.later();
   due(true);
 }
 /** 音の変わらない操作の後。ほかに待っている変更がなければ(quiet)、そのまま反映する */
-function settle(quiet) {
+function settle(quiet: boolean): void {
   if (quiet) {
     evaluate('now', true);
     return;
@@ -404,7 +420,7 @@ function settle(quiet) {
   due(true);
 }
 /** ファイルを開く。from があれば、その場所へ移る */
-function open(path, from, to) {
+function open(path: string, from?: number, to?: number): void {
   view(false);
   editor.open(path);
   lit = '';
@@ -418,7 +434,7 @@ function open(path, from, to) {
   save();
 }
 /** カーソルが定義の中にあるときだけ、別のファイルへ移すボタンを出す */
-function offerOut() {
+function offerOut(): void {
   $('out').hidden = !filing.definition;
 }
 document.addEventListener('selectionchange', () => {
@@ -439,10 +455,10 @@ $('code').addEventListener('click', e => {
 /* ---------- 画面の切り替えと、Claude への頼み ---------- */
 
 /** on なら磁石、そうでなければ譜面とコード。演奏にも寄せ方にも触らない */
-function view(on) {
+function view(on: boolean): void {
   document.body.classList.toggle('field', on);
-  $('to-magnet').setAttribute('aria-pressed', on);
-  $('to-score').setAttribute('aria-pressed', !on);
+  $('to-magnet').setAttribute('aria-pressed', String(on));
+  $('to-score').setAttribute('aria-pressed', String(!on));
   if (on && !magnet.name && !magnet.asked && !magnet.brief)
     magnet.show({ name: [...program.tracks.values()].find(t => !t.bus)?.name ?? null });
   magnet.view(on);
@@ -450,12 +466,12 @@ function view(on) {
   if (on && document.activeElement === $('code')) magnet.me.focus(quietly); // 見えない入力欄に、文字を打たせない
   if (!on) editor.sync();
 }
-function askFor(what) {
+function askFor(what: Request): void {
   view(true);
   magnet.show(what);
 }
 /** カーソルの場所から頼む。トラックの上なら変奏、注釈の上ならその注文に合う新しいパート */
-function askHere() {
+function askHere(): void {
   if (!magnet.sample) {
     say('Claude is only available when this page is open in Claude');
     return;
@@ -473,14 +489,14 @@ function askHere() {
     askFor({ brief: note[1].slice(0, 300), after: eol });
     return;
   }
-  const st = work.analysis.statements.find(s => s.type === 'track' && s.from <= caret && caret <= s.to);
+  const st = ofType(work.analysis.statements, 'track').find(s => s.from <= caret && caret <= s.to);
   const track = st && program.tracks.get(st.name);
-  askFor(track && !track.bus ? { name: st.name } : {});
+  askFor(st && track && !track.bus ? { name: st.name } : {});
 }
 
 /* ---------- 書き出し ---------- */
 
-let downloads = null; // claude.ai のページでの保存先
+let downloads: Downloads | null = null; // claude.ai のページでの保存先
 if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
   $('wav').hidden = true;
   window.claude?.use?.('downloads').then(d => {
@@ -488,6 +504,7 @@ if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
     $('wav').hidden = !d;
     if (!d) return;
     const s = $('wav').querySelector('span');
+    if (!s) return;
     s.dataset.say = `${s.dataset.say || s.textContent}. Comes in a ZIP`;
     s.textContent = tr(s.dataset.say);
   });
@@ -496,7 +513,7 @@ if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
     document.body.classList.toggle('claude', !!s);
   });
 }
-async function exportNow() {
+async function exportNow(): Promise<void> {
   const made = work.whole;
   if (made.errors.length) {
     diagnosis.report(made.errors, made.warnings, '');
@@ -517,7 +534,11 @@ $('to-magnet').innerHTML = ICONS.magnet;
 $('to-magnet').onclick = () => view(true);
 view(false);
 
-for (const [id, icon] of Object.entries({ shut: 'close', wav: 'export', help: 'book' }))
+for (const [id, icon] of [
+  ['shut', 'close'],
+  ['wav', 'export'],
+  ['help', 'book'],
+] satisfies [string, Icon][])
   $(id).insertAdjacentHTML('afterbegin', ICONS[icon]);
 $('wav').onclick = () => {
   $('menu').hidePopover();
@@ -526,7 +547,7 @@ $('wav').onclick = () => {
 $('help').onclick = () => {
   const r = $('ref');
   r.hidden = !r.hidden;
-  $('help').setAttribute('aria-pressed', !r.hidden);
+  $('help').setAttribute('aria-pressed', String(!r.hidden));
   $('menu').hidePopover();
   if (!r.hidden) $('shut').focus();
 };
@@ -535,16 +556,16 @@ $('shut').onclick = () => {
   $('more').focus();
 };
 $('menu').addEventListener('beforetoggle', () =>
-  $('menu').style.setProperty('--under', `${document.querySelector('header').offsetHeight}px`),
+  $('menu').style.setProperty('--under', `${document.querySelector('header')?.offsetHeight ?? 0}px`),
 );
 
 /** Ctrl と一緒に押すキー。当てはまらなければ undefined */
-function shortcut({ key, code, shiftKey, altKey }) {
+function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) | undefined {
   if (key === 'Enter') return () => evaluate(shiftKey ? 'now' : 'bar');
   if (shiftKey && (key === '>' || code === 'Period')) return () => loop.toggle();
   if (key === '.') return () => play();
   if (shiftKey || altKey) return undefined;
-  if (key.toLowerCase() === 'z' && document.activeElement !== $('code')) return undo; // 入力欄の中では editor.js が受け持つ
+  if (key.toLowerCase() === 'z' && document.activeElement !== $('code')) return undo; // 入力欄の中では editor.ts が受け持つ
   if (key.toLowerCase() === 'k') return askHere;
   if (key.toLowerCase() === 'b')
     return () => {
@@ -563,7 +584,7 @@ document.addEventListener('visibilitychange', () => player.pump());
 
 /* ---------- メニューの中身 ---------- */
 
-function openExample({ code, files = {} }) {
+function openExample({ code, files = {} }: Example): void {
   $('menu').hidePopover();
   const moved = filing.install(files);
   open('main');
@@ -586,7 +607,7 @@ for (const x of EXAMPLES) {
 }
 
 /** 早見表の項目を、カーソルの位置に書き込む */
-function insert(s) {
+function insert(s: string): void {
   $('code').focus(quietly);
   const p = $('code').selectionEnd;
   editor.replace(p, p, (p && !/\s/.test(editor.text[p - 1]) ? ' ' : '') + s);

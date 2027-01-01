@@ -5,23 +5,33 @@
 const BLUR = 13; // にじみの強さ。題字の幅が 880px のときの目安
 
 const root = document.documentElement;
-const $ = q => document.querySelector(q);
+const $ = (q: string): Element => {
+  const e = document.querySelector(q);
+  if (!e) throw new Error(`${q} is missing from the page`);
+  return e;
+};
+/** canvas の描く道具 */
+const brush = (c: OffscreenCanvas): OffscreenCanvasRenderingContext2D => {
+  const g = c.getContext('2d');
+  if (!g) throw new Error('This browser cannot draw on a canvas');
+  return g;
+};
 const canvas = document.body.insertBefore(document.createElement('canvas'), document.body.firstChild);
 canvas.id = 'behind';
 canvas.setAttribute('aria-hidden', 'true');
-const word = new Path2D($('#logo path').getAttribute('d'));
-const [bx, by, bw, bh] = $('#logo').getAttribute('viewBox').split(' ').map(Number);
+const word = new Path2D($('#logo path').getAttribute('d') ?? '');
+const [bx, by, bw, bh] = ($('#logo').getAttribute('viewBox') ?? '').split(' ').map(Number);
 
 /** 縮めてから引き伸ばしてぼかす。canvas の filter が使えないブラウザでも同じ見え方になる */
-function melt(src, radius) {
+function melt(src: OffscreenCanvas, radius: number): OffscreenCanvas {
   let from = src;
   let w = src.width;
   let h = src.height;
   const steps = Math.max(1, Math.round(Math.log2(radius)));
-  const sizes = [];
-  const next = (nw, nh) => {
+  const sizes: [number, number][] = [];
+  const next = (nw: number, nh: number) => {
     const c = new OffscreenCanvas(nw, nh);
-    const g = c.getContext('2d');
+    const g = brush(c);
     g.imageSmoothingQuality = 'high';
     g.drawImage(from, 0, 0, nw, nh);
     from = c;
@@ -32,14 +42,14 @@ function melt(src, radius) {
     h = Math.max(1, Math.ceil(h / 2));
     next(w, h);
   }
-  while (sizes.length) next(...sizes.pop());
+  for (const size of sizes.reverse()) next(...size);
   return from;
 }
 
 /** 砂を当てた面の粒。明るい粒と暗い粒を、ごく薄く散らす */
 const sand = (() => {
   const c = new OffscreenCanvas(256, 256);
-  const g = c.getContext('2d');
+  const g = brush(c);
   const im = g.createImageData(256, 256);
   let s = 11;
   for (let i = 0; i < im.data.length; i += 4) {
@@ -52,18 +62,20 @@ const sand = (() => {
   return c;
 })();
 
+const TINTS: Record<string, string> = { score: 'tint-score', magnet: 'tint-score', ref: 'tint-ref', tree: 'tint-ref' };
 function draw() {
   const w = innerWidth;
   const h = innerHeight;
   const d = Math.min(2, devicePixelRatio || 1);
   const css = getComputedStyle(root);
-  const c = k => css.getPropertyValue(`--${k}`).trim();
+  const c = (k: string) => css.getPropertyValue(`--${k}`).trim();
   canvas.width = w * d;
   canvas.height = h * d;
   const back = new OffscreenCanvas(w * d, h * d);
-  const b = back.getContext('2d');
+  const b = brush(back);
   const g = canvas.getContext('2d');
-  const letters = (x, y, width, color) => {
+  if (!g) return;
+  const letters = (x: number, y: number, width: number, color: string) => {
     const k = width / bw;
     b.save();
     b.translate(x, y);
@@ -92,13 +104,11 @@ function draw() {
     g.rect(r.left * d, r.top * d, r.width * d, r.height * d);
     g.clip();
     g.drawImage(soft, 0, 0);
-    g.globalAlpha = Number(
-      c({ score: 'tint-score', magnet: 'tint-score', ref: 'tint-ref', tree: 'tint-ref' }[el.id] ?? 'tint'),
-    );
+    g.globalAlpha = Number(c(TINTS[el.id] ?? 'tint'));
     g.fillStyle = c('milk');
     g.fillRect(r.left * d, r.top * d, r.width * d, r.height * d);
     g.globalAlpha = Number(c('sand')) * (el.id === 'magnet' ? 0.4 : 1);
-    g.fillStyle = grain;
+    if (grain) g.fillStyle = grain;
     g.fillRect(r.left * d, r.top * d, r.width * d, r.height * d);
     g.restore();
   }

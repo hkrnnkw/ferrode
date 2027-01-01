@@ -1,15 +1,35 @@
 // ファイルの集まりに対する操作。文字だけを扱い、画面のことは知らない。
 // 書き換えは、いつも [from, to, 文字] の並びで返す(後ろから順に当てればよい)。
 
+import { namesIn } from '../src/lang/lint.ts';
 import { parse } from '../src/lang/parser.ts';
-import { DEFS } from '../src/lang/modules.ts';
+import type { Files } from '../src/lang/modules.ts';
+import { type DefSt, type Statement, ofType } from '../src/lang/syntax.ts';
+
+/** from から to までを text に替える書き換え */
+export type Change = [from: number, to: number, text: string];
+/** フォルダ 1 つと、その中身 */
+export interface Folder {
+  path: string;
+  folders: Folder[];
+  files: string[];
+}
+/** 保存するもの。folders は中身のないフォルダ、tabs は開いているタブ、shut は閉じているフォルダ、at は開いているファイル */
+export interface Kept {
+  main: string;
+  files: Files;
+  folders: string[];
+  tabs: string[];
+  shut: string[];
+  at: string;
+}
 
 const HOME = { synth: 'synths', fx: 'fx', fn: 'fn' };
-export const nameOf = path => path.slice(path.lastIndexOf('/') + 1);
-export const folderOf = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
 /** 打たれた名前を、使える場所の形に整える。使えない文字があれば null */
-export function tidy(typed, folder = '') {
+export function tidy(typed: string, folder = ''): string | null {
   const s = typed.trim().replace(/\.ferrode$/, '');
   const path = (s.startsWith('/') || !folder ? s : `${folder}/${s}`)
     .replace(/\s+/g, '-')
@@ -19,24 +39,37 @@ export function tidy(typed, folder = '') {
   return /^[\p{L}\p{N}_-]+(\/[\p{L}\p{N}_-]+)*$/u.test(path) ? path : null;
 }
 /** まだ使われていない場所。埋まっていれば -2、-3 を付ける */
-export function free(path, taken) {
+export function free(path: string, taken: Taken): string {
   let p = path;
   for (let i = 2; taken.has(p); i++) p = `${path}-${i}`;
   return p;
 }
 
+/** もうある場所 */
+type Taken = Pick<ReadonlySet<string>, 'has'>;
+
+/** 組み立てている途中のフォルダ */
+interface Growing {
+  path: string;
+  folders: Map<string, Growing>;
+  files: string[];
+}
 /** フォルダとファイルの木。folders は、中身のないフォルダ */
-export function treeOf(paths, folders = []) {
-  const root = { path: '', folders: new Map(), files: [] };
-  const at = dir =>
-    (dir ? dir.split('/') : []).reduce((n, name) => {
-      if (!n.folders.has(name))
-        n.folders.set(name, { path: n.path ? `${n.path}/${name}` : name, folders: new Map(), files: [] });
-      return n.folders.get(name);
+export function treeOf(paths: Iterable<string>, folders: Iterable<string> = []): Folder {
+  const root: Growing = { path: '', folders: new Map(), files: [] };
+  const at = (dir: string) =>
+    (dir ? dir.split('/') : []).reduce<Growing>((n, name) => {
+      const next = n.folders.get(name) ?? {
+        path: n.path ? `${n.path}/${name}` : name,
+        folders: new Map(),
+        files: [],
+      };
+      n.folders.set(name, next);
+      return next;
     }, root);
   for (const f of folders) at(f);
   for (const p of paths) at(folderOf(p)).files.push(p);
-  const order = n => ({
+  const order = (n: Growing): Folder => ({
     path: n.path,
     folders: [...n.folders.values()].sort((a, b) => a.path.localeCompare(b.path)).map(order),
     files: n.files.sort((a, b) => a.localeCompare(b)),
@@ -45,17 +78,17 @@ export function treeOf(paths, folders = []) {
 }
 
 /** import の場所を move(場所) に書き換える */
-export const repoint = (src, move) =>
-  parse(src)
-    .statements.filter(s => s.type === 'import' && move(s.path) !== s.path)
+export const repoint = (src: string, move: (path: string) => string): Change[] =>
+  ofType(parse(src).statements, 'import')
+    .filter(s => move(s.path) !== s.path)
     .map(s => [s.pathFrom, s.pathTo, move(s.path)]);
 
-const eol = (src, i) => {
+const eol = (src: string, i: number) => {
   const k = src.indexOf('\n', i);
   return k < 0 ? src.length : k;
 };
 /** import の行を足す所。すでにある import の下、なければ設定の下、それもなければ頭の注釈の下 */
-function importSpot(src, statements) {
+function importSpot(src: string, statements: Statement[]) {
   const last = statements.findLast(s => s.type === 'import');
   if (last) return { at: eol(src, last.from), before: '\n', after: '' };
   const first = statements.findIndex(s => s.type !== 'set');
@@ -69,40 +102,45 @@ function importSpot(src, statements) {
   };
 }
 /** path を import する書き換え。もう全体を取り込んでいれば null。名前を選ぶ import だけがあるときは、足りない名前をそこへ足す */
-export function addImport(src, path, name = null) {
+export function addImport(src: string, path: string, name: string | null = null): Change | null {
   const { statements } = parse(src);
-  const all = statements.filter(s => s.type === 'import');
+  const all = ofType(statements, 'import');
   if (all.some(s => !s.names && (s.path === path || path.startsWith(`${s.path}/`)))) return null;
-  const some = name && all.find(s => s.names && s.path === path);
-  if (some)
-    return some.names.some(n => n.v === name) ? null : [some.names.at(-1).to, some.names.at(-1).to, `, ${name}`];
+  const names = name === null ? undefined : all.find(s => s.names && s.path === path)?.names;
+  if (names) {
+    const { to } = names[names.length - 1];
+    return names.some(n => n.v === name) ? null : [to, to, `, ${name}`];
+  }
   const { at, before, after } = importSpot(src, statements);
   return [at, at, `${before}import ${path}${after}`];
 }
 
-const namesIn = (e, out = new Set()) => {
-  if (e.v !== undefined && e.op !== 'num') out.add(e.v);
-  for (const b of e.binds ?? []) namesIn(b.expr, out);
-  if (e.body) namesIn(e.body, out);
-  for (const a of e.args ?? []) namesIn(a, out);
-  return out;
-};
-export const definitionAt = (statements, pos) =>
-  statements.find(s => DEFS.includes(s.type) && s.from <= pos && pos <= s.to) ?? null;
+const isDef = (s: Statement): s is DefSt => s.type === 'synth' || s.type === 'fx' || s.type === 'fn';
+export const definitionAt = (statements: Statement[], pos: number): DefSt | null =>
+  statements.filter(isDef).find(s => s.from <= pos && pos <= s.to) ?? null;
 
 /**
  * 定義を一つ、別のファイルへ移す。その定義が使っている同じファイルの fn も一緒に移す。
  * statements は調べ終わったもの(import の gives が入っている)
- * @returns {{ path, text, edit: [from, to, 文字], names: string[] }}
  */
-export function moveOut(src, statements, st, taken) {
-  const fns = new Map(statements.filter(s => s.type === 'fn').map(s => [s.name, s]));
+export function moveOut(
+  src: string,
+  statements: Statement[],
+  st: DefSt,
+  taken: Taken,
+): { path: string; text: string; edit: Change; names: string[] } {
+  const defs = statements.filter(isDef);
+  const fns = new Map(defs.filter(s => s.type === 'fn').map(s => [s.name, s]));
   const group = new Set([st]);
-  for (const s of group) for (const n of namesIn(s.body)) if (fns.has(n)) group.add(fns.get(n));
-  const moved = statements.filter(s => group.has(s));
+  for (const s of group)
+    for (const n of namesIn(s.body)) {
+      const fn = fns.get(n);
+      if (fn) group.add(fn);
+    }
+  const moved = defs.filter(s => group.has(s));
   const used = new Set(moved.flatMap(s => [...namesIn(s.body)]));
   // 上に付いた注釈も一緒に運ぶ
-  const spans = moved.map(s => {
+  const spans = moved.map((s): [number, number] => {
     let from = src.lastIndexOf('\n', s.from - 1) + 1;
     for (;;) {
       const up = src.lastIndexOf('\n', from - 2) + 1;
@@ -111,28 +149,20 @@ export function moveOut(src, statements, st, taken) {
     }
     return [from, eol(src, s.to)];
   });
-  const needs = statements
-    .filter(s => s.type === 'import')
-    .flatMap(s => {
-      const own = (s.gives ?? []).filter(g => g.kind === 'fn' && used.has(g.name) && !fns.has(g.name));
-      return own.length
-        ? [s.names ? `import ${[...new Set(own.map(g => g.name))].join(', ')} from ${s.path}` : `import ${s.path}`]
-        : [];
-    });
+  const imports = ofType(statements, 'import');
+  const needs = imports.flatMap(s => {
+    const own = (s.gives ?? []).filter(g => g.kind === 'fn' && used.has(g.name) && !fns.has(g.name));
+    return own.length
+      ? [s.names ? `import ${[...new Set(own.map(g => g.name))].join(', ')} from ${s.path}` : `import ${s.path}`]
+      : [];
+  });
   const path = free(`${HOME[st.type]}/${st.name}`, taken);
   const text = `${needs.length ? `${needs.join('\n')}\n\n` : ''}${spans.map(([a, b]) => src.slice(a, b).trimEnd()).join('\n\n')}\n`;
   // 移したものだけが使っていた import は、ここにはもう要らない
-  const left = new Set(
-    statements.filter(s => DEFS.includes(s.type) && !group.has(s)).flatMap(s => [...namesIn(s.body)]),
-  );
-  const idle = statements
-    .filter(
-      s =>
-        s.type === 'import' &&
-        s.gives?.some(g => used.has(g.name)) &&
-        s.gives.every(g => g.kind === 'fn' && !left.has(g.name)),
-    )
-    .map(s => [s.from, eol(src, s.from)]);
+  const left = new Set(defs.filter(s => !group.has(s)).flatMap(s => [...namesIn(s.body)]));
+  const idle = imports
+    .filter(s => s.gives?.some(g => used.has(g.name)) && s.gives.every(g => g.kind === 'fn' && !left.has(g.name)))
+    .map((s): [number, number] => [s.from, eol(src, s.from)]);
   let rest = '';
   let at = 0;
   for (const [a, b] of [...spans, ...idle].sort((x, y) => x[0] - y[0])) {
@@ -156,24 +186,28 @@ export function moveOut(src, statements, st, taken) {
 /* ---------- 保存 ---------- */
 
 /** 保存した文字から読み戻す。壊れていれば null */
-export function unpack(json) {
+export function unpack(json: string): Kept | null {
   try {
-    const d = JSON.parse(json);
+    const d: Partial<Record<keyof Kept, unknown>> | null = JSON.parse(json);
     if (typeof d?.main !== 'string') return null;
     const files = Object.entries(d.files ?? {}).filter(
-      ([p, t]) => typeof t === 'string' && p !== 'main' && tidy(p) === p,
+      (f): f is [string, string] => typeof f[1] === 'string' && f[0] !== 'main' && tidy(f[0]) === f[0],
     );
-    const list = k => (Array.isArray(d[k]) ? d[k].filter(x => typeof x === 'string') : []);
+    const list = (k: 'folders' | 'tabs' | 'shut') => {
+      const v = d[k];
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    };
     return {
       main: d.main,
       files: new Map(files),
       folders: list('folders'),
       tabs: list('tabs').filter(p => files.some(([q]) => q === p)),
-      at: files.some(([q]) => q === d.at) ? d.at : 'main',
+      at: files.find(([q]) => q === d.at)?.[0] ?? 'main',
       shut: list('shut'),
     };
   } catch {
     return null;
   }
 }
-export const pack = ({ main, files, ...rest }) => JSON.stringify({ main, files: Object.fromEntries(files), ...rest });
+export const pack = ({ main, files, ...rest }: Kept): string =>
+  JSON.stringify({ main, files: Object.fromEntries(files), ...rest });

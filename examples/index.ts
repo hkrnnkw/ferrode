@@ -1,5 +1,15 @@
 // 起動時の曲例。上から順に、覚えることが一つずつ増えていく。
-export const EXAMPLES = [
+
+export interface Example {
+  id: string;
+  name: string;
+  about: string;
+  code: string;
+  /** 曲と一緒に入れるファイル。場所と中身 */
+  files?: Record<string, string>;
+}
+
+export const EXAMPLES: Example[] = [
   {
     id: 'night',
     name: 'Night drive',

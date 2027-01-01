@@ -1,5 +1,5 @@
 // 罫線と同じ、太くて角の立った線で描いた絵。24 升。塗りは class="f"
-const svg = body => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const svg = (body: string) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 
 export const ICONS = {
   solo: svg('<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><path class="f" d="M2.5 13h5.5v8H2.5zM16 13h5.5v8H16z"/>'),
@@ -36,3 +36,4 @@ export const ICONS = {
   export: svg('<path d="M12 2.5v13M5.5 9.5L12 16l6.5-6.5M3 20.5h18"/>'),
   book: svg('<path d="M12 6.5v14M2.5 4.5H9l3 2 3-2h6.5v14H15l-3 2-3-2H2.5z"/>'),
 };
+export type Icon = keyof typeof ICONS;
