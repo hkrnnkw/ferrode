@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/check-on-stop.ts"],
+            "timeout": 180,
+            "statusMessage": "型・lint・書き方・テストを調べています"
+          }
+        ]
+      }
+    ]
+  }
+}

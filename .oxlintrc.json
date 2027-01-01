@@ -20,6 +20,59 @@
       // test() の結果は Node が待つ
       "files": ["test/**"],
       "rules": { "typescript/no-floating-promises": "off" }
+    },
+    // 層の向き。app → runtime → lang → dsp、core はどこからでも使える
+    {
+      "files": ["src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/dsp/**", "**/lang/**", "**/runtime/**", "**/app/**"],
+                "message": "core は、音のことも言語のことも知らない"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/dsp/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/core/**", "**/lang/**", "**/runtime/**", "**/app/**"],
+                "message": "dsp は、言語のことを知らない。AudioWorklet でもそのまま動く"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lang/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [{ "group": ["**/runtime/**", "**/app/**"], "message": "lang は、演奏と画面のことを知らない" }]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/runtime/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "group": ["**/app/**"], "message": "runtime は、画面のことを知らない。Node でも動く" }] }
+        ]
+      }
     }
   ]
 }
