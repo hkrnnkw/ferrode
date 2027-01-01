@@ -80,15 +80,17 @@ pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置
 
 ### 公開
 
-Cloudflare Pages が、ブランチごとに組み立てて公開します。環境ごとにアドレスが違うので、ブラウザに保存した曲と API キーは混ざりません。
+検査がすべて通ると、GitHub Actions が Cloudflare Pages に公開します。環境ごとにアドレスが違うので、ブラウザに保存した曲と API キーは混ざりません。
 
-| 環境 | 公開するもの |
-|---|---|
-| prod | `release` ブランチ |
-| stg | `main` ブランチ |
-| preview | プルリクエストのブランチ |
+| 環境 | 公開するもの | アドレス |
+|---|---|---|
+| prod | `release` ブランチ | https://ferrode.pages.dev |
+| stg | `main` ブランチ | https://stg.ferrode.pages.dev |
+| preview | プルリクエスト | `https://<番号>.ferrode.pages.dev` |
 
-本番に出すときは、`main` から `release` へのプルリクエストを作り、検査が通ってからマージします。組み立てるコマンドは `pnpm build`、置くものは `dist`、Node の版は `.node-version` で決まります。stg と preview も、アドレスを知っていれば誰でも開けます。
+本番に出すときは、`main` から `release` へのプルリクエストを作り、検査が通ってからマージします。stg と preview も、アドレスを知っていれば誰でも開けます。フォークと Dependabot のプルリクエストには、preview は出ません。
+
+公開には、リポジトリの Actions の設定に、変数 `CLOUDFLARE_ACCOUNT_ID` と秘密の値 `CLOUDFLARE_API_TOKEN`(Cloudflare Pages の編集だけを許したもの)が要ります。変数がなければ、検査だけが走ります。
 
 ## しくみ
 

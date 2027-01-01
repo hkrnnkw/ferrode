@@ -1,17 +1,19 @@
-# check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る
+# check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る。
+# どちらも通ったら、publish が Cloudflare Pages に公開する。release は prod、main は stg、プルリクエストは preview
 name: check
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, release]
 
 permissions:
   contents: read
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # stg と prod は、公開の途中で止めない
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -38,6 +40,14 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build
+      # 公開するのは、ここで組み立てたもの
+      - uses: actions/upload-artifact@v7
+        if: ${{ matrix.node == 24 }}
+        with:
+          name: site
+          path: dist
+          retention-days: 7
+          overwrite: true
 
   screen:
     runs-on: ubuntu-latest
@@ -64,3 +74,49 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  publish:
+    # フォークと Dependabot のプルリクエストには、公開の鍵が渡らない
+    if: >-
+      vars.CLOUDFLARE_ACCOUNT_ID != '' &&
+      (github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'))
+    needs: [check, screen]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ github.ref_name == 'release' && 'prod' || github.ref_name == 'main' && 'stg' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    # 鍵を持つので、ここではリポジトリのコードも依存も動かさない
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: dist
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PROJECT: ferrode
+          # アドレスの頭に付く名前。release だけは、何も付かない
+          NAME: ${{ github.event.pull_request.number || (github.ref_name == 'main' && 'stg' || 'release') }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.jsonl
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          wrangler() { npx --yes wrangler@4.176.0 "$@"; }
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT"
+          found=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")
+          # 置き場所がなければ、初めに一度だけ作る
+          if [ "$found" = 404 ]; then wrangler pages project create "$PROJECT" --production-branch release; fi
+          wrangler pages deploy dist --project-name "$PROJECT" --branch "$NAME" --commit-hash "$COMMIT"
+          # 返ってくるのは https://<公開ごとの名前>.<置き場所>.pages.dev。頭の名前を付け替える
+          host=$(jq -r 'select(.type == "pages-deploy") | .url' "$WRANGLER_OUTPUT_FILE_PATH" | sed -E 's#^https://[^.]+\.##')
+          if [ "$NAME" = release ]; then url="https://$host"; else url="https://$NAME.$host"; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
