@@ -450,8 +450,8 @@ function bringIn(main: string | null, files: Record<string, string>, notes: stri
     flow.evaluate('bar');
     save();
   }
-  if (moved.length) notes = [...notes, `Your own version of the file is kept as ${moved.join(', ')}`];
-  message.tell(notes);
+  const kept = moved.length ? [`Your own version of the file is kept as ${moved.join(', ')}`] : [];
+  message.tell([...notes, ...kept]);
 }
 /** 早見表の項目を、カーソルの位置に書き込む */
 function insert(s: string): void {

@@ -40,12 +40,12 @@ const { sin, tan, tanh, abs, exp, min, max, floor, pow, PI } = Math;
 /** 段差を滑らかにして折り返し雑音を抑える(polyBLEP) */
 const blep = (p: number, d: number) => {
   if (p < d) {
-    p /= d;
-    return p + p - p * p - 1;
+    const x = p / d;
+    return x + x - x * x - 1;
   }
   if (p > 1 - d) {
-    p = (p - 1) / d;
-    return p * p + p + p + 1;
+    const x = (p - 1) / d;
+    return x * x + x + x + 1;
   }
   return 0;
 };

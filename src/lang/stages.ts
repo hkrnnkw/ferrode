@@ -53,21 +53,19 @@ const cutParams = (c: Tone, f: Fraction, t: Fraction): Tone =>
 const moveParams = (c: Tone, b: Fraction, e: Fraction): Tone =>
   c.p ? { ...c, p: Object.fromEntries(Object.entries(c.p).map(([k, { arg }]) => [k, { arg, b, e }])) } : c;
 
-/** p に stages を順にかける。top は、トラックに直接書いてあるか(every などの ( ) の中ではないか) */
-export function applyStages(p: Notes, stages: Stage[], cx: TrackCx, top: boolean): Notes {
-  for (const st of stages) {
-    if (applyRoute(st, cx, top)) continue;
+/** src に stages を順にかける。top は、トラックに直接書いてあるか(every などの ( ) の中ではないか) */
+export function applyStages(src: Notes, stages: Stage[], cx: TrackCx, top: boolean): Notes {
+  return stages.reduce((p, st) => {
+    if (applyRoute(st, cx, top)) return p;
     if (cx.buses.has(cx.name))
       throw new LangError(
         `A bus (a track that starts with in) only takes fx, level, duck, send and to${suggest(st.name, cx.fx.keys())}`,
         st.from,
         st.nameTo,
       );
-    const { steps } = p;
-    p = applyStage(p, st, cx);
-    if (p.steps !== steps && st.name !== 'beat') p = new P.Pattern(p.query, steps);
-  }
-  return p;
+    const q = applyStage(p, st, cx);
+    return q.steps === p.steps || st.name === 'beat' ? q : new P.Pattern(q.query, p.steps);
+  }, src);
 }
 
 /** 名前は、変換・パラメーター・音色の順に探す */

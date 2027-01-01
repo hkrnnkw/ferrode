@@ -4,6 +4,9 @@
   "categories": { "correctness": "error" },
   "ignorePatterns": ["dist"],
   "rules": {
+    // 変数も引数も書き換えない。let は test/const.test.ts で調べる
+    "no-param-reassign": "error",
+    "no-var": "error",
     // 「条件 ? する : する」を文として使う
     "no-unused-expressions": ["error", { "allowTernary": true, "allowShortCircuit": true }],
     // ASCII 以外を探す正規表現で \x00 を使う

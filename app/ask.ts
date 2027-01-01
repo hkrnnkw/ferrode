@@ -233,14 +233,14 @@ export function lean(
     .filter(([n]) => n >= 0.03)
     .sort((a, b) => b[0] - a[0]);
   if (full >= 0) return takes[full].code;
-  if (line) line = pour(line, x, y);
-  if (!strong.length) return line;
+  const own = line && pour(line, x, y);
+  if (!strong.length) return own;
   const part = ([n, i]: Pull) => {
     const p = pieces(takes[i].code, pg);
     return `\n  | toward ${Math.round(n * 100) / 100} (${[p.head, ...p.inner].join(' | ')})`;
   };
   // 前に途中で Keep した案へもう一度寄せるときは、同じ文を重ねず、残りの分だけ割合を進める
-  if (line)
+  if (own)
     return strong
       .slice(0, 2)
       .sort((a, b) => a[0] - b[0])
@@ -252,7 +252,7 @@ export function lean(
         return m
           ? `${s.slice(0, i - m[1].length)}${Math.round((Number(m[1]) + (1 - Number(m[1])) * x[0]) * 100) / 100}${s.slice(i)}`
           : s + p;
-      }, line);
+      }, own);
   const { name, code } = takes[strong[0][1]];
   return `${name}: .${part(strong[0])}${pieces(code, pg)
     .outer.map(s => ` | ${s}`)

@@ -336,10 +336,10 @@ export class Editor {
     this.reveal(from);
   }
 
-  /** from の行が見える所まで送る */
-  private reveal(from: number): void {
+  /** pos の行が見える所まで送る */
+  private reveal(pos: number): void {
     const r = document.createRange();
-    from = Math.min(from, this.node.data.length - 1);
+    const from = Math.min(pos, this.node.data.length - 1);
     r.setStart(this.node, from);
     r.setEnd(this.node, Math.min(from + 1, this.node.data.length));
     const { box } = this;
@@ -486,16 +486,11 @@ export class Editor {
 }
 
 /** 評価した後に入力された分だけ位置をずらす。消えた文字なら null */
-export function follow([from, to]: Span, edits: Edit[]): Span | null {
-  for (const { from: f, del, ins } of edits) {
-    if (to <= f) continue;
-    if (from >= f + del) {
-      from += ins - del;
-      to += ins - del;
-    } else return null;
-  }
-  return [from, to];
-}
+export const follow = (span: Span, edits: Edit[]): Span | null =>
+  edits.reduce<Span | null>((at, { from, del, ins }) => {
+    if (!at || at[1] <= from) return at;
+    return at[0] >= from + del ? [at[0] + ins - del, at[1] + ins - del] : null;
+  }, span);
 
 /** 文字 a から b への違いを、follow が読める書き換えの並びにする。行ごとに比べる */
 export function changes(a: string, b: string): Edit[] {

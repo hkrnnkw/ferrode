@@ -1,4 +1,4 @@
-// 変数は書き換えない。値が変わるものは、関数の戻り値か、持ち主のはっきりしたクラスの欄にする
+// 変数は書き換えない(引数と var は lint が調べる)。値が変わるものは、関数の戻り値か、持ち主のはっきりしたクラスの欄にする
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';

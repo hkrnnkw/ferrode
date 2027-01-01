@@ -24,11 +24,8 @@ const ok = (src: string, prev?: Program) => {
 const audio = (src: string, bars = 1, tail = 0) =>
   render(ok('tempo 120\nmaster 1\n' + src), { bars, tail, sampleRate: SR });
 const rms = (x: Float32Array, a = 0, b = x.length) => {
-  let s = 0;
-  a = Math.round(a);
-  b = Math.round(b);
-  for (let i = a; i < b; i++) s += x[i] * x[i];
-  return Math.sqrt(s / (b - a));
+  const part = x.subarray(Math.round(a), Math.round(b));
+  return Math.sqrt(part.reduce((s, v) => s + v * v, 0) / part.length);
 };
 const one = (src: string) => {
   const { errors } = compile(src);

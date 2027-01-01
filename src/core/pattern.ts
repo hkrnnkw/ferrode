@@ -69,12 +69,8 @@ function byCycle<T>(query: (b: Fraction, e: Fraction, c: Fraction) => Ev<T>[], s
   return new Pattern((b, e) => {
     if (b.eq(e)) return query(b, e, b.floor());
     const out: Ev<T>[] = [];
-    while (b.lt(e)) {
-      const c = b.floor();
-      const stop = min(c.add(ONE), e);
-      for (const ev of query(b, stop, c)) out.push(ev);
-      b = stop;
-    }
+    for (let c = b.floor(); c.lt(e); c = c.add(ONE))
+      for (const ev of query(max(b, c), min(c.add(ONE), e), c)) out.push(ev);
     return out;
   }, steps);
 }
@@ -170,12 +166,11 @@ const reflect = <T>(ev: Ev<T>, f: Move): Ev<T> => ({
   e: f(ev.b),
 });
 
-/** n 小節ごとの最後の小節だけ別のパターンにする */
-export const every = <T>(n: number, p: Pattern<T>, q: Pattern<T>): Pattern<T> =>
-  byCycle((b, e, c) => {
-    n = Math.max(1, Math.round(n));
-    return ((c.n % n) + n) % n === n - 1 ? q.query(b, e) : p.query(b, e);
-  }, p.steps);
+/** bars 小節ごとの最後の小節だけ別のパターンにする */
+export const every = <T>(bars: number, p: Pattern<T>, q: Pattern<T>): Pattern<T> => {
+  const n = Math.max(1, Math.round(bars));
+  return byCycle((b, e, c) => (((c.n % n) + n) % n === n - 1 ? q : p).query(b, e), p.steps);
+};
 
 /** 確率 x で残す */
 export const prob = <T>(x: number, p: Pattern<T>, seed: number): Pattern<T> =>
@@ -338,9 +333,9 @@ const clip = <T>(ev: Ev<T>, wb: Fraction, we: Fraction, b: Fraction, e: Fraction
   return [{ ...ev, w: { b: wb, e: we }, b: max(wb, b), e: min(we, e) }];
 };
 
-/** 各音を n 回に刻む */
-export const ply = <T>(n: number, p: Pattern<T>): Pattern<T> => {
-  n = Math.max(1, Math.round(n));
+/** 各音を times 回に刻む */
+export const ply = <T>(times: number, p: Pattern<T>): Pattern<T> => {
+  const n = Math.max(1, Math.round(times));
   return new Pattern(
     (b, e) =>
       p.query(b, e).flatMap(ev => {
@@ -356,15 +351,15 @@ export const ply = <T>(n: number, p: Pattern<T>): Pattern<T> => {
 };
 
 /**
- * 小節を n 等分し、order に書いた番号の断片を順に鳴らす。
+ * 小節を pieces 等分し、order に書いた番号の断片を順に鳴らす。
  * 断片が短い場所に置かれたら、その分だけ速く鳴らす(連打になる)。
  * 切れ目をまたぐ音は、元の順のまま並んでいる所ではつながったまま鳴り、並びが変わった所で切れて鳴り直す。
  * cut(v, f, t) は、元の音の割合 f から t までを切り取った値を返す
  */
-export function chop<T>(n: number, order: Pattern<unknown>, p: Pattern<T>, cut: Cut<T> = v => v): Pattern<T> {
+export function chop<T>(pieces: number, order: Pattern<unknown>, p: Pattern<T>, cut: Cut<T> = v => v): Pattern<T> {
   /** 枠。b〜e は枠の時刻、from〜to はそのうち問い合わせと重なる所、s は元の断片の始まり */
   type Slot = { b: Fraction; e: Fraction; from: Fraction; to: Fraction; s: Fraction; len: Fraction; loc: Loc[] };
-  n = Math.max(1, Math.min(64, Math.round(n)));
+  const n = Math.max(1, Math.min(64, Math.round(pieces)));
   const size = ONE.div(F(n));
   const cache = new Map<number, Slot[]>();
   /** 小節 c にかかる枠 */
@@ -423,9 +418,9 @@ export function chop<T>(n: number, order: Pattern<unknown>, p: Pattern<T>, cut: 
   );
 }
 
-/** 1/div 刻みの裏拍を amount だけ遅らせる */
-export function swing<T>(amount: number, div: number, p: Pattern<T>): Pattern<T> {
-  div = Math.max(1, Math.round(div));
+/** 1/grid 刻みの裏拍を amount だけ遅らせる */
+export function swing<T>(amount: number, grid: number, p: Pattern<T>): Pattern<T> {
+  const div = Math.max(1, Math.round(grid));
   const late = F(Math.min(0.9, Math.max(0, amount))).div(F(div));
   const odd = (ev: Ev<T>) => !!ev.w && Math.floor(ev.w.b.valueOf() * div + 1e-9) % 2 !== 0;
   return stack([p.filter(ev => !odd(ev)), shift(late, p.filter(odd))]);
@@ -478,10 +473,10 @@ export function arp<T>(mode: string, rate: number, p: Pattern<T>, pitch: (v: T) 
   }, p.steps);
 }
 
-/** Bjorklund のアルゴリズム。n 歩に k 個をできるだけ均等に置く */
-export function euclid(k: number, n: number, rot = 0): number[] {
-  n = Math.max(1, Math.round(n));
-  k = Math.max(0, Math.min(n, Math.round(k)));
+/** Bjorklund のアルゴリズム。steps 歩に hits 個をできるだけ均等に置く */
+export function euclid(hits: number, steps: number, rot = 0): number[] {
+  const n = Math.max(1, Math.round(steps));
+  const k = Math.max(0, Math.min(n, Math.round(hits)));
   /** a の一つずつに z を配り、余りをまた配る。a と z の中身は、それぞれどれも同じ */
   const deal = (a: number[][], z: number[][]): number[][] => {
     const m = Math.min(a.length, z.length);
