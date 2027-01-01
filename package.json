@@ -18,7 +18,7 @@
     "lint": "oxlint --type-aware --deny-warnings .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test test/*.test.ts && node --test test/alone/*.test.ts",
     "check:ui": "playwright test"
   },
   "devDependencies": {

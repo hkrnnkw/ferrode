@@ -94,18 +94,6 @@ test('小節の途中で何度も差し替えても、最後のものだけが�
   );
 });
 
-test('同時発音が多くても実時間に間に合う', () => {
-  const src = Array.from(
-    { length: 8 },
-    (_, i) => `t${i}: 0..7 | chord 3 | pad | room 0.3 | echo 0.2 | lpf sine(300,3000,2)`,
-  ).join('\n');
-  const t0 = performance.now();
-  const x = audio(src, 4);
-  const took = (performance.now() - t0) / 1000;
-  assert.ok(took < x.length / SR, `${took}s`);
-  console.log(`  負荷試験: 64 音同時、実時間の ${(x.length / SR / took).toFixed(1)} 倍速`);
-});
-
 test('WAV の見出しが正しい', () => {
   const w = encodeWav({ left: new Float32Array(10), right: new Float32Array(10) }, SR);
   assert.equal(w.length, 84);
