@@ -29,6 +29,9 @@ if (version) {
   const text = version.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
   const empty = '<p id="version" hidden></p>';
   if (!page.includes(empty)) throw new Error('index.html has no place for the version');
-  await writeFile(home, page.replace(empty, () => `<p id="version">${text}</p>`));
+  await writeFile(
+    home,
+    page.replace(empty, () => `<p id="version">${text}</p>`),
+  );
 }
 console.log(`Built ${dist}`);
