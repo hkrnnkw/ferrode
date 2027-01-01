@@ -29,6 +29,8 @@ export class Connect {
   /** 使えるつなぎ先が変わった。null は、使えない */
   private readonly changed: (link: Link | null) => void;
   private link: Kept | null = load();
+  /** いま欄で選んでいる相手。変わったときに、前のものと比べる */
+  private place = '';
   /** 最後に始めた問い合わせ。次を始めたら、前のものは捨てる */
   private listing = new AbortController();
   private trying: AbortController | null = null;
@@ -62,22 +64,27 @@ export class Connect {
     this.head.append(this.state);
     this.head.type = this.off.type = 'button';
     this.head.onclick = () => this.unfold(!!this.form.hidden);
+    this.service.append(new Option('Choose', ''));
     for (const [id, { name }] of Object.entries(SERVICES)) this.service.append(new Option(name, id));
-    Object.assign(this.key, { type: 'password', autocomplete: 'off', required: true });
+    Object.assign(this.key, { type: 'password', autocomplete: 'off' });
+    this.service.required = true;
     Object.assign(this.model, { autocomplete: 'off', required: true });
     Object.assign(this.base, { autocomplete: 'off', placeholder: 'https://…/v1' });
     this.base.title = 'A server that speaks the same way as OpenAI';
     for (const i of [this.base, this.key, this.model]) i.spellcheck = false;
     this.names.id = 'models';
     this.model.setAttribute('list', this.names.id);
-    this.service.onchange = () => {
-      // ほかの提供元のキーを送ってしまわないように、消す
-      this.key.value = this.model.value = '';
-      this.names.replaceChildren();
-      this.arrange();
+    this.service.onchange = this.base.onchange = () => this.move();
+    this.key.onchange = () => void this.list();
+    this.form.oninput = () => {
+      // 書き換えたら、前に書いたもので確かめた結果は要らない
+      this.halt();
       this.hint();
     };
-    this.base.onchange = this.key.onchange = () => void this.list();
+    addEventListener('storage', e => {
+      // ほかのタブで外したキーを、使い続けない
+      if ((e.key === KEY || e.key === null) && JSON.stringify(load()) !== JSON.stringify(this.link)) this.take(load());
+    });
     this.form.onsubmit = e => {
       e.preventDefault();
       void this.connect();
@@ -97,7 +104,11 @@ export class Connect {
   }
   /** 使っている途中で、キーが通らなくなった。書いたものは残す */
   lost(): void {
-    if (this.link) this.keep({ ...this.link, on: false });
+    if (!this.link) return;
+    const off = { ...this.link, on: false };
+    // ほかのタブで消したキーを、書き戻さない
+    if (load()?.key === off.key) this.keep(off);
+    else this.take(off);
   }
 
   private get written(): Link {
@@ -105,17 +116,31 @@ export class Connect {
     return { service, base: service === 'other' ? base : '', key, model };
   }
   private fill(): void {
-    const { service = 'anthropic', base = '', key = '', model = '' } = this.link ?? {};
+    const { service = '', base = '', key = '', model = '' } = this.link ?? {};
     Object.assign(this.service, { value: service });
     Object.assign(this.base, { value: base });
     Object.assign(this.key, { value: key });
     Object.assign(this.model, { value: model });
     this.arrange();
+    this.place = this.at;
     this.hint();
+  }
+  private get at(): string {
+    const { service, base } = this.written;
+    return service === 'other' ? (URL.parse(base)?.origin ?? '') : service;
+  }
+  /** 提供元やアドレスを変えた。前の相手のキーを、ほかへ送ってしまわないように消す */
+  private move(): void {
+    const { place } = this;
+    this.place = this.at;
+    this.arrange();
+    if (place && place !== this.at) this.key.value = this.model.value = '';
+    void this.list();
   }
   private arrange(): void {
     this.where.hidden = this.service.value !== 'other';
     this.base.required = !this.where.hidden;
+    this.key.required = this.where.hidden; // 手元のサーバーには、キーの要らないものが多い
   }
   private unfold(on: boolean): void {
     this.form.hidden = !on;
@@ -137,7 +162,8 @@ export class Connect {
     const ctl = (this.listing = new AbortController());
     const l = this.written;
     this.names.replaceChildren();
-    if (!l.key || (l.service === 'other' && !l.base)) return;
+    // 相手を選ぶまでは、キーをどこにも送らない
+    if (!l.service || (l.service === 'other' ? !l.base : !l.key)) return;
     const found = await models(l, ctl.signal).catch(() => []);
     if (!ctl.signal.aborted)
       this.names.replaceChildren(...found.toSorted((a, b) => a.localeCompare(b)).map(n => new Option(n, n)));
@@ -160,12 +186,21 @@ export class Connect {
       this.go.disabled = !!this.trying;
     }
   }
-  private forget(): void {
+  /** 確かめるのをやめる */
+  private halt(): void {
     this.trying?.abort();
     this.trying = null;
-    this.listing.abort();
-    this.link = null;
+    this.go.disabled = false;
+  }
+  private forget(): void {
     forget(KEY);
+    this.take(null);
+  }
+  /** 保存せずに、つなぎ先を替える */
+  private take(link: Kept | null): void {
+    this.halt();
+    this.listing.abort();
+    this.link = link;
     this.names.replaceChildren();
     this.fill();
     this.publish();

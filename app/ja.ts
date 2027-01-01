@@ -676,6 +676,11 @@ export const JA: Record<string, string> = {
   'The API key was not accepted': 'API キーが通りませんでした',
   'The account of this API key has a payment problem': 'この API キーのアカウントは、支払いに問題があります',
   'The model was not found. Check its name': 'モデルが見つかりません。名前を確かめてください',
+  'The service refused this request. Check the limits and permissions of your account':
+    'サービスに断られました。アカウントの使用の上限や権限を確かめてください',
+  'The address or the model was not found. Check both': 'アドレスかモデルが見つかりません。両方を確かめてください',
+  'The answer reached the length limit. Try again, or choose another model':
+    '答えが長さの上限に達しました。もう一度試すか、ほかのモデルを選んでください',
   'Could not reach the service': 'サービスにつながりませんでした',
   'The address must start with https://, or be on this computer':
     'アドレスは https:// で始まるものか、このパソコンの中のものにしてください',

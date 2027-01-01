@@ -67,7 +67,7 @@ export class Magnet implements Frame {
   private readonly bar: HTMLElement;
   private readonly hooks: Hooks;
   /** AI に頼む口。頼めない所では null */
-  sample: Sample | null = null;
+  private sample: Sample | null = null;
   private readonly pull: Pull;
   private strange = 0.25;
   /** 答えを待っている頼み */
@@ -260,6 +260,19 @@ export class Magnet implements Frame {
     cancelAnimationFrame(this.run);
     if (this.pull.center() && !quiet) this.hooks.hear(null);
     this.told();
+  }
+  /** AI に頼めるか */
+  get able(): boolean {
+    return !!this.sample;
+  }
+  /** 頼む口を替える。前の口に頼んでいたものは、そこで止める */
+  lend(sample: Sample | null): void {
+    this.sample = sample;
+    if (!this.busy) return;
+    this.stop();
+    this.hooks.say('Stopped');
+    this.list();
+    this.paint();
   }
   private stop(): void {
     this.busy?.stop();

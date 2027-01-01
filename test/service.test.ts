@@ -94,11 +94,17 @@ test('しくじりを見分ける', async t => {
     ['rejected', 'rejected', 'failed', 'missing'],
   );
   assert.deepEqual([await status(429), await status(529), await status(500)], ['busy', 'busy', 'failed']);
+  assert.equal(await status(403), 'refused');
+  serve(t, () => new Response('', { status: 404 }));
+  assert.equal(await code(ask(link('other', { base: 'http://localhost:1' }))), 'nowhere');
   const body = async (l: Link, text: string) => {
     serve(t, () => flow(text));
     return code(ask(l));
   };
   assert.equal(await body(link('openai'), data(chat('a'))), 'cut');
+  assert.equal(await body(link('openai'), data(chat('', 'length'))), 'long');
+  const full = [{ type: 'message_delta', delta: { stop_reason: 'max_tokens' } }, { type: 'message_stop' }];
+  assert.equal(await body(link('anthropic'), data(...full)), 'long');
   assert.equal(await body(link('openai'), data(chat('', 'content_filter'))), 'declined');
   assert.equal(await body(link('openai'), 'data: <html>\n'), 'failed');
   assert.equal(await body(link('openrouter'), data({ error: { code: 429 } })), 'busy');
@@ -134,17 +140,22 @@ test('キーは、https か、この端末の中にだけ送る', async t => {
   assert.equal(calls[2].url, 'https://api.openai.com/v1/chat/completions');
   assert.equal(await code(ask(link('openai', { key: 'キー' }))), 'rejected');
   assert.equal(calls.length, 3);
+  // キーの要らないサーバーには、見出しを付けない
+  assert.equal(await code(ask(link('other', { base: 'http://localhost:1', key: '' }))), null);
+  assert.equal(calls[3].headers.authorization, undefined);
 });
 test('モデルの一覧と、つながるかの確かめ', async t => {
   serve(t, () => Response.json({ data: [{ id: 'models/a' }, { id: 'b' }, {}] }));
   assert.deepEqual(await models(link('google'), signal), ['a', 'b']);
   serve(t, () => Response.json({}));
   assert.deepEqual(await models(link('openai'), signal), []);
-  serve(t, () => flow(data(chat('')))); // 一つ届けば十分で、終わりは待たない
+  serve(t, () => flow(data(chat('a')))); // 本文が届けば十分で、終わりは待たない
   await probe(link('openai'), signal);
-  const calls = serve(t, () => flow(data({ type: 'message_start' })));
+  const calls = serve(t, () => flow(data({ type: 'message_delta', delta: { stop_reason: 'max_tokens' } })));
   await probe(link('anthropic'), signal);
   assert.equal(calls[0].body?.max_tokens, 16);
+  serve(t, () => flow(data(chat(''), { error: { code: 502 } })));
+  assert.equal(await code(probe(link('openrouter'), signal)), 'failed');
   serve(t, () => new Response('', { status: 404 }));
   assert.equal(await code(probe(link('openai'), signal)), 'missing');
 });

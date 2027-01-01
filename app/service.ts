@@ -24,12 +24,24 @@ export const SERVICES: Record<string, { name: string; base: string; wire: Wire }
   other: { name: 'Other', base: '', wire: 'chat' },
 };
 
-/** rejected はキーが通らない、unreachable は届かない、cut は答えが途中で切れた */
-type Code = 'rejected' | 'unpaid' | 'missing' | 'busy' | 'unreachable' | 'address' | 'declined' | 'cut' | 'failed';
+/** rejected はキーが通らない、refused はキーのほかの理由で断られた、cut は答えの途中で通信が切れた、long は答えが長さの上限に達した */
+type Code =
+  | 'rejected'
+  | 'refused'
+  | 'nowhere'
+  | 'long'
+  | 'unpaid'
+  | 'missing'
+  | 'busy'
+  | 'unreachable'
+  | 'address'
+  | 'declined'
+  | 'cut'
+  | 'failed';
 const STATUS: Record<number, Code | undefined> = {
   401: 'rejected',
   402: 'unpaid',
-  403: 'rejected',
+  403: 'refused', // 審査、予算、地域など。キーが正しくても返る
   404: 'missing',
   429: 'busy',
   529: 'busy',
@@ -37,6 +49,9 @@ const STATUS: Record<number, Code | undefined> = {
 const WHY: Record<Code, string> = {
   rejected: 'The API key was not accepted',
   unpaid: 'The account of this API key has a payment problem',
+  refused: 'The service refused this request. Check the limits and permissions of your account',
+  nowhere: 'The address or the model was not found. Check both',
+  long: 'The answer reached the length limit. Try again, or choose another model',
   missing: 'The model was not found. Check its name',
   busy: 'The AI is busy or your usage limit is reached. Try again later',
   unreachable: 'Could not reach the service',
@@ -66,6 +81,7 @@ function addressOf({ service, base }: Link, path: string): string {
   return `${root}${path}`;
 }
 function headersOf(l: Link): Record<string, string> {
+  if (!l.key && l.service === 'other') return {}; // キーの要らないサーバーもある
   if (!/^[\x21-\x7e]+$/.test(l.key)) throw new Fault('rejected'); // 見出しに書けない文字
   return wireOf(l) === 'anthropic'
     ? {
@@ -75,20 +91,22 @@ function headersOf(l: Link): Record<string, string> {
       }
     : { authorization: `Bearer ${l.key}` };
 }
-async function call(url: string, init: RequestInit): Promise<Response> {
-  const r = await fetch(url, init).catch((e: unknown) => {
-    throw init.signal?.aborted ? e : new Fault('unreachable');
-  });
+async function call(l: Link, path: string, init: RequestInit): Promise<Response> {
+  const r = await fetch(addressOf(l, path), { ...init, headers: { ...headersOf(l), ...init.headers } }).catch(
+    (e: unknown) => {
+      throw init.signal?.aborted ? e : new Fault('unreachable');
+    },
+  );
   if (r.ok) return r;
   // Google は、通らないキーにも 400 を返す
   const text = await r.text().catch(() => '');
+  if (r.status === 404 && l.service === 'other') throw new Fault('nowhere');
   throw new Fault(STATUS[r.status] ?? (r.status === 400 && /api key/i.test(text) ? 'rejected' : 'failed'));
 }
 
 /** 使えるモデルの名前 */
 export async function models(l: Link, signal: AbortSignal): Promise<string[]> {
-  const url = addressOf(l, wireOf(l) === 'anthropic' ? '/models?limit=1000' : '/models');
-  const r = await call(url, { headers: headersOf(l), signal });
+  const r = await call(l, wireOf(l) === 'anthropic' ? '/models?limit=1000' : '/models', { signal });
   const { data } = (await r.json()) as { data?: { id?: unknown }[] };
   return (Array.isArray(data) ? data : []).flatMap(m =>
     typeof m.id === 'string' ? m.id.replace(/^models\//, '') : [],
@@ -139,10 +157,12 @@ function pieceOf(data: string, wire: Wire): Piece {
   }
   if (wire === 'anthropic') {
     if (d.delta?.stop_reason === 'refusal') throw new Fault('declined');
+    if (d.delta?.stop_reason === 'max_tokens') throw new Fault('long');
     return { text: d.delta?.text ?? '', end: d.type === 'message_stop' };
   }
   const c = d.choices?.[0];
   if (c?.finish_reason === 'content_filter') throw new Fault('declined');
+  if (c?.finish_reason === 'length') throw new Fault('long');
   return { text: c?.delta?.content ?? '', end: !!c?.finish_reason };
 }
 
@@ -150,9 +170,9 @@ function pieceOf(data: string, wire: Wire): Piece {
 async function* answer(l: Link, prompt: string, signal: AbortSignal, most = 16_000): AsyncGenerator<string> {
   const wire = wireOf(l);
   const messages = [{ role: 'user', content: prompt }];
-  const r = await call(addressOf(l, wire === 'anthropic' ? '/messages' : '/chat/completions'), {
+  const r = await call(l, wire === 'anthropic' ? '/messages' : '/chat/completions', {
     method: 'POST',
-    headers: { ...headersOf(l), 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model: l.model,
       stream: true,
@@ -183,7 +203,11 @@ export const sampler =
     return { text: got.join('') };
   };
 
-/** キーとモデルが本当に使えるか、短い頼みを一つ送って確かめる。答え始めたら、そこでやめる */
+/** キーとモデルが本当に使えるか、短い頼みを一つ送って確かめる。本文が届き始めたら、そこでやめる */
 export async function probe(l: Link, signal: AbortSignal): Promise<void> {
-  for await (const _ of answer(l, 'Reply with OK.', signal, 16)) return; // 料金がかかるので、短く
+  try {
+    for await (const t of answer(l, 'Reply with OK.', signal, 16)) if (t) return; // 料金がかかるので、短く
+  } catch (e) {
+    if (faultOf(e).code !== 'long') throw e; // 考えるだけで上限に達しても、答えてはいる
+  }
 }

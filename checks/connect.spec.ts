@@ -93,6 +93,11 @@ test('自分のサーバーは、安全なアドレスだけ', async ({ open }) 
   await check(told(p)).toHaveText('The address must start with https://, or be on this computer');
   check(calls).toEqual([]);
   await field(p, 'Address').fill('https://example.com/v1');
+  await field(p, 'Address').blur();
+  await check(field(p, 'API key'), 'ほかのサーバーへ、前のキーを送らない').toHaveValue('');
+  check(calls.filter(c => c[1])).toEqual([]);
+  await field(p, 'API key').fill('good');
+  await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('Connected');
   await fits(p);
@@ -108,4 +113,73 @@ test('つないでいなければ、Ctrl+K で設定へ案内する', async ({ o
   await shot(p, 'dark');
   await p.keyboard.press('Control+k'); // 開いたままもう一度押しても、誤りにならない
   await check(field(p, 'Service')).toBeVisible();
+});
+
+test('相手を選ぶまで、キーをどこにも送らない', async ({ open }) => {
+  const { p, calls } = await ready(open);
+  await field(p, 'API key').fill('good');
+  await field(p, 'API key').blur();
+  await p.waitForTimeout(200);
+  check(calls).toEqual([]);
+  await field(p, 'Service').selectOption('OpenAI');
+  await check(field(p, 'API key'), '先に書いたキーは残す').toHaveValue('good');
+  await check(p.locator('#models option')).toHaveCount(2);
+  check(calls.map(c => c[0])).toEqual(['api.openai.com']);
+});
+
+test('確かめている間に書き換えたら、前の結果は使わない', async ({ open }) => {
+  const { p } = await ready(open);
+  await p.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (u, o) => {
+      const r = await real(u, { ...o, signal: null });
+      await new Promise(done => setTimeout(done, 400));
+      return r;
+    };
+  });
+  await field(p, 'Service').selectOption('OpenAI');
+  await field(p, 'API key').fill('good');
+  await field(p, 'Model').fill('large');
+  await p.click('#ai .go-ai');
+  await field(p, 'Service').selectOption('Anthropic');
+  await p.waitForTimeout(900);
+  await check(magnets(p)).toBeHidden();
+  await check(told(p)).toContainText('The key stays');
+  await check(p.locator('#models option'), '前の提供元のモデル').toHaveCount(0);
+  await check(p.locator('#ai .go-ai')).toBeEnabled();
+});
+
+test('ほかのタブで外したら、こちらでも外れ、キーは戻らない', async ({ open }) => {
+  const { p } = await ready(open);
+  await field(p, 'Service').selectOption('OpenAI');
+  await field(p, 'API key').fill('good');
+  await field(p, 'Model').fill('large');
+  await p.click('#ai .go-ai');
+  await check(magnets(p)).toBeVisible();
+  const q = await p.context().newPage();
+  await q.goto(p.url());
+  await check(magnets(q)).toBeVisible();
+  await q.click('#more');
+  await q.click('#ai > button');
+  await q.click('#ai .off');
+  await check(magnets(p)).toBeHidden();
+  await check(field(p, 'API key')).toHaveValue('');
+  check(await p.evaluate(() => localStorage.getItem('ferrode.ai'))).toBeNull();
+});
+
+test('欄の中の Ctrl+Z は、曲を戻さない', async ({ open }) => {
+  const { p } = await ready(open);
+  await p.locator('#code').evaluate((c: HTMLTextAreaElement) => {
+    c.focus();
+    c.setSelectionRange(0, 0);
+  });
+  await p.keyboard.type('# mine');
+  await p.keyboard.press('Control+Enter');
+  const src = await p.locator('#code').inputValue();
+  if (!(await field(p, 'Model').isVisible())) await p.click('#more');
+  await field(p, 'Model').focus();
+  await p.keyboard.type('abc');
+  await p.keyboard.press('Control+z');
+  await check(field(p, 'Model')).not.toHaveValue('abc');
+  await check(p.locator('#code')).toHaveValue(src);
 });

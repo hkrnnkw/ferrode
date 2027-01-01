@@ -378,7 +378,7 @@ function askFor(what: Request): void {
 }
 /** カーソルの場所から頼む。トラックの上なら変奏、注釈の上ならその注文に合う新しいパート */
 function askHere(): void {
-  if (!magnet.sample) {
+  if (!magnet.able) {
     say('Connect with your own API key and model first');
     connect.open();
     return;
@@ -402,7 +402,7 @@ function askHere(): void {
 }
 
 const connect = new Connect($('ai'), link => {
-  magnet.sample = link && sampler(link);
+  magnet.lend(link && sampler(link));
   document.body.classList.toggle('ai', !!link);
   if (!link) view(false);
 });
@@ -423,7 +423,8 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
   if (shiftKey && (key === '>' || code === 'Period')) return () => loop.toggle();
   if (key === '.') return () => flow.play();
   if (shiftKey || altKey) return undefined;
-  if (key.toLowerCase() === 'z' && document.activeElement !== $('code')) return () => flow.undo(); // 入力欄の中では editor.ts が受け持つ
+  if (key.toLowerCase() === 'z' && !document.activeElement?.matches('input:not([type=range]), textarea'))
+    return () => flow.undo(); // コードの欄では editor.ts が、ほかの欄ではブラウザが受け持つ
   if (key.toLowerCase() === 'k') return askHere;
   if (key.toLowerCase() === 'b')
     return () => {

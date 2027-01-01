@@ -200,3 +200,20 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
       await check(circle(p), `案の真ん中にいるので、${key} で少し動かしても離れない`).toHaveText('100');
     }
   });
+
+test('待つ間につなぎ先を外すと、頼みも止まる', async ({ openMagnet }) => {
+  const p = await openMagnet(1024, 700, 'light');
+  await p.click('#to-magnet');
+  await W(p, 200);
+  await side(p, 'right').click();
+  await W(p, 400);
+  await seek(p).click();
+  await check(seek(p)).toHaveText('Stop');
+  await p.click('#more');
+  await p.click('#ai > button');
+  await p.click('#ai .off');
+  await check(msg(p)).toHaveText('止めました');
+  await check(p.locator('#views')).toBeHidden();
+  await W(p, 2500);
+  await check(msg(p), '後から答えが届かない').toHaveText('止めました');
+});
