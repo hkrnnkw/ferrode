@@ -192,10 +192,10 @@ export class Pull {
       }
       const far = compare(was, shape(t.program, t.name, 0)).ratio;
       const reach = this.name ? Math.min(1, 0.25 + far * 0.75) : 0.8;
-      const { x, y, box } = settleAt(frame, { want: t.want, reach, note: t.note }, done);
+      const { x, y, boxes } = settleAt(frame, { want: t.want, reach, note: t.note }, done);
       t.x = x;
       t.y = y;
-      done.push(box);
+      done.push(...boxes);
     });
     if (on) {
       const k = Math.min(1, (snapOf(frame) * 0.9) / (Math.hypot(dx, dy) || 1)); // 案が小さくなっても、重なったままにする

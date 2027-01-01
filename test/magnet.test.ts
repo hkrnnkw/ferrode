@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/lang/assist.ts';
 import { lineOf, placeTake, splice } from '../app/ask.ts';
-import { frameOf, frameSpan } from '../app/orbit.ts';
+import { type Box, frameOf, frameSpan, settleAt } from '../app/orbit.ts';
 import { Pull } from '../app/pull.ts';
 
 const SRC = 'a: 0 3 5 7 | acid\nb: x x | bd';
@@ -113,6 +113,36 @@ test('曲が変われば、同じになった案を外す。トラックが消�
   assert.ok(!pull.orphan);
   song.src = 'b: x x | bd';
   assert.ok(pull.orphan);
+});
+test('低い舞台でも、案は上下にはみ出さず、中央の円にも互いにも重ならない', () => {
+  const notes = ['rolling sixteenths, octave jumps', 'climbing phrygian riff', 'three-three-two', '低く、間を空けて'];
+  for (const [w, h] of [
+    [1280, 560],
+    [1280, 318],
+    [1280, 200],
+    [900, 270],
+    [390, 420],
+    [390, 240],
+  ])
+    for (const start of [-1.5, 0, 0.8, 3]) {
+      const f = frameOf(w, h);
+      const at = `${w}×${h} で ${start} から`;
+      const done: Box[] = [];
+      const spots = notes.map((note, i) => {
+        const { x, y, boxes } = settleAt(f, { want: start + i * 1.5, reach: 0.5, note }, done);
+        done.push(...boxes);
+        return [x, y];
+      });
+      for (const [left, top, right, bottom] of done) {
+        assert.ok(top >= -h / 2 - 1 && bottom <= h / 2 + 1, `${at}: 上下 ${top} ${bottom}`);
+        assert.ok(left >= -w / 2 - 1 && right <= w / 2 + 1, `${at}: 左右 ${left} ${right}`);
+      }
+      for (const [i, [x, y]] of spots.entries()) {
+        assert.ok(Math.hypot(x, y) > f.R + f.r, `${at}: 中央の円と重なる`);
+        for (const [X, Y] of spots.slice(i + 1))
+          assert.ok(Math.hypot(x - X, y - Y) > f.r * 2, `${at}: 案どうしが重なる`);
+      }
+    }
 });
 test('舞台の大きさが変わって案が動けば、重ねた円も付いていく。つかんでいる間は動かさない', () => {
   const { pull, to } = make('a', TAKES);

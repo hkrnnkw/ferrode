@@ -23,8 +23,8 @@ export function frameOf(w: number, h: number): Frame {
     w,
     h,
     small,
-    R: small ? 58 : clamp(h * 0.2, 62, 104),
-    r: small ? 29 : clamp(h * 0.105, 36, 58),
+    R: clamp(h * 0.2, 44, small ? 58 : 104),
+    r: clamp(h * 0.105, 24, small ? 29 : 58),
   };
 }
 
@@ -41,25 +41,29 @@ export function wanted(own: Heard | null | undefined, heard: Heard | null | unde
   return Math.hypot(x, y) > 0.08 ? Math.atan2(y, x) : -0.6 + (index * Math.PI) / 2;
 }
 
-/** 中心から angle の向きへ、枠に届くまでの距離 */
-function room({ w, h, small, r }: Frame, angle: number): number {
-  const mx = w / 2 - (small ? 62 : w < 1100 ? 250 : 310);
-  const my = h / 2 - r - (small ? 94 : 52);
-  const c = Math.abs(Math.cos(angle));
-  const s = Math.abs(Math.sin(angle));
-  return Math.min(c > 1e-3 ? mx / c : Infinity, s > 1e-3 ? my / s : Infinity);
-}
+/** 案の中心を置ける、幅と高さの半分。説明の分を空けておく */
+const reachOf = ({ w, h, small, r }: Frame): Point => [
+  w / 2 - (small ? 70 : w < 1100 ? 250 : 310),
+  h / 2 - r - (small ? 94 : 52),
+];
 
-/** (x, y) に置いた案が、説明も含めて占める範囲 [左, 上, 右, 下] */
-function area(frame: Frame, x: number, y: number, note: string): Box {
-  const r = frame.r + 8;
+/** (x, y) に置いた案の、円と説明が占める範囲。狭い画面では説明を外側の上か下に、ほかでは外側の横に付ける */
+function area({ small, r: radius }: Frame, x: number, y: number, note: string): Box[] {
+  const r = radius + 6;
   const long = [...note].reduce((n, c) => n + (c > '\u2fff' ? 15.5 : 8), 8);
-  if (frame.small) {
-    const t = 14 + Math.ceil(long / 124) * 17;
-    return [x - 66, y - (y < 0 ? r + t : r), x + 66, y + (y < 0 ? r : r + t)];
+  if (small) {
+    const tall = 8 + Math.ceil(long / 124) * 17;
+    const disc: Box = [x - r, y - r, x + r, y + r];
+    return [disc, y < 0 ? [x - 66, y - r - tall, x + 66, y - r] : [x - 66, y + r, x + 66, y + r + tall]];
   }
   const t = r + Math.min(194, long);
-  return [x - (x < 0 ? t : r), y - r, x + (x < 0 ? r : t), y + r];
+  return [[x - (x < 0 ? t : r), y - r, x + (x < 0 ? r : t), y + r]];
+}
+/** 舞台の上下からはみ出す分だけ、内へずらす長さ */
+function inward({ h }: Frame, boxes: Box[]): number {
+  const over = -h / 2 - Math.min(...boxes.map(b => b[1]));
+  const under = Math.max(...boxes.map(b => b[3])) - h / 2;
+  return Math.max(0, over) - Math.max(0, under);
 }
 
 /** 四辺の言葉(Darker など)がある範囲 */
@@ -80,28 +84,29 @@ const overlap = (a: Box, b: Box) =>
 
 /**
  * want の向きを中心に、四辺の言葉や先に置いた案(taken)と重ならない所を探す。
- * reach は 0 で円のすぐ外、1 で枠いっぱい
+ * reach は 0 で円のすぐ外、1 で枠いっぱい。舞台は横に長いことが多いので、円ではなく、横に広い楕円の上に並べる
  */
 export function settleAt(
   frame: Frame,
   { want, reach, note }: { want: number; reach: number; note: string },
   taken: Box[],
-): { x: number; y: number; box: Box } {
+): { x: number; y: number; boxes: Box[] } {
   const filled = [...edges(frame), ...taken];
   const lo = frame.R + frame.r + 26;
+  const [mx, my] = reachOf(frame);
   const places = Array.from({ length: 64 }, (_, i) => {
     const turn = Math.ceil(i / 2) * 0.1; // 0, +0.1, -0.1, +0.2 … と、望みの向きから少しずつ離れる
     const angle = want + (i % 2 ? 1 : -1) * turn;
-    const hi = Math.max(lo, room(frame, angle));
     return [reach, 0.6, 1].map(k => {
-      const d = lo + (hi - lo) * k;
-      const x = Math.cos(angle) * d;
-      const y = Math.sin(angle) * d;
-      const box = area(frame, x, y, note);
-      const hit = filled.reduce((n, b) => n + overlap(box, b), 0);
-      return { x, y, box, cost: (hit > 0 ? 10 : 0) + hit / 500 + turn + (k === 1 || k === 0.6 ? 0.3 : 0) };
+      const wide = Math.cos(angle) * (lo + (Math.max(lo, mx) - lo) * k);
+      const tall = Math.sin(angle) * (lo + (Math.max(lo, my) - lo) * k);
+      const y = tall + inward(frame, area(frame, wide, tall, note));
+      const x = (wide < 0 ? -1 : 1) * Math.max(Math.abs(wide), Math.sqrt(Math.max(0, lo * lo - y * y))); // 内へずらした分は、横へ逃がす
+      const boxes = area(frame, x, y, note);
+      const hit = boxes.flatMap(a => filled.map(b => overlap(a, b))).reduce((n, v) => n + v, 0);
+      return { x, y, boxes, cost: (hit > 0 ? 10 : 0) + hit / 500 + turn + (k === 1 || k === 0.6 ? 0.3 : 0) };
     });
   }).flat();
-  const { x, y, box } = places.reduce((best, p) => (p.cost < best.cost ? p : best));
-  return { x, y, box };
+  const { x, y, boxes } = places.reduce((best, p) => (p.cost < best.cost ? p : best));
+  return { x, y, boxes };
 }

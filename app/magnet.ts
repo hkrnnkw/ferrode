@@ -1,4 +1,4 @@
-// 磁石の画面。いまの音を中央の鉄とし、AI の案を周りの磁石として置く。
+// 磁石。譜面と入れ替わりに、画面の上半分に出す。いまの音を中央の鉄とし、AI の案を周りの磁石として置く。
 // 円を動かせば、左右で音の明るさ、上下で音の数が、その場で変わる。同じ位置のまま頼めば、その方向の案が返る。
 // 案に近づいた分だけ音が入れ替わり、Keep を押すまで曲の文字は変わらない。
 // 置き場所は、鳴らして測った明るさ(左右)と音の数(上下)で決め、変化の多い案ほど遠くに置く。
@@ -172,12 +172,7 @@ export class Magnet implements Frame {
 
   /** 舞台の大きさと、明暗の切り替えに付いていく */
   private watch(): void {
-    new ResizeObserver(() => {
-      if (this.shown) {
-        this.measure();
-        this.paint();
-      }
-    }).observe(this.stage);
+    new ResizeObserver(() => this.fit()).observe(this.stage);
     const recolor = () => {
       this.c = null;
       this.paint();
@@ -205,7 +200,7 @@ export class Magnet implements Frame {
     return this.pull.asked;
   }
 
-  /** この画面を開いた・閉じた。閉じても、寄せた音はそのまま鳴り続ける */
+  /** 磁石を出した・しまった。しまっても、寄せた音はそのまま鳴り続ける */
   view(on: boolean): void {
     this.shown = on;
     if (on) {
@@ -241,8 +236,8 @@ export class Magnet implements Frame {
     this.home(true);
     if (this.pull.orphan) {
       this.stop();
-      this.pull.name = null;
-      this.pull.takes = [];
+      // 曲を入れ替えても出したままなので、新しい曲の初めのトラックに移る
+      this.pull.start(this.hooks.names().find(n => this.hooks.line(n)) ?? null, '', null);
     }
     this.rebase();
   }
@@ -385,6 +380,12 @@ export class Magnet implements Frame {
 
   /* ---------- 置き場所 ---------- */
 
+  /** 舞台の大きさに合わせ直す */
+  fit(): void {
+    if (!this.shown) return;
+    this.measure();
+    this.paint();
+  }
   private measure(): void {
     Object.assign(this, frameOf(this.stage.clientWidth, this.stage.clientHeight));
     this.layout();
@@ -475,7 +476,8 @@ export class Magnet implements Frame {
       const d = ARROWS[e.key];
       if (d && e.target === me) {
         e.preventDefault();
-        this.to(this.pull.p[0] + d[0] * 14, this.pull.p[1] + d[1] * 14);
+        const step = this.r * 0.45; // 案の真ん中からなら、一度では離れない
+        this.to(this.pull.p[0] + d[0] * step, this.pull.p[1] + d[1] * step);
       }
       if (e.key === 'Enter' && e.target === me) {
         e.preventDefault();
@@ -519,7 +521,7 @@ export class Magnet implements Frame {
   }
   /** 案や中央へ滑らせる。途中の混ざり方も聞こえるように、ゆっくり */
   private glide(to: Point | Placed, time = 900): void {
-    // 滑る間に下の帯の高さが変わると、案の位置も変わる。行き先は毎回読み直す
+    // 滑る間に舞台の大きさが変わると、案の位置も変わる。行き先は毎回読み直す
     const goal = (): Point => ('x' in to ? [to.x, to.y] : to);
     cancelAnimationFrame(this.run);
     if (goal().some(Boolean)) this.hooks.wake();
@@ -548,7 +550,7 @@ export class Magnet implements Frame {
     this.hooks.keep({ name, code: pull.text }, pull.where);
     this.keeping = false;
     if (this.shown) this.me.focus({ preventScroll: true, focusVisible: false });
-    pull.kept(before, this.w > 1100 && this.h > 500 ? 4 : 3); // 狭い画面では、遠かった案から外す
+    pull.kept(before, this.w > 1100 && this.h > 300 ? 4 : 3); // 狭い画面では、遠かった案から外す
     this.home(true);
     this.rebase();
   }

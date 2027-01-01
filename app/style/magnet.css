@@ -1,6 +1,5 @@
 /* 磁石。いまの音を真ん中に置き、AI の案へ引き寄せる */
 #magnet {
-  flex: 1;
   display: none;
   flex-direction: column;
 }
@@ -8,10 +7,6 @@
   display: flex;
 }
 .field #score {
-  display: none;
-}
-.field #desk,
-.field.field #tree {
   display: none;
 }
 #magnet .rail {
@@ -254,7 +249,7 @@
   color: var(--mark);
 }
 
-/* いまの混ざり方を文字にした帯。寄せている間だけ、譜面の側にも出る */
+/* いまの混ざり方を文字にした帯。寄せている間だけ、コードの下に出る */
 #pull {
   flex: none;
   display: none;
@@ -262,7 +257,6 @@
   border-top: var(--w) solid var(--line);
   background: var(--page);
 }
-.field #pull,
 #pull.on {
   display: flex;
 }

@@ -1,12 +1,9 @@
 /* 譜面。トラックの並び、小節番号と繰り返し、切り分けの帯 */
 #score {
-  flex: none;
   position: relative;
   display: flex;
   background: var(--field);
-  max-height: 48vh;
   overflow-y: auto;
-  border-bottom: var(--w) solid var(--line);
 }
 #lanes {
   list-style: none;
@@ -14,6 +11,7 @@
   padding: 0;
   width: var(--lanes);
   flex: none;
+  align-self: flex-start;
   border-right: var(--w) solid var(--line);
 }
 #lanes li {
@@ -238,12 +236,16 @@ body:not(.ai) #lanes .out .spark {
   align-items: center;
   font: 800 expanded 15px/1 var(--slab);
 }
+#lanes .out {
+  height: var(--out);
+}
 #roll {
   flex: 1;
+  align-self: flex-start;
   display: block;
 }
 
-/* 画面の切り替え。譜面とコード、磁石 */
+/* 上半分の切り替え。譜面と磁石 */
 #views {
   flex: none;
   width: 74px;

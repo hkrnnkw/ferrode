@@ -10,7 +10,8 @@ test('ほかのファイルを開いたまま、磁石で直す', async ({ openM
   await W(p, 150);
   await spark(p, 'chord').click();
   await check(p.locator('#magnet'), '磁石へ').toBeVisible();
-  await check(p.locator('#tree'), '木は隠れる').toBeHidden();
+  await check(p.locator('#tree'), '木もコードも出たまま').toBeVisible();
+  await check(code(p), '木もコードも出たまま').toBeVisible();
   await W(p, 300);
   await side(p, 'left').click();
   await W(p, 500);

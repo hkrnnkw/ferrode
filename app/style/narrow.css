@@ -91,9 +91,6 @@
   #lanes .spark {
     width: 31px;
   }
-  #score {
-    max-height: 50vh;
-  }
   #slices.tight button {
     padding-left: 2px;
     font-size: 10px;
@@ -167,6 +164,9 @@
 }
 /* 指で触る画面と狭い画面。木はコードの上に重ね、ファイルを選ぶと閉じる */
 @media (pointer: coarse) {
+  #split::after {
+    inset: -12px 0;
+  }
   #tree li {
     height: 44px;
   }
