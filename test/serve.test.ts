@@ -51,7 +51,12 @@ test('書体は手元のファイルだけで足り、権利の表示が付い�
       readFileSync(new URL(`${dir}/OFL.txt`, root), 'utf8'),
       /^Copyright [^]*SIL OPEN FONT LICENSE Version 1\.1/,
     );
-  assert.doesNotMatch((await get('/')).body, /<(?:link|script)[^>]*(?:href|src)="https?:/);
+  const page = (await get('/')).body;
+  assert.doesNotMatch(page, /<(?:link|script)[^>]*(?:href|src)="(?:https?:)?\/\//);
+  const sheets = [...page.matchAll(/href="([^"]+\.css)"/g)].map(m => m[1]);
+  assert.ok(sheets.length > 1);
+  for (const file of sheets)
+    assert.doesNotMatch((await get(`/${file}`)).body, /(?:url\(|@import)\s*['"]?(?:https?:)?\/\//, file);
 });
 
 test('serve は、画面に要らないものを渡さない', async t => {
