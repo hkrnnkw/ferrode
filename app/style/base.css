@@ -2,88 +2,12 @@
    鉄黒のインクで書き、いま鳴っている所と題字だけを深い青で刷る。白い所は、地の塗り残し。
    長く見ていられるように、純白と純黒は使わず、明るさの差を文字が楽に読める範囲(およそ 9〜10:1)に抑える */
 :root {
-  color-scheme: light;
-  --page: #d8d8d7;
-  --field: #c7c7c5;
-  --band: #bbbbb9;
-  --press: #acacaa;
-  --ink: #1d1d1b;
-  --soft: #54544f;
-  --line: #1d1d1b;
-  --hair: #a5a5a2;
-  --hot: #1020c4;
-  --trail: #7f8bd6;
-  --focus: #1020c4;
-  --on-ink: #d8d8d7;
-  --on-hot: #d9dcdf;
-  --sound: #a9b4ee;
-  --ai: #1020c4;
-  --glow: #3f55f2;
-  --on-ai: #e9ebf6;
-  --verb: #00544a;
-  --number: #1424b4;
-  --key: #7a3d00;
-  --bad: #a01400;
-  --warn: #5e4200;
   --w: 3px;
   --lanes: 212px;
   --code:
     'M PLUS 1 Code', 'Noto Sans JP', ui-monospace, 'SF Mono', Menlo, monospace; /* 英数字だけを読み込み、日本語の注釈は Noto で出す */
   --slab: Archivo, 'Arial Black', 'Noto Sans JP', sans-serif; /* 数字・ボタン・見出し。横に広い極太 */
   --ui: Archivo, 'Helvetica Neue', Arial, 'Noto Sans JP', sans-serif;
-}
-/* 暗い部屋では、地を鉄黒に替える */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --page: #161615;
-    --field: #21211f;
-    --band: #2c2c2a;
-    --press: #424240;
-    --ink: #d9d9d5;
-    --soft: #a9a9a3;
-    --line: #73736d;
-    --hair: #3a3a37;
-    --hot: #3047ea;
-    --trail: #4a57aa;
-    --focus: #9cadff;
-    --on-ink: #21211f;
-    --on-hot: #f6f4f6;
-    --sound: #3340a6;
-    --ai: #2435cc;
-    --glow: #4a60f6;
-    --on-ai: #f1f2f8;
-    --verb: #8fd0c2;
-    --number: #a3b2f8;
-    --key: #eab37f;
-    --bad: #ff9d7e;
-    --warn: #e3c268;
-  }
-}
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --page: #161615;
-  --field: #21211f;
-  --band: #2c2c2a;
-  --press: #424240;
-  --ink: #d9d9d5;
-  --soft: #a9a9a3;
-  --line: #73736d;
-  --hair: #3a3a37;
-  --hot: #3047ea;
-  --trail: #4a57aa;
-  --focus: #9cadff;
-  --on-ink: #21211f;
-  --on-hot: #f6f4f6;
-  --sound: #3340a6;
-  --ai: #2435cc;
-  --glow: #4a60f6;
-  --on-ai: #f1f2f8;
-  --verb: #8fd0c2;
-  --number: #a3b2f8;
-  --key: #eab37f;
-  --bad: #ff9d7e;
-  --warn: #e3c268;
 }
 * {
   box-sizing: border-box;
@@ -118,7 +42,7 @@ button:hover {
   background: var(--press);
 }
 :focus-visible {
-  outline: 4px solid var(--focus);
+  outline: 4px solid var(--mark);
   outline-offset: -4px;
 }
 .icon {

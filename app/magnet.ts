@@ -95,7 +95,7 @@ type Hold = [dx: number, dy: number] | null;
 interface Colors {
   ink: string;
   soft: string;
-  mine: string;
+  mark: string;
   on: string;
   spark: string;
 }
@@ -816,7 +816,7 @@ export class Magnet implements Frame {
     if (this.c) return this.c;
     const css = getComputedStyle(document.documentElement);
     const v = (k: string) => css.getPropertyValue(`--${k}`).trim();
-    return (this.c = { ink: v('ink'), soft: v('soft'), mine: v('mine'), on: v('on-ink'), spark: v('spark') });
+    return (this.c = { ink: v('ink'), soft: v('soft'), mark: v('mark'), on: v('on-ink'), spark: v('spark') });
   }
   private paint(): void {
     this.still = false;
@@ -866,7 +866,7 @@ export class Magnet implements Frame {
       poles: this.poles(),
       boxes: this.boxes,
       ink: c.ink,
-      hot: c.mine,
+      hot: c.mark,
       twist: this.strange ** 1.5 * 1.15,
     });
   }
@@ -891,7 +891,7 @@ export class Magnet implements Frame {
     this.clear();
     const lists = this.takes.map(t => shape(t.program, t.name, bar));
     this.takes.forEach((t, i) => {
-      const color = this.near[i] >= 0.5 ? c.mine : c.ink;
+      const color = this.near[i] >= 0.5 ? c.mark : c.ink;
       dial(g, X + t.x, Y + t.y, r, lists[i], {
         ink: color,
         mark: color,
