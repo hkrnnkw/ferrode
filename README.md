@@ -14,18 +14,14 @@ bass: <0 0 3 -2> | beat x.x.x.xx.x.x.x.x | oct -2 | acid | cut sine(200, 1800, 4
   | duck kick 0.5 0.15
 ```
 
-依存パッケージもビルドも不要です。Node.js 20 以上があれば動きます。
+動かすだけなら、Node.js 22.18 以上のほかに入れるものはありません。TypeScript のまま動きます。
 
 ```bash
-node bin/ferrode.js serve
+node bin/ferrode.ts serve
 ```
 
 ```bash
-node bin/ferrode.js render examples/hello.ferrode --bars 8
-```
-
-```bash
-npm test
+node bin/ferrode.ts render examples/hello.ferrode --bars 8
 ```
 
 ## Claude と作る
@@ -70,6 +66,18 @@ mimium-rs(4.2.0)のソースとテスト、SuperCollider の公式ヘルプの�
 | 差し替え時の記憶 | mimium: 新旧の状態の木を比べて引き継ぐ | `fx` で引き継ぐ。木の差分は取らず、「何の中の何番目の部品か」という名前が同じものどうしで渡す。音色は、鳴っている音が古い定義のまま鳴り終わる |
 | 左右の展開 | SuperCollider: 配列を渡すと部品がその数だけ増える(multichannel expansion) | `pair(左, 右)` で左右の 2 つに限って同じことをする |
 | バスと計算の順番 | SuperCollider: 番号付きのバス。順番は自分で並べる | 名前付きのバス。送り元が先になるよう自動で並べ、輪は誤りとして知らせる |
+
+## 開発
+
+実装は TypeScript です。Node は型を外して `.ts` をそのまま動かし、`serve` も型を外してブラウザへ渡すので、書きながら試すときに組み立ては要りません。型は消すだけで済む書き方に限っています(`enum` などは使わない)。
+
+```bash
+npm install        # 型の検査と組み立てに使う TypeScript を入れる
+npm run types      # 型の検査
+npm test           # 言語・音・画面の部品のテスト
+npm run check:ui   # 画面の検査。Playwright と Chromium が要る
+npm run build      # dist/ に .js の一式を作る。静的なサーバーに置くだけで動く
+```
 
 ## しくみ
 

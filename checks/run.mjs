@@ -22,7 +22,7 @@ const JOBS = [
   'mag2 heavy',
   'mag-files',
 ].filter(j => !process.argv[2] || j.includes(process.argv[2]));
-const server = spawn(process.execPath, [here + '../bin/ferrode.js', 'serve', port], { stdio: 'ignore' });
+const server = spawn(process.execPath, [here + '../bin/ferrode.ts', 'serve', port], { stdio: 'ignore' });
 for (let i = 0; ; i++) {
   try {
     await fetch(`http://localhost:${port}/`);

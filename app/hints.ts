@@ -1,0 +1,254 @@
+// 入力欄に重ねる手助け: 言葉の説明の札と、Suggestions。中身は src/lang/assist.ts が決める。
+
+import { type Analysis, describe, complete } from '../src/lang/assist.ts';
+import type { Choice, Choices } from '../src/lang/complete.ts';
+import type { Card } from '../src/lang/describe.ts';
+import { closest, el } from './dom.ts';
+import type { Editor } from './editor.ts';
+import type { Issue } from './message.ts';
+import { tr, toJa } from './say.ts';
+
+const REST = 220; // 説明を出すまで、ポインタを止めておく時間(ミリ秒)
+
+interface Hooks {
+  /** いまの文字を調べた結果 */
+  analysis: () => Analysis;
+  /** その位置の誤り(bad)と注意 */
+  issuesAt: (pos: number) => (Issue & { bad?: boolean })[];
+  /** import の行を足す */
+  bring: (path: string) => void;
+}
+
+export class Hints {
+  private readonly editor: Editor;
+  private readonly hooks: Hooks;
+  private readonly card = document.body.appendChild(el('div', 'card'));
+  private readonly list = document.body.appendChild(el('ul', 'offers'));
+  private timer = 0;
+  /** 説明を出している言葉の場所 */
+  private under: DOMRect | null = null;
+  /** 候補を出しているか */
+  open = false;
+  private found: Choices | null = null;
+  private items: Choice[] = [];
+  private pick = -1;
+  /** 矢印で選び始めたか */
+  private moved = false;
+  /** 言葉を打ちかけているか */
+  private typed = false;
+  constructor(editor: Editor, hooks: Hooks) {
+    this.editor = editor;
+    this.hooks = hooks;
+    this.card.hidden = true;
+    this.card.setAttribute('role', 'tooltip');
+    this.list.hidden = true;
+    this.list.id = 'offers';
+    this.list.setAttribute('role', 'listbox');
+    this.list.setAttribute('aria-label', 'Suggestions');
+    const { area } = editor;
+    area.setAttribute('aria-autocomplete', 'list');
+    area.setAttribute('aria-controls', 'offers');
+    area.addEventListener('pointermove', e => this.hover(e));
+    area.addEventListener('pointerleave', () => this.unhover());
+    area.addEventListener('pointerdown', () => {
+      this.unhover();
+      this.close();
+    });
+    area.addEventListener('blur', () => this.close());
+    area.addEventListener('input', e => this.input(e as InputEvent));
+    area.addEventListener('compositionend', () => this.offer());
+    area.addEventListener('keyup', e => {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) this.close();
+    });
+    area.closest('#editor')?.addEventListener('scroll', () => {
+      this.unhover();
+      this.close();
+    });
+    addEventListener('resize', () => {
+      this.unhover();
+      this.close();
+    });
+    // mousedown で入力欄のフォーカスを奪わない
+    this.list.addEventListener('mousedown', e => e.preventDefault());
+    this.list.addEventListener('click', e => {
+      const li = closest(e, 'li');
+      if (li) this.accept([...this.list.children].indexOf(li));
+    });
+  }
+
+  /* ---------- 説明 ---------- */
+
+  private hover(e: PointerEvent): void {
+    if (e.pointerType === 'touch' || e.buttons || e.altKey || this.open) return this.unhover();
+    const { clientX: x, clientY: y } = e;
+    if (this.under && x >= this.under.left && x <= this.under.right && y >= this.under.top && y <= this.under.bottom)
+      return;
+    this.unhover();
+    this.timer = window.setTimeout(() => {
+      const pos = this.editor.offsetAt(x, y);
+      if (pos !== null) this.explain(pos);
+    }, REST);
+  }
+  private unhover(): void {
+    clearTimeout(this.timer);
+    this.under = null;
+    this.card.hidden = true;
+  }
+
+  private explain(pos: number): void {
+    const issues = this.hooks.issuesAt(pos);
+    const c = describe(this.hooks.analysis(), pos);
+    if (!c && !issues.length) return;
+    const { from, to } = c ?? issues[0];
+    const rect = this.editor.rectOf(from, to, pos);
+    if (!rect) return;
+    this.card.replaceChildren(
+      ...issues.map(i => el('p', i.bad ? 'bad' : 'warn', tr(i.message))),
+      ...(c ? body(c) : []),
+    );
+    this.card.hidden = false;
+    this.under = rect;
+    place(this.card, rect);
+  }
+
+  /* ---------- 候補 ---------- */
+
+  private input(e: InputEvent): void {
+    this.unhover();
+    if (e.isComposing) return this.close();
+    // 手で打っていない変更では出さない
+    if (!['insertText', 'deleteContentBackward', 'insertFromComposition'].includes(e.inputType)) return this.close();
+    this.offer();
+  }
+
+  private offer(asked = false): void {
+    const { area } = this.editor;
+    const pos = area.selectionStart;
+    if (pos !== area.selectionEnd) return this.close();
+    const c = complete(this.hooks.analysis(), pos, toJa);
+    const typed = !!c && pos > c.from;
+    if (!c || (!typed && !asked && !c.eager)) return this.close();
+    // 打ち終わった言葉ひとつだけなら、もう手助けは要らない
+    if (!asked && c.items.length === 1 && c.items[0].label === area.value.slice(c.from, c.to)) return this.close();
+    this.found = c;
+    this.items = c.items.slice(0, 60);
+    this.moved = asked;
+    this.typed = typed;
+    this.open = true;
+    this.list.replaceChildren(
+      ...this.items.map((it, i) => {
+        const li = el('li');
+        const b = el('b', '', it.label);
+        const k = el('i', '', tr(it.kind));
+        li.id = `offer-${i}`;
+        li.setAttribute('role', 'option');
+        li.append(b, k, el('span', '', tr(it.text ?? '')));
+        return li;
+      }),
+    );
+    this.list.hidden = false;
+    this.list.scrollTop = 0;
+    this.select(0);
+    place(this.list, this.editor.rectOf(c.from, Math.max(c.from + 1, pos), c.from));
+  }
+
+  private select(i: number): void {
+    const n = this.items.length;
+    this.pick = (i + n) % n;
+    [...this.list.children].forEach((li, k) => li.setAttribute('aria-selected', String(k === this.pick)));
+    this.list.children[this.pick].scrollIntoView({ block: 'nearest' });
+    this.editor.area.setAttribute('aria-activedescendant', `offer-${this.pick}`);
+  }
+
+  private close(): void {
+    if (!this.open) return;
+    this.open = false;
+    this.list.hidden = true;
+    this.editor.area.removeAttribute('aria-activedescendant');
+  }
+
+  private accept(i = this.pick): void {
+    const it = this.items[i];
+    if (!it || !this.found) return;
+    const { from, to } = this.found;
+    const at = from + it.caret;
+    this.close();
+    this.editor.replace(from, to, it.insert, [at, at]);
+    if (it.bring) this.hooks.bring(it.bring);
+    if (/[ (]$/.test(it.insert.slice(0, it.caret))) this.offer(); // duck のように、続けて選べるものがある
+  }
+
+  /** 入力欄より先にキーを受け取る。使ったら true */
+  key(e: KeyboardEvent): boolean {
+    if (e.isComposing) return false;
+    if (e.ctrlKey && e.key === ' ') {
+      this.offer(true);
+      return true;
+    }
+    if (e.key === 'Escape' && (this.open || !this.card.hidden)) {
+      this.close();
+      this.unhover();
+      return true;
+    }
+    if (!this.open || e.ctrlKey || e.metaKey || e.altKey) {
+      if (e.ctrlKey || e.metaKey) this.close();
+      return false;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      this.moved = true;
+      this.select(this.pick + (e.key === 'ArrowDown' ? 1 : -1));
+      return true;
+    }
+    if (e.key === 'Tab' && !e.shiftKey) {
+      this.accept();
+      return true;
+    }
+    if (e.key === 'Enter') {
+      // 打ち終えた言葉の後の Enter は、ふつうの改行として扱う
+      const now = this.found && this.editor.text.slice(this.found.from, this.found.to);
+      const done = this.items.some(it => it.label === now);
+      if (this.moved || (this.typed && !done)) {
+        this.accept();
+        return true;
+      }
+      this.close();
+    }
+    return false;
+  }
+}
+
+function body(c: Card): HTMLElement[] {
+  const head = el('div', 'what');
+  const title = el('b');
+  const at = c.at ?? '';
+  const cut = at ? new RegExp(`(?<=[(, ])${at}(?=[=,)])`).exec(c.title) : null;
+  if (cut) title.append(c.title.slice(0, cut.index), el('mark', '', at), c.title.slice(cut.index + at.length));
+  else title.textContent = c.title;
+  head.append(title, el('i', '', tr(c.kind)));
+  const out: HTMLElement[] = [head];
+  if (c.text) out.push(el('p', '', tr(c.text)));
+  if (c.args?.length) {
+    const dl = el('dl');
+    for (const a of c.args) dl.append(el('dt', '', a.name), el('dd', '', tr(a.text) || '—'));
+    out.push(dl);
+  }
+  if (c.example) out.push(el('code', '', c.example));
+  if (c.note) out.push(el('small', '', tr(c.note)));
+  return out;
+}
+
+/** 文字のすぐ下に置く。下に入らなければ上 */
+function place(box: HTMLElement, r: DOMRect | null): void {
+  if (!r) return;
+  box.style.left = '0';
+  box.style.top = '0';
+  box.style.maxHeight = '';
+  const w = box.offsetWidth;
+  const h = box.offsetHeight;
+  const below = innerHeight - r.bottom - 12;
+  const above = r.top - 12;
+  const down = h <= below || below >= above;
+  box.style.maxHeight = `${Math.max(120, Math.min(parseFloat(getComputedStyle(box).maxHeight) || Infinity, down ? below : above))}px`;
+  box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  box.style.top = `${down ? r.bottom + 4 : Math.max(8, r.top - Math.min(h, above) - 4)}px`;
+}

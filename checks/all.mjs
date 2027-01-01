@@ -1,7 +1,7 @@
 // どの曲例のどのトラックも、磁石で引いた結果が読める文になる
-import { compile } from '../src/lang/compile.js';
-import { EXAMPLES } from '../examples/index.js';
-import { lineOf, pour, splice, placeTake } from '../app/ask.js';
+import { compile } from '../src/lang/compile.ts';
+import { EXAMPLES } from '../examples/index.ts';
+import { lineOf, pour, splice, placeTake } from '../app/ask.ts';
 let n = 0;
 let bad = 0;
 for (const e of EXAMPLES) {
