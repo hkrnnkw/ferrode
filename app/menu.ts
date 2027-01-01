@@ -102,11 +102,9 @@ export class Menu {
 
   /** claude.ai のページで、保存先を借りる */
   private borrow(): void {
-    $('wav').hidden = true;
     document.body.classList.toggle('no-save', !!window.claude); // ふつうのサーバーに置いたものなら、そのまま保存できる
     void window.claude?.use?.('downloads').then(d => {
       this.downloads = d;
-      $('wav').hidden = !d;
       document.body.classList.toggle('no-save', !d);
       if (!d) return;
       const s = $('wav').querySelector('span');
