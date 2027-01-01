@@ -146,14 +146,16 @@ test('狭い画面で頼む', async ({ openMagnet }) => {
   await shot(p, 'mc');
 });
 
-test('断られたら譜面へ戻る', async ({ openMagnet }) => {
+test('断られても磁石のまま。次に頼むと、つなぐ所へ案内する', async ({ openMagnet }) => {
   const p = await openMagnet(900, 800, 'light', 'deny');
   await spark(p, 'kick').click();
   await side(p, 'up').click();
   await W(p, 400);
   await seek(p).click();
-  await check(p.locator('#score'), '断られたら譜面へ').toBeVisible();
-  await check(p.locator('#views'), '断られたら譜面へ').toBeHidden();
+  await check(p.locator('#magnet'), '磁石のまま').toBeVisible();
+  await check(seek(p), '待っていない').toHaveText('Takes');
+  await seek(p).click();
+  await check(p.locator('#ai form'), 'つなぐ所へ').toBeVisible();
 });
 
 test('使える量の上限なら知らせ、自動では繰り返さない', async ({ openMagnet }) => {
@@ -216,7 +218,8 @@ test('待つ間につなぎ先を外すと、頼みも止まる', async ({ openM
   await p.click('#ai > button');
   await p.click('#ai .off');
   await check(msg(p)).toHaveText('止めました');
-  await check(p.locator('#views')).toBeHidden();
+  await check(seek(p)).toHaveText('Takes');
+  await check(p.locator('#magnet'), '磁石のまま').toBeVisible();
   await W(p, 2500);
   await check(msg(p), '後から答えが届かない').toHaveText('止めました');
 });

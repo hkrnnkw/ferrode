@@ -151,14 +151,16 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   },
   leave: () => {
     view(false);
-    (magnet.name
+    const star = magnet.name
       ? lane(magnet.name, 'spark')
-      : $('lanes').querySelector<HTMLElement>('.out [data-act="spark"]')
-    )?.focus(quietly);
+      : $('lanes').querySelector<HTMLElement>('.out [data-act="spark"]');
+    // 星のボタンは、AI につないでいなければ隠れている
+    (star?.offsetParent ? star : $('to-magnet')).focus(quietly);
   },
   lost: () => {
     connect.lost();
   },
+  invite,
 });
 
 const alarm = new Alarm($('alarm'), {
@@ -376,11 +378,15 @@ function askFor(what: Request): void {
   magnet.show(what);
   magnet.me.focus(quietly); // 続けて矢印で引き、Enter で頼める
 }
+/** AI につないでいないので、つなぐ所へ案内する */
+function invite(): void {
+  say('Connect with your own API key and model first');
+  connect.open();
+}
 /** カーソルの場所から頼む。トラックの上なら変奏、注釈の上ならその注文に合う新しいパート */
 function askHere(): void {
   if (!magnet.able) {
-    say('Connect with your own API key and model first');
-    connect.open();
+    invite();
     return;
   }
   if (editor.path !== 'main') {
@@ -404,7 +410,9 @@ function askHere(): void {
 const connect = new Connect($('ai'), link => {
   magnet.lend(link && sampler(link));
   document.body.classList.toggle('ai', !!link);
-  if (!link) view(false);
+  $('to-magnet').title = link
+    ? 'Pull the sound toward takes from the AI (Ctrl+K)'
+    : 'Pull the disc to change the sound';
 });
 
 /* ---------- ボタンとキー ---------- */

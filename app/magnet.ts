@@ -51,6 +51,8 @@ interface Hooks extends Song {
   leave: () => void;
   /** AI に頼めないと分かった */
   lost: () => void;
+  /** AI につないでいないのに頼まれた。つなぐ所へ案内する */
+  invite: () => void;
 }
 /** 押した所からの、円の中心のずれ */
 type Hold = [dx: number, dy: number] | null;
@@ -279,7 +281,10 @@ export class Magnet implements Frame {
   /** 引数がなければ、いまの円の位置が頼みになる */
   private async ask(label = 'Takes', wish = wishOf(...this.pull.force, this.strange)): Promise<void> {
     const { sample } = this;
-    if (!sample) return;
+    if (!sample) {
+      this.hooks.invite();
+      return;
+    }
     if (this.busy) {
       const same = this.asked === label;
       this.stop();
@@ -324,10 +329,7 @@ export class Magnet implements Frame {
     if (!end) return;
     this.busy = null;
     if (end.kind === 'lost' || end.kind === 'failed') this.hooks.say(end.why);
-    if (end.kind === 'lost') {
-      this.hooks.lost();
-      return;
-    }
+    if (end.kind === 'lost') this.hooks.lost();
     if (end.kind === 'done' && !this.moved)
       this.hooks.say(
         this.pull.takes.length

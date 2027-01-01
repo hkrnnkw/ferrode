@@ -259,9 +259,6 @@ body:not(.ai) #lanes .out .spark {
   flex-direction: column;
   border-left: var(--w) solid var(--line);
 }
-body:not(.ai) #views {
-  display: none;
-}
 #views button {
   flex: 1;
   min-height: 0;

@@ -786,6 +786,7 @@ export const JA: Record<string, string> = {
   Score: '譜面',
   'Height of the upper half': '上半分の高さ',
   'Drag to change the heights. Double-click for half and half': '引いて上下の高さを変える。ダブルクリックで半分に戻る',
+  'Pull the disc to change the sound': '磁石。円を引いて、いまの音を変える',
   'Pull the sound toward takes from the AI (Ctrl+K)': '磁石。いまの音を、AI の案へ引き寄せる (Ctrl+K)',
   'Back to the current sound (Esc)': 'いまの音に戻す (Esc)',
   'Current sound': 'いまの音',
