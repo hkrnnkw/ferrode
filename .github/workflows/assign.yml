@@ -1,0 +1,23 @@
+# 開いたプルリクエストの担当者を、その作成者にする
+name: assign
+
+# フォークからのプルリクエストにも書き込めるように pull_request_target を使う。
+# 書き込みの権限で動くので、プルリクエストのコードは取り出さない
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh api "repos/$REPO/issues/$NUMBER/assignees" -f "assignees[]=$AUTHOR"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
