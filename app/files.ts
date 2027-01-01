@@ -45,6 +45,31 @@ export function free(path: string, taken: Taken): string {
   return p;
 }
 
+/** 同じ場所か、一方がもう一方のフォルダか。並べて置くと、import がどちらを指すか分からなくなる */
+export const collides = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+/**
+ * incoming を入れる前に、手元のファイルをどこへ移すか。中身の違う同じ場所のものと、フォルダと重なるものを kept の下へ移す。
+ * 隣に置くと、import dub のような行がそれも拾ってしまう
+ */
+export function makeWay(own: Files, folders: Iterable<string>, incoming: Record<string, string>): Map<string, string> {
+  const names = Object.keys(incoming);
+  const files = new Set([...own.keys(), ...names]);
+  const has = (p: string) =>
+    [...files].some(f => collides(f, p)) || [...folders].some(f => f === p || f.startsWith(`${p}/`));
+  const moves = new Map<string, string>();
+  for (const [path, text] of own) {
+    const stays = Object.hasOwn(incoming, path) ? incoming[path] === text : !names.some(q => collides(path, q));
+    if (stays) continue;
+    let to = `kept/${path}`;
+    // 途中のフォルダと同じ名前のファイルがあれば、末尾の番号を変えても避けられない
+    for (let i = 2; [...files].some(f => to.startsWith(`${f}/`)); i++) to = `kept-${i}/${path}`;
+    to = free(to, { has });
+    files.add(to);
+    moves.set(path, to);
+  }
+  return moves;
+}
+
 /** もうある場所 */
 type Taken = Pick<ReadonlySet<string>, 'has'>;
 

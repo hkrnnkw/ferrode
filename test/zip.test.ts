@@ -49,6 +49,12 @@ test('ほかの道具で包み直した ZIP も開く', async () => {
   assert.deepEqual([...got.files.keys()], ['synths/main', 'synths/が']);
   assert.deepEqual(got.skipped, ['song/a+b']);
 
+  // いちばん上に main がなければ、部品の main を曲とみなさない
+  const parts = await unbundle(pack({ 'synths/main.ferrode': '# a', 'fx/q.ferrode': '# b', 'main/x.ferrode': '# c' }));
+  assert.equal(parts.main, null);
+  assert.deepEqual([...parts.files.keys()], ['synths/main', 'fx/q']);
+  assert.deepEqual(parts.skipped, ['main/x']);
+
   // 圧縮した ZIP。断片の大きさと方式だけを書き換える
   const text = new TextEncoder().encode('kick: x... | bd\n'.repeat(20));
   const small = new Uint8Array(deflateRawSync(text));

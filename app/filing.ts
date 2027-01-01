@@ -2,7 +2,7 @@
 
 import type { DefSt } from '../src/lang/syntax.ts';
 import type { Editor, Page } from './editor.ts';
-import { addImport, definitionAt, folderOf, free, moveOut, repoint } from './files.ts';
+import { addImport, definitionAt, folderOf, makeWay, moveOut, repoint } from './files.ts';
 import type { Message } from './message.ts';
 import type { Tree } from './tree.ts';
 import type { Work } from './work.ts';
@@ -108,22 +108,16 @@ export class Filing {
     this.parts.message.say(`Moved to ${path}: ${names.join(' ')}`);
   }
 
-  /**
-   * 曲例のファイルを入れる。同じ場所に別の中身があれば、kept の下へ移して残しておく。
-   * 隣に置くと、import dub のような行がそれも拾ってしまう。戻り値は、移した先の一覧
-   */
+  /** ファイルを入れる。重なる手元のファイルは、kept の下へ移して残しておく。戻り値は、移した先の一覧 */
   install(files: Record<string, string>): string[] {
     const { editor, tree } = this.parts;
-    const moved: string[] = [];
+    const moves = makeWay(editor.files, tree.folders, files);
+    for (const [from, to] of moves) editor.rename(from, to);
+    tree.opened = tree.opened.map(p => moves.get(p) ?? p);
     for (const [path, text] of Object.entries(files)) {
-      if (editor.files.has(path) && editor.files.get(path) !== text) {
-        const to = free(`kept/${path}`, this.taken);
-        editor.rename(path, to);
-        tree.opened = tree.opened.map(p => (p === path ? to : p));
-        moved.push(to);
-      }
+      tree.folders = new Set([...tree.folders].filter(f => f !== path && !f.startsWith(`${path}/`))); // 中身のないフォルダ
       if (!editor.files.has(path)) editor.add(path, text);
     }
-    return moved;
+    return [...moves.values()];
   }
 }

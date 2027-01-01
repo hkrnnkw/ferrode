@@ -59,7 +59,7 @@ test('別のタブの保存を、黙って上書きしない', () => {
     assert.equal(b.save(song('a: 1')), 'saved'); // 同じ中身になれば、争うものはない
     assert.equal(b.save(song('a: 3')), 'saved');
     assert.equal(a.save(song('a: 4')), 'clash');
-    assert.equal(a.force(song('a: 4')), true);
+    assert.equal(a.force(song('a: 4')), 'saved');
     assert.equal(a.save(song('a: 5')), 'saved');
     assert.equal(loadFiles()?.main, 'a: 5');
   });
@@ -71,4 +71,21 @@ test('保存できなければ、書いたものがあるときだけ知らせ�
   assert.equal(v.save(song('a: 0')), 'saved');
   assert.equal(v.save(song('a: 1')), 'failed');
   withStorage({}, () => assert.equal(v.save(song('a: 1')), 'saved'));
+});
+
+test('上書きを選んだことは、書き込めなくても覚えている', () => {
+  const song = (main: string) => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at: 'main' });
+  withStorage({}, map => {
+    const [a, b] = [new Vault(song('a: 0')), new Vault(song('a: 0'))];
+    a.save(song('a: 1'));
+    assert.equal(b.save(song('a: 2')), 'clash');
+    localStorage.setItem = () => {
+      throw new Error('full');
+    };
+    assert.equal(b.force(song('a: 2')), 'failed');
+    assert.equal(b.save(song('a: 0')), 'failed');
+    localStorage.setItem = (k, v) => void map.set(k, v);
+    assert.equal(b.save(song('a: 3')), 'saved');
+    assert.equal(loadFiles()?.main, 'a: 3');
+  });
 });

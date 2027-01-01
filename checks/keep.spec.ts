@@ -1,5 +1,7 @@
 // 曲を失わないための保存
 import { readFile as read } from 'node:fs/promises';
+import type { Page } from '@playwright/test';
+import { zip } from '../src/runtime/zip.ts';
 import { check, code, fits, msg, shot, test } from './kit.ts';
 
 test('二つのタブで別のものを書いたら、どちらを残すか選ぶ', async ({ open }) => {
@@ -86,4 +88,64 @@ test('ファイル一式を保存して、別のブラウザで開く', async ({
 
   await to.setInputFiles('#pick', { name: 'x.zip', mimeType: 'application/zip', buffer: Buffer.from('nope') });
   await check(msg(to), '読めないとき').toHaveText(/ZIP ファイルではありません/);
+});
+
+/** 保存してあるファイルを置いておく */
+const having = (main: string, files: Record<string, string>) => async (p: Page) => {
+  await p.addInitScript(s => {
+    if (!localStorage.getItem('ferrode.files')) localStorage.setItem('ferrode.files', s);
+  }, JSON.stringify({ main, files }));
+};
+const openZip = (p: Page, files: Record<string, string>) =>
+  p.setInputFiles('#pick', {
+    name: 'x.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.concat(zip(Object.entries(files).map(([n, t]) => [n, new TextEncoder().encode(t)]))),
+  });
+
+test('上書きを選んでも保存できなければ、そう知らせる', async ({ open }) => {
+  const a = await open(1280, 860, 'light', { lang: 'ja' });
+  const b = await a.context().newPage();
+  await b.goto(a.url());
+  await check(b.locator('#examples button').first()).toBeAttached();
+  await code(a).fill('a: 0 | pluck');
+  await code(b).fill('b: 0 | pluck');
+  await b.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await b.click('#alarm button:has-text("Keep this tab")');
+  await check(b.locator('#alarm')).toHaveText(/保存できません/);
+  await code(b).fill('b: 1 | pluck');
+  await check(b.locator('#alarm'), '続けて書いても、選んだことを忘れない').toHaveText(/保存できません/);
+});
+
+test('ZIP を開いた結果は、どれも消さずに知らせる', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { lang: 'ja', before: having('a: 0', { 'fx/a': 'fx a = in' }) });
+  await openZip(p, { 'main.ferrode': 'a: 0 | plucc', 'fx/a.ferrode': 'fx a = in*0.5', 'fx/b+c.ferrode': '# x' });
+  await check(msg(p), '移した先').toHaveText(/kept\/fx\/a/);
+  await check(msg(p), '読まなかったもの').toHaveText(/fx\/b\+c/);
+  await check(msg(p), '誤り').toHaveText(/plucc/);
+  await shot(p, 'notes');
+  await openZip(p, { 'fx/a.ferrode': 'fx a = in*0.7', 'fx/b+c.ferrode': '# x' });
+  await check(msg(p), 'main のない ZIP でも').toHaveText(/kept\/fx\/a-2/);
+  await p.waitForTimeout(1700);
+  await check(msg(p), '入力中の診断に流されない').toHaveText(/kept\/fx\/a-2/);
+});
+
+test('手元のファイルと ZIP のフォルダが同じ名前でも、開いた曲が鳴る', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { lang: 'ja', before: having('a: 0', { lead: 'synth old = sin(freq)' }) });
+  await openZip(p, { 'main.ferrode': 'import lead\n\na: 0 | wob', 'lead/wob.ferrode': 'synth wob = saw(freq)' });
+  await check(code(p)).toHaveValue(/import lead/);
+  await check(p.locator('#tree li[data-path="kept/lead"]')).toBeVisible();
+  await check(p.locator('#tree li[data-path="main"]')).not.toHaveClass(/bad/);
+  await check(msg(p)).toHaveText(/kept\/lead/);
+});
+
+test('main のない ZIP は、いまの main を変えない', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { lang: 'ja', before: having('a: 0', {}) });
+  await openZip(p, { 'synths/main.ferrode': 'synth m = sin(freq)', 'fx/q.ferrode': 'fx q = in' });
+  await check(p.locator('#tree li[data-path="synths/main"]')).toBeVisible();
+  await check(code(p)).toHaveValue('a: 0');
 });

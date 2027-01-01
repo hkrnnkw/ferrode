@@ -168,10 +168,7 @@ const magnet = new Magnet($('magnet'), $('pull'), {
 
 const alarm = new Alarm($('alarm'), {
   backup: () => void saveZip(),
-  keep: () => {
-    vault.force(state());
-    save();
-  },
+  keep: () => alarm.show(vault.force(state())),
   other: () => location.reload(),
 });
 
@@ -548,10 +545,9 @@ const saveZip = () => exportZip(bundle(state()), { downloads, say });
 async function openZip(zip: Blob): Promise<void> {
   try {
     const { main, files, skipped } = await unbundle(new Uint8Array(await zip.arrayBuffer()));
-    const moved = bringIn(main, Object.fromEntries(files));
-    if (skipped.length) say(`Left out, because the names cannot be used: ${skipped.join(', ')}`);
-    else if (!moved.length && !message.offering)
-      say(main === null ? 'Files added' : 'Files opened. Ctrl+Z brings back the previous main');
+    const done = main === null ? 'Files added' : 'Files opened. Ctrl+Z brings back the previous main';
+    const left = `Left out, because the names cannot be used: ${skipped.join(', ')}`;
+    bringIn(main, Object.fromEntries(files), skipped.length ? [done, left] : [done]);
   } catch (e) {
     say(`Could not open the files: ${messageOf(e)}`);
   }
@@ -632,19 +628,23 @@ document.addEventListener('visibilitychange', () => player.pump());
 
 /* ---------- メニューの中身 ---------- */
 
-/** ファイルを入れ、main があれば差し替える。戻り値は、手を加えてあったファイルを移した先 */
-function bringIn(main: string | null, files: Record<string, string>): string[] {
+/** ファイルを入れ、main があれば差し替える。notes は、終わった後に出す知らせ */
+function bringIn(main: string | null, files: Record<string, string>, notes: string[] = []): void {
   const moved = filing.install(files);
-  if (main === null) changed();
-  else {
+  if (main === null) {
+    save();
+    due(true);
+    diagnosis.cancel(); // 後から出る診断に、下の知らせを消させない
+    diagnosis.check(true);
+  } else {
     open('main');
     editor.replace(0, editor.text.length, main, [0, 0]); // Ctrl+Z で元の曲に戻せる
     $('editor').scrollTop = 0;
     evaluate('bar');
     save();
   }
-  if (moved.length) say(`Your own version of the file is kept as ${moved.join(', ')}`);
-  return moved;
+  if (moved.length) notes = [...notes, `Your own version of the file is kept as ${moved.join(', ')}`];
+  message.tell(notes);
 }
 function openExample({ code, files = {} }: Example): void {
   $('menu').hidePopover();

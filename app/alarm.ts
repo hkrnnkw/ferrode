@@ -51,7 +51,10 @@ export class Alarm {
     const choices =
       state === 'clash'
         ? [
-            button('Keep this tab', 'Overwrite what the other tab saved', this.hooks.keep),
+            button('Keep this tab', 'Overwrite what the other tab saved', () => {
+              this.accepted = false; // 上書きできなければ、もう一度知らせる
+              this.hooks.keep();
+            }),
             button('Use the other', 'Drop the changes in this tab and load what the other tab saved', () => {
               this.box.hidden = true; // 選んだ後なので、閉じてよいかは聞かない
               this.hooks.other();

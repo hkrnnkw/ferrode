@@ -64,15 +64,17 @@ export class Vault {
         // このタブで何も書いていなければ、失うものはない。もう一方の保存を残す
         return content(state) === content(this.base) ? 'saved' : 'clash';
     }
-    if (this.force(state)) return 'saved';
-    return content(state) === content(this.base) ? 'saved' : 'failed';
-  }
-  /** ほかのタブの保存があっても、上書きする */
-  force(state: Kept): boolean {
     const json = pack(state);
-    if (!remember(FILES, json)) return false;
+    if (!remember(FILES, json)) return content(state) === content(this.base) ? 'saved' : 'failed';
     this.seen = json;
     this.base = state;
-    return true;
+    return 'saved';
+  }
+  /** いまあるほかのタブの保存を、上書きしてよいものとして保存する。書き込めなくても、選んだことは覚えておく */
+  force(state: Kept): Saved {
+    const now = recall(FILES);
+    this.seen = now;
+    this.base = (now === null ? null : unpack(now)) ?? this.base;
+    return this.save(state);
   }
 }

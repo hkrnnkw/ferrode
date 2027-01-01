@@ -27,11 +27,9 @@ export async function unbundle(bytes: Bytes): Promise<Unbundled> {
     new TextDecoder().decode(data).replace(/\r\n?/g, '\n'),
   ]);
   if (!list.length) throw new Error('There are no .ferrode files in it');
-  const depth = (p: string) => p.split('/').length;
-  const [top] = list
-    .map(([p]) => p)
-    .filter(p => /(^|\/)main$/.test(p))
-    .sort((a, b) => depth(a) - depth(b));
+  // 外側のフォルダとみなすのは、main があり、ほかもすべてその下にあるときだけ。synths/main は、ただの部品
+  const paths = list.map(([p]) => p);
+  const top = paths.find(p => /(^|\/)main$/.test(p) && paths.every(q => q.startsWith(p.slice(0, -'main'.length))));
   const root = top?.slice(0, -'main'.length) ?? '';
   const out: Unbundled = { main: null, files: new Map(), skipped: [] };
   for (const [name, text] of list) {
@@ -40,7 +38,7 @@ export async function unbundle(bytes: Bytes): Promise<Unbundled> {
       continue;
     }
     const path = tidy(name.startsWith(root) ? name.slice(root.length) : name);
-    if (path === null) out.skipped.push(name);
+    if (path === null || path.startsWith('main/')) out.skipped.push(name);
     else out.files.set(free(path, new Set(['main', ...out.files.keys()])), text);
   }
   return out;
