@@ -114,3 +114,17 @@ test('曲が変われば、同じになった案を外す。トラックが消�
   song.src = 'b: x x | bd';
   assert.ok(pull.orphan);
 });
+test('舞台の大きさが変わって案が動けば、重ねた円も付いていく。つかんでいる間は動かさない', () => {
+  const { pull, to } = make('a', TAKES);
+  const gap = () => [pull.p[0] - pull.takes[1].x, pull.p[1] - pull.takes[1].y].map(Math.round);
+  to(1);
+  pull.move(frame, pull.p[0] + 6, pull.p[1]);
+  const [x] = pull.p;
+  const small = frameOf(390, 420);
+  pull.arrange(small, true);
+  assert.equal(pull.p[0], x);
+  pull.arrange(frame, true);
+  pull.arrange(small);
+  assert.notEqual(pull.p[0], x);
+  assert.deepEqual([pull.top, gap()], [1, [6, 0]]);
+});

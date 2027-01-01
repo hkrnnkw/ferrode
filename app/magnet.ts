@@ -384,7 +384,7 @@ export class Magnet implements Frame {
       this.told();
       return;
     }
-    this.pull.arrange(this);
+    this.pull.arrange(this, !!this.hold);
     const { takes } = this.pull;
     this.labels.replaceChildren(...takes.map((t, i) => this.tag(t, i)));
     const tags = [...this.labels.querySelectorAll<HTMLElement>('.tag')];
@@ -403,7 +403,7 @@ export class Magnet implements Frame {
   /** 案の説明。押せば、その案へ滑る */
   private tag(t: Placed, i: number): HTMLElement {
     const b = el('button', 'tag', t.note || '…');
-    b.onclick = () => this.glide([t.x, t.y]);
+    b.onclick = () => this.glide(t);
     b.setAttribute('aria-label', t.note);
     b.dataset.i = String(i);
     const X = this.w / 2;
@@ -483,7 +483,7 @@ export class Magnet implements Frame {
       const x = e.clientX - r.left - this.w / 2;
       const y = e.clientY - r.top - this.h / 2;
       const t = this.pull.takes.find(t => Math.hypot(t.x - x, t.y - y) < this.r * 1.2);
-      if (t && !closest(e, '.tag, .side')) this.glide([t.x, t.y]);
+      if (t && !closest(e, '.tag, .side')) this.glide(t);
     });
   }
   /** 円を離した。その場の音のまま残る。新しいパートには、まだ動かす音がない */
@@ -508,15 +508,18 @@ export class Magnet implements Frame {
     this.paint();
   }
   /** 案や中央へ滑らせる。途中の混ざり方も聞こえるように、ゆっくり */
-  private glide([x, y]: Point, time = 900): void {
+  private glide(to: Point | Placed, time = 900): void {
+    // 滑る間に下の帯の高さが変わると、案の位置も変わる。行き先は毎回読み直す
+    const goal = (): Point => ('x' in to ? [to.x, to.y] : to);
     cancelAnimationFrame(this.run);
-    if (x || y) this.hooks.wake();
+    if (goal().some(Boolean)) this.hooks.wake();
     const [a, b] = this.pull.p;
     const t0 = performance.now();
     const ms = calm.matches ? 1 : time;
     const f = (now: number) => {
       const k = Math.min(1, Math.max(0, (now - t0) / ms));
       const e = k * k * (3 - 2 * k);
+      const [x, y] = goal();
       this.to(a + (x - a) * e, b + (y - b) * e);
       if (k < 1) this.run = requestAnimationFrame(f);
     };

@@ -176,8 +176,10 @@ export class Pull {
     this.near.push(0);
     return true;
   }
-  /** 案の置き場所を決める */
-  arrange(frame: Frame): void {
+  /** 案の置き場所を決める。案に重ねた円は、案と一緒に動かす。held は、円をつかんでいる間 */
+  arrange(frame: Frame, held = false): void {
+    const on = held ? undefined : this.takes[this.near.indexOf(1)];
+    const [dx, dy] = on ? [this.p[0] - on.x, this.p[1] - on.y] : [0, 0];
     const was = this.before(0);
     const done: Box[] = [];
     this.takes.forEach((t, i) => {
@@ -192,6 +194,7 @@ export class Pull {
       t.y = y;
       done.push(box);
     });
+    if (on) this.p = [on.x + dx, on.y + dy];
     this.near = this.takes.map((_, i) => this.near[i] ?? 0);
   }
 
