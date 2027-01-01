@@ -42,6 +42,10 @@ const PATH = /[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*/uy;
 const SIGNALS = new Set(['sine', 'tri', 'saw', 'square', 'rand', 'perlin']);
 const SETTINGS = new Set(['tempo', 'meter', 'scale', 'echo', 'room', 'master']);
 
+/** 表を引く。constructor のように、どの object も元から持つ名前を、表にあるものと取り違えない */
+export const entry = <T>(table: Record<string, T>, name: string): T | undefined =>
+  Object.hasOwn(table, name) ? table[name] : undefined;
+
 /** 変換ごとの引数の読み方 */
 export const STAGES: Record<string, string[]> = {
   fast: ['num'],
@@ -296,7 +300,7 @@ function readStages(r: Reader, stop?: string): Stage[] {
     if (!r.ch || r.ch === stop) return out;
     if (!r.eat('|') && !(stop && !out.length)) r.fail(`"${r.ch}" does not belong here. Transforms are joined with "|"`);
     const n = r.name('a transform or sound after "|"');
-    const kinds = STAGES[n.v] ?? ['pat?'];
+    const kinds = entry(STAGES, n.v) ?? ['pat?'];
     const args: Arg[] = [];
     for (const kind of kinds) {
       r.ws();

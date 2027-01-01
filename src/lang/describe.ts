@@ -4,7 +4,7 @@ import { isPart, PARTS } from '../dsp/parts.ts';
 import { type Analysis, contents } from './analyze.ts';
 import { soundsOf, usesPitch } from './lint.ts';
 import { DEFS, filesAt } from './modules.ts';
-import { noteToMidi } from './parser.ts';
+import { entry, noteToMidi } from './parser.ts';
 import {
   type Definition,
   type Line,
@@ -76,7 +76,7 @@ function defCard(a: Analysis, type: Kind, name: string): Card | null {
   if (!d) return null;
   const kind = { synth: 'sound', fx: 'effect', fn: 'function' }[type];
   const args =
-    type === 'fn' ? [] : d.params.map(p => ({ name: p.name, value: p.value, text: ARG_WORDS[p.name] ?? '' }));
+    type === 'fn' ? [] : d.params.map(p => ({ name: p.name, value: p.value, text: entry(ARG_WORDS, p.name) ?? '' }));
   const where = d.file && d.file !== a.file ? `Defined in ${d.file}, line ${d.line}` : `Defined on line ${d.line}`;
   return {
     kind,
@@ -92,7 +92,7 @@ function argCard(a: Analysis, type: Kind, owner: string, name: string): Card | n
     ? {
         kind: `argument of ${owner}`,
         title: `${name}=${p.value}`,
-        text: `${ARG_WORDS[name] ?? 'Used inside the expression'}. Defaults to ${p.value}`,
+        text: `${entry(ARG_WORDS, name) ?? 'Used inside the expression'}. Defaults to ${p.value}`,
       }
     : null;
 }
@@ -126,7 +126,7 @@ function stageCard(a: Analysis, name: string, sounds: Iterable<string> = []): Ca
     return {
       kind: 'sound argument',
       title: `${name} value`,
-      text: ARG_WORDS[name] ?? '',
+      text: entry(ARG_WORDS, name) ?? '',
       note: `Sounds that have it: ${who.join(' ')}`,
     };
   }
@@ -329,7 +329,7 @@ function describeExpr(a: Analysis, st: Place & { word: Kind }, tk: Token): Card 
 const localCard = (type: Kind, p: Params[number]): Card => ({
   kind: 'argument',
   title: p.value === undefined ? p.name : `${p.name}=${p.value}`,
-  text: ARG_WORDS[p.name] ?? (type === 'fn' ? 'Passed in to this function' : 'Can be changed where it is used'),
+  text: entry(ARG_WORDS, p.name) ?? (type === 'fn' ? 'Passed in to this function' : 'Can be changed where it is used'),
 });
 const funcCard = (a: Analysis, name: string): Card | null =>
   a.words.fn.has(name)

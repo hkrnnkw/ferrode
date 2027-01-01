@@ -4,7 +4,7 @@ import { PART_NAMES, PARTS } from '../dsp/parts.ts';
 import { type Analysis, contents } from './analyze.ts';
 import { funcParams, signature, soundsAt, trackCard } from './describe.ts';
 import { DEFS, PARAMS } from './modules.ts';
-import { STAGES } from './parser.ts';
+import { entry, STAGES } from './parser.ts';
 import type { Track } from './program.ts';
 import {
   type Place,
@@ -250,7 +250,7 @@ function trackCandidates(
       ...new Set([...soundsAt(a, st)].flatMap(n => a.words.synth.get(n)?.params ?? []).map(p => p.name)),
     ].filter(n => !PARAMS.includes(n));
     const params = [
-      ...own.map(label => ({ label, kind: 'argument', text: ARG_WORDS[label] ?? '' })),
+      ...own.map(label => ({ label, kind: 'argument', text: entry(ARG_WORDS, label) ?? '' })),
       ...word('parameter', PARAM_WORDS),
     ].map(it => withSpace(it, rest));
     const sounds = [...defs('synth', 'sound'), ...waiting(a, ['synth'])];
@@ -287,7 +287,7 @@ function trackCandidates(
         .map(p => ({
           label: `${p.name}=`,
           kind: 'argument',
-          text: `${ARG_WORDS[p.name] ?? 'Argument'}. Defaults to ${p.value}`,
+          text: `${entry(ARG_WORDS, p.name) ?? 'Argument'}. Defaults to ${p.value}`,
         }))
     : [];
   return { items: [...args, ...(type === 'synth' && !f.named.length ? [] : (signalItems(f)?.items ?? []))] };
@@ -303,7 +303,7 @@ const WRAP: Record<string, string> = {
 
 /** 動く値を書けるのは、パターンを受け取る所だけ */
 const signalItems = (f: Spot): Found =>
-  STAGES[f.stage ?? '']?.every(k => !k.startsWith('pat'))
+  entry(STAGES, f.stage ?? '')?.every(k => !k.startsWith('pat'))
     ? null
     : { items: word('moving value', SIGNAL_WORDS).map(it => ({ ...it, insert: `${it.label}(¦)` })) };
 
@@ -335,7 +335,7 @@ function exprCandidates(a: Analysis, st: Place, from: number, rest: string): Fou
       items: funcs.filter(it => it.bring || (a.words.fn.get(it.label)?.params ?? funcParams(it.label)).length),
     };
   const locals: Item[] = [
-    ...d.params.map(p => ({ label: p.name, kind: 'argument', text: ARG_WORDS[p.name] ?? '' })),
+    ...d.params.map(p => ({ label: p.name, kind: 'argument', text: entry(ARG_WORDS, p.name) ?? '' })),
     ...d.binds.filter(b => b.from < from).map(b => ({ label: b.name, kind: 'local value', text: '' })),
   ];
   const taken = new Set(locals.map(l => l.label));
