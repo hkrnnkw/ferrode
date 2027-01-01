@@ -8,6 +8,8 @@ import { render } from '../src/runtime/render.ts';
 import { Transport } from '../src/runtime/transport.ts';
 import { Engine } from '../src/dsp/engine.ts';
 import { BLOCK } from '../src/dsp/synth.ts';
+import * as fc from 'fast-check';
+import { edits, holds, text } from './fuzz.ts';
 
 const SR = 48000;
 const ok = (src: string, prev?: Program) => {
@@ -262,7 +264,7 @@ test('書き損じた fx は前の定義のまま、経路も保たれる', () =
   assert.equal(lost.errors.length, 1);
   assert.equal(lost.program.tracks.get('rev')?.route?.fx[0].def.name, 'hall');
 });
-test('でたらめな fx と経路でも LangError 以外で落ちない', () => {
+test('でたらめな fx と経路でも LangError 以外で落ちない', async () => {
   const ex = [
     'in',
     'self',
@@ -284,6 +286,7 @@ test('でたらめな fx と経路でも LangError 以外で落ちない', () =>
     'comb',
     'bar',
     'x',
+    'constructor',
   ];
   const rt = [
     '|',
@@ -306,27 +309,23 @@ test('でたらめな fx と経路でも LangError 以外で落ちない', () =>
     'fast 2',
     'every 2 (f)',
     'sine(0,1)',
+    'constructor',
+    '__proto__',
   ];
-  let s = 5;
-  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
-  const make = (b: string[], n: number) => Array.from({ length: 1 + rnd(n) }, () => b[rnd(b.length)]).join(' ');
-  let prev: Program | null = null;
-  let engine = new Engine(SR);
+  const source = fc
+    .tuple(text(ex, 1, 8), text(rt, 1, 5), text(rt, 1, 6), text(rt, 1, 6))
+    .map(([f, r, a, b]) => `fx f(x=1) = ${f}\nr: in ${r}\na: x ${a}\nb: hh ${b}`);
   const out = new Float32Array(BLOCK);
-  for (let i = 0; i < 12000; i++) {
-    const src = `fx f(x=1) = ${make(ex, 8)}\nr: in ${make(rt, 5)}\na: x ${make(rt, 6)}\nb: hh ${make(rt, 6)}`;
-    try {
+  await holds(2800, edits(source), list => {
+    const engine = new Engine(SR);
+    let prev: Program | undefined;
+    for (const src of list) {
       prev = compile(src, prev).program;
-      if (i % 40 === 0) {
-        engine['queue'] = [];
-        engine.receive({ events: [{ at: engine.frame, cfg: prev.config() }] });
-        engine.process(out, out, BLOCK);
-        assert.ok(out.every(Number.isFinite));
-      }
-    } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
+      engine.receive({ events: [{ at: engine.frame, cfg: prev.config() }] });
+      engine.process(out, out, BLOCK);
+      assert.ok(out.every(Number.isFinite));
     }
-  }
+  });
 });
 
 test('止めると、自分で音を出す fx も静かになり、また鳴らせる', () => {

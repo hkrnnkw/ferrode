@@ -7,6 +7,7 @@ import type { Program } from '../src/lang/program.ts';
 import { PART_NAMES } from '../src/dsp/parts.ts';
 import * as W from '../src/lang/words.ts';
 import { EXAMPLES } from '../examples/index.ts';
+import { edits, gap, holds, text } from './fuzz.ts';
 
 /** ¦ の位置を pos とする */
 const cursor = (s: string): [src: string, pos: number] => {
@@ -269,7 +270,7 @@ test('曲例を一文字ずつ打っても、どの時点でも落ちない', ()
       describe(a, i - 1);
     }
 });
-test('でたらめな文字でも落ちない', () => {
+test('でたらめな文字でも落ちない', async () => {
   const bits = [
     'a:',
     'b: ',
@@ -313,23 +314,19 @@ test('でたらめな文字でも落ちない', () => {
     '_',
     '音',
     'constructor',
+    '__proto__',
   ];
-  let s = 11;
-  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
-  let prev: Program | null = null;
-  for (let k = 0; k < 5000; k++) {
-    const src = Array.from({ length: 2 + rnd(14) }, () => bits[rnd(bits.length)]).join(rnd(2) ? ' ' : '');
-    try {
+  await holds(1200, edits(text(bits, 2, 15, gap)), list => {
+    let prev: Program | null = null;
+    for (const src of list) {
       const a = analyze(src, prev);
       prev = a.program;
-      for (let i = 0; i <= src.length; i += 1 + rnd(3)) {
+      for (let i = 0; i <= src.length; i++) {
         const d = describe(a, i);
         const c = complete(a, i);
         if (d) assert.ok(d.from <= i && i < d.to && d.title);
         if (c) assert.ok(c.from <= i && i <= c.to);
       }
-    } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
     }
-  }
+  });
 });
