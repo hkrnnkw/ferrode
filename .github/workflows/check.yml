@@ -92,9 +92,10 @@ jobs:
     environment:
       name: ${{ github.ref_name == 'release' && 'prod' || github.ref_name == 'main' && 'stg' || 'preview' }}
       url: ${{ steps.deploy.outputs.url }}
-    # Checks の一覧に、環境の名前で様子を出す
+    # Checks の一覧に、環境の名前で様子を出す。preview のアドレスは、プルリクエストにも書く
     permissions:
       statuses: write
+      pull-requests: write
     env:
       # プルリクエストでは、github.sha は試しにマージしたものを指すので、先頭のコミットを使う
       COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -147,4 +148,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ steps.deploy.outcome }}
+          URL: ${{ steps.deploy.outputs.url }}
+      # アドレスは番号で決まり、push しても変わらないので、書くのは初めの一度だけ
+      - if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          comments="repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments"
+          said=$(gh api "$comments?per_page=100" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview -->"))) | .id')
+          if [ -z "$said" ]; then
+            gh api "$comments" --silent -f body="<!-- preview -->
+          Preview: $URL
+
+          \`Preview\` のラベルが付いている間は、push して検査が通るたびに新しくなります。"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
           URL: ${{ steps.deploy.outputs.url }}
