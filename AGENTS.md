@@ -1,6 +1,6 @@
 # Ferrode で作業するとき
 
-ブラウザで動く、文字で書く音楽のエディタ。使い方と開発用のコマンド、ファイルごとの役割は [README.md](README.md)、言語の仕様は [docs/LANGUAGE.md](docs/LANGUAGE.md) にある。ここには、コードを読んでも分からないことだけを書く。
+ブラウザで動く、文字で書く音楽のエディタ。使い方と開発用のコマンド、フォルダごとの役割は [README.md](README.md)、言語の仕様は [docs/LANGUAGE.md](docs/LANGUAGE.md)、先例から学んだ設計は [docs/DESIGN.md](docs/DESIGN.md) にある。ファイルごとの役割は、それぞれの先頭のコメントにある。ここには、コードを読んでも分からないことだけを書く。
 
 ## 目指すもの
 
