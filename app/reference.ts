@@ -16,7 +16,7 @@ const S: [title: string, rows: [code: string, text: string][], plain?: boolean][
       ['Alt+↑ ↓', 'Nudge a number and hear it at once. Shift for 10×'],
       ['Alt+drag', 'Drag a number left or right'],
       ['Ctrl+/', 'Comment out the line'],
-      ['Ctrl+K', 'Ask Claude for takes. On a track: variations. On a comment: a new part that fits it'],
+      ['Ctrl+K', 'Ask the AI for takes. On a track: variations. On a comment: a new part that fits it'],
       ['Hover', 'What a word means. Resting the cursor on it works too'],
       ['Tab / Enter', 'Accept a suggestion (↑↓ to choose, Esc to close)'],
       ['Ctrl+Space', 'Show suggestions. Search by meaning too, like | reverb'],
@@ -144,7 +144,7 @@ const S: [title: string, rows: [code: string, text: string][], plain?: boolean][
   ],
 ];
 
-/** Claude へ渡す、言葉の一覧 */
+/** AI へ渡す、言葉の一覧 */
 export const SHEET = S.slice(1)
   .map(([title, rows]) => `${title}\n${rows.map(([code, text]) => `  ${code}  : ${text}`).join('\n')}`)
   .join('\n\n');

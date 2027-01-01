@@ -28,6 +28,15 @@ export function remember(key: string, value: string): boolean {
   }
 }
 
+/** 保存した値を消す */
+export function forget(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* 保存もできていない */
+  }
+}
+
 /** 保存してあるファイル一式。main の文字だけのこともある。何もなければ null */
 export function loadFiles(): (Partial<Kept> & { main: string }) | null {
   const json = recall(FILES);

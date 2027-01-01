@@ -1,17 +1,10 @@
-// Claude への使い。一度の頼みにつき一つ作る。流れてくる答えから案を拾って順に渡し、終わり方を見分ける。画面のことは知らない。
+// AI への使い。一度の頼みにつき一つ作る。流れてくる答えから案を拾って順に渡し、終わり方を見分ける。画面のことは知らない。
 
 import { type Checked, type Order, type Take, TAKES, prompt, readTakes } from './ask.ts';
-import { type Sample, codeOf } from './claude.ts';
+import { type Sample, faultOf } from './service.ts';
 
-// Claude に頼めないと分かる理由と、もう一度頼めるしくじりの伝え方
-const LOST = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
-const FAILED: Record<string, string> = {
-  rate_limited: 'Claude is busy or your usage limit is reached. Try again later',
-  session_expired: 'Sign in to Claude again, then retry',
-};
-
-/** 終わり方。lost は、このページでは Claude に頼めない。cancelled は、こちらが止めていないのに取り消された */
-export type Outcome = { kind: 'done' | 'cancelled' } | { kind: 'lost' | 'failed'; why: string };
+/** 終わり方。lost は、もう頼めない */
+export type Outcome = { kind: 'done' } | { kind: 'lost' | 'failed'; why: string };
 
 interface Hands {
   /** 曲の中で確かめる。使えない案なら null */
@@ -54,7 +47,6 @@ export class Errand {
     };
     try {
       const { text } = await sample(prompt(order), {
-        cache: false,
         signal: this.ctl.signal,
         onText: ({ text }) => take(text, false),
       });
@@ -63,13 +55,8 @@ export class Errand {
       return this.live ? { kind: 'done' } : null;
     } catch (e) {
       if (!this.live) return null;
-      const code = codeOf(e) ?? '';
-      if (code === 'cancelled') return { kind: 'cancelled' };
-      if (LOST.has(code)) return { kind: 'lost', why: 'Claude is not available on this page' };
-      return {
-        kind: 'failed',
-        why: Object.hasOwn(FAILED, code) ? FAILED[code] : 'Claude could not finish. Try again',
-      };
+      const { code, message } = faultOf(e);
+      return { kind: code === 'rejected' ? 'lost' : 'failed', why: message };
     } finally {
       this.over = true;
     }

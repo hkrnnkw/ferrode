@@ -3,7 +3,7 @@
 //   flow      「書く・反映する・鳴らす」の流れ。いまの Program を持つ
 //   work      書いている文字と、反映した文字
 //   player    演奏の時計と音声の出口    glow     鳴っている音を、文字の上で光らせる
-//   audition  文字を変えない試聴(Claude の案と円の位置)
+//   audition  文字を変えない試聴(AI の案と円の位置)
 //   diagnosis 入力中の誤りと説明      message  画面の下の知らせ
 //   filing    ファイルの操作          tree     その一覧
 //   menu      書き出しと読み込み、早見表、曲例
@@ -18,7 +18,8 @@ import { EXAMPLES } from '../examples/index.ts';
 import { lineOf, placeTake } from './ask.ts';
 import { Alarm } from './alarm.ts';
 import { Audition } from './audition.ts';
-import { borrow, hosted } from './claude.ts';
+import { Connect } from './connect.ts';
+import { sampler } from './service.ts';
 import { Chop, readChop, editChop } from './chop.ts';
 import { Diagnosis } from './diagnosis.ts';
 import { $ } from './dom.ts';
@@ -154,8 +155,7 @@ const magnet = new Magnet($('magnet'), $('pull'), {
     )?.focus(quietly);
   },
   lost: () => {
-    document.body.classList.remove('claude');
-    view(false);
+    connect.lost();
   },
 });
 
@@ -358,7 +358,7 @@ $('code').addEventListener('click', e => {
   if (o) open(o.file ?? 'main', o.from, o.to);
 });
 
-/* ---------- 画面の切り替えと、Claude への頼み ---------- */
+/* ---------- 画面の切り替えと、AI への頼み ---------- */
 
 /** on なら磁石、そうでなければ譜面とコード。演奏にも寄せ方にも触らない */
 function view(on: boolean): void {
@@ -379,7 +379,8 @@ function askFor(what: Request): void {
 /** カーソルの場所から頼む。トラックの上なら変奏、注釈の上ならその注文に合う新しいパート */
 function askHere(): void {
   if (!magnet.sample) {
-    say('Claude is only available when this page is open in Claude');
+    say('Connect with your own API key and model first');
+    connect.open();
     return;
   }
   if (editor.path !== 'main') {
@@ -400,11 +401,11 @@ function askHere(): void {
   askFor(st && track && !track.bus ? { name: st.name } : {});
 }
 
-if (hosted())
-  void borrow(window.claude?.use?.('sample')).then(s => {
-    magnet.sample = s;
-    document.body.classList.toggle('claude', !!s);
-  });
+const connect = new Connect($('ai'), link => {
+  magnet.sample = link && sampler(link);
+  document.body.classList.toggle('ai', !!link);
+  if (!link) view(false);
+});
 
 /* ---------- ボタンとキー ---------- */
 

@@ -57,7 +57,7 @@
 #lanes li.open > button {
   height: var(--lane);
 }
-body:not(.claude) .spark {
+body:not(.ai) .spark {
   display: none;
 }
 #lanes .out .spark {
@@ -70,7 +70,7 @@ body:not(.claude) .spark {
   gap: 8px;
   font: 800 expanded 13px/1 var(--slab);
 }
-body:not(.claude) #lanes .out .spark {
+body:not(.ai) #lanes .out .spark {
   display: none;
 }
 #lanes .spark[aria-expanded='true'] {
@@ -251,7 +251,7 @@ body:not(.claude) #lanes .out .spark {
   flex-direction: column;
   border-left: var(--w) solid var(--line);
 }
-body:not(.claude) #views {
+body:not(.ai) #views {
   display: none;
 }
 #views button {

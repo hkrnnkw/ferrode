@@ -1,4 +1,4 @@
-// 試聴。Claude の案や円の位置で変わる音を、曲の文字は変えずに鳴らす。
+// 試聴。AI の案や円の位置で変わる音を、曲の文字は変えずに鳴らす。
 
 import type { Program } from '../src/lang/program.ts';
 import { type Where, placeTake, splice } from './ask.ts';

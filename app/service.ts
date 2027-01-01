@@ -1,0 +1,189 @@
+// AI の提供元と話す。利用者自身の API キーで、ブラウザから直接呼ぶ。画面のことは知らない。
+
+/** AI に文面を渡して、答えの文字を受け取る。onText は、途中までの答えが届くたびに呼ばれる */
+export type Sample = (
+  prompt: string,
+  options: { signal: AbortSignal; onText: (so: { text: string }) => void },
+) => Promise<{ text: string }>;
+
+/** つなぎ先。base は、提供元を自分で決めるときだけ使う */
+export interface Link {
+  service: string;
+  base: string;
+  key: string;
+  model: string;
+}
+
+/** 話し方の違い。ほとんどは OpenAI と同じ形(chat)で話せる */
+type Wire = 'chat' | 'anthropic';
+export const SERVICES: Record<string, { name: string; base: string; wire: Wire }> = {
+  anthropic: { name: 'Anthropic', base: 'https://api.anthropic.com/v1', wire: 'anthropic' },
+  openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', wire: 'chat' },
+  google: { name: 'Google', base: 'https://generativelanguage.googleapis.com/v1beta/openai', wire: 'chat' },
+  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', wire: 'chat' },
+  other: { name: 'Other', base: '', wire: 'chat' },
+};
+
+/** rejected はキーが通らない、unreachable は届かない、cut は答えが途中で切れた */
+type Code = 'rejected' | 'unpaid' | 'missing' | 'busy' | 'unreachable' | 'address' | 'declined' | 'cut' | 'failed';
+const STATUS: Record<number, Code | undefined> = {
+  401: 'rejected',
+  402: 'unpaid',
+  403: 'rejected',
+  404: 'missing',
+  429: 'busy',
+  529: 'busy',
+};
+const WHY: Record<Code, string> = {
+  rejected: 'The API key was not accepted',
+  unpaid: 'The account of this API key has a payment problem',
+  missing: 'The model was not found. Check its name',
+  busy: 'The AI is busy or your usage limit is reached. Try again later',
+  unreachable: 'Could not reach the service',
+  address: 'The address must start with https://, or be on this computer',
+  declined: 'The AI declined to answer. Try again',
+  cut: 'The answer was cut off. Try again',
+  failed: 'The AI could not finish. Try again',
+};
+/** しくじり。message は、画面に出せる言葉 */
+export class Fault extends Error {
+  readonly code: Code;
+  constructor(code: Code) {
+    super(WHY[code]);
+    this.code = code;
+  }
+}
+export const faultOf = (e: unknown): Fault => (e instanceof Fault ? e : new Fault('failed'));
+
+const wireOf = (l: Link): Wire => (Object.hasOwn(SERVICES, l.service) ? SERVICES[l.service].wire : 'chat');
+/** 呼び先。キーを平文で外へ流さないように、https か、この端末の中だけにする */
+function addressOf({ service, base }: Link, path: string): string {
+  const own = Object.hasOwn(SERVICES, service) ? SERVICES[service].base : '';
+  const root = (own || base.trim()).replace(/\/+$/, '');
+  const u = URL.parse(root);
+  if (!u || !(u.protocol === 'https:' || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))))
+    throw new Fault('address');
+  return `${root}${path}`;
+}
+function headersOf(l: Link): Record<string, string> {
+  if (!/^[\x21-\x7e]+$/.test(l.key)) throw new Fault('rejected'); // 見出しに書けない文字
+  return wireOf(l) === 'anthropic'
+    ? {
+        'x-api-key': l.key,
+        'anthropic-version': '2026-10-21',
+        'anthropic-dangerous-direct-browser-access': 'true', // ブラウザから呼ぶときに要る
+      }
+    : { authorization: `Bearer ${l.key}` };
+}
+async function call(url: string, init: RequestInit): Promise<Response> {
+  const r = await fetch(url, init).catch((e: unknown) => {
+    throw init.signal?.aborted ? e : new Fault('unreachable');
+  });
+  if (r.ok) return r;
+  // Google は、通らないキーにも 400 を返す
+  const text = await r.text().catch(() => '');
+  throw new Fault(STATUS[r.status] ?? (r.status === 400 && /api key/i.test(text) ? 'rejected' : 'failed'));
+}
+
+/** 使えるモデルの名前 */
+export async function models(l: Link, signal: AbortSignal): Promise<string[]> {
+  const url = addressOf(l, wireOf(l) === 'anthropic' ? '/models?limit=1000' : '/models');
+  const r = await call(url, { headers: headersOf(l), signal });
+  const { data } = (await r.json()) as { data?: { id?: unknown }[] };
+  return (Array.isArray(data) ? data : []).flatMap(m =>
+    typeof m.id === 'string' ? m.id.replace(/^models\//, '') : [],
+  );
+}
+
+/** 流れてくる文字を、行に切る */
+class Lines {
+  private rest = '';
+  feed(text: string): string[] {
+    const all = (this.rest + text).split(/\r?\n/);
+    this.rest = all.pop() ?? '';
+    return all;
+  }
+}
+/** 流れてくる知らせ(Server-Sent Events)の中身 */
+async function* events(body: ReadableStream<Uint8Array<ArrayBuffer>>): AsyncGenerator<string> {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  const lines = new Lines();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      for (const l of lines.feed(done ? '\n' : value)) if (l.startsWith('data:')) yield l.slice(5).trim();
+      if (done) return;
+    }
+  } finally {
+    void reader.cancel().catch(() => {}); // 途中でやめたら、残りは受け取らない
+  }
+}
+
+/** 知らせ一つから読めること。end は、これで答えが終わり */
+interface Piece {
+  text: string;
+  end: boolean;
+}
+interface Said {
+  type?: string;
+  delta?: { text?: string; stop_reason?: string | null };
+  choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
+  error?: { type?: string; code?: unknown } | null;
+}
+function pieceOf(data: string, wire: Wire): Piece {
+  if (data === '[DONE]') return { text: '', end: true };
+  const d = JSON.parse(data) as Said;
+  if (d.error) {
+    const busy = /rate_limit|overloaded/.test(d.error.type ?? '') || [429, 529].includes(Number(d.error.code));
+    throw new Fault(busy ? 'busy' : 'failed');
+  }
+  if (wire === 'anthropic') {
+    if (d.delta?.stop_reason === 'refusal') throw new Fault('declined');
+    return { text: d.delta?.text ?? '', end: d.type === 'message_stop' };
+  }
+  const c = d.choices?.[0];
+  if (c?.finish_reason === 'content_filter') throw new Fault('declined');
+  return { text: c?.delta?.content ?? '', end: !!c?.finish_reason };
+}
+
+/** 頼んで、答えが届くたびに、その分の文字を渡す */
+async function* answer(l: Link, prompt: string, signal: AbortSignal): AsyncGenerator<string> {
+  const wire = wireOf(l);
+  const messages = [{ role: 'user', content: prompt }];
+  const r = await call(addressOf(l, wire === 'anthropic' ? '/messages' : '/chat/completions'), {
+    method: 'POST',
+    headers: { ...headersOf(l), 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: l.model,
+      stream: true,
+      messages,
+      ...(wire === 'anthropic' ? { max_tokens: 16_000 } : {}), // こちらだけは、省けない
+    }),
+    signal,
+  });
+  if (!r.body) throw new Fault('failed');
+  for await (const data of events(r.body)) {
+    if (!data) continue;
+    const { text, end } = pieceOf(data, wire);
+    yield text;
+    if (end) return;
+  }
+  throw new Fault('cut');
+}
+
+export const sampler =
+  (l: Link): Sample =>
+  async (prompt, { signal, onText }) => {
+    const got: string[] = [];
+    for await (const t of answer(l, prompt, signal)) {
+      if (!t) continue;
+      got.push(t);
+      onText({ text: got.join('') });
+    }
+    return { text: got.join('') };
+  };
+
+/** キーとモデルが本当に使えるか、短い頼みを一つ送って確かめる。答え始めたら、そこでやめる */
+export async function probe(l: Link, signal: AbortSignal): Promise<void> {
+  for await (const _ of answer(l, 'Reply with OK.', signal)) return;
+}

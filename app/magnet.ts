@@ -1,11 +1,11 @@
-// 磁石の画面。いまの音を中央の鉄とし、Claude の案を周りの磁石として置く。
+// 磁石の画面。いまの音を中央の鉄とし、AI の案を周りの磁石として置く。
 // 円を動かせば、左右で音の明るさ、上下で音の数が、その場で変わる。同じ位置のまま頼めば、その方向の案が返る。
 // 案に近づいた分だけ音が入れ替わり、Keep を押すまで曲の文字は変わらない。
 // 置き場所は、鳴らして測った明るさ(左右)と音の数(上下)で決め、変化の多い案ほど遠くに置く。
 
 import type { Files } from '../src/lang/modules.ts';
 import { type Checked, type Take, type Where, PARTS, TAKES, wishOf } from './ask.ts';
-import type { Sample } from './claude.ts';
+import type { Sample } from './service.ts';
 import { dial, shape, compare, range, TURN } from './dial.ts';
 import { closest, el } from './dom.ts';
 import { listen } from './ear.ts';
@@ -49,7 +49,7 @@ interface Hooks extends Song {
   /** 採用する */
   keep: (take: Pick<Take, 'name' | 'code'>, where: Where) => void;
   leave: () => void;
-  /** Claude に頼めないと分かった */
+  /** AI に頼めないと分かった */
   lost: () => void;
 }
 /** 押した所からの、円の中心のずれ */
@@ -66,7 +66,7 @@ export class Magnet implements Frame {
   private readonly box: HTMLElement;
   private readonly bar: HTMLElement;
   private readonly hooks: Hooks;
-  /** Claude に頼む口。頼めない所では null */
+  /** AI に頼む口。頼めない所では null */
   sample: Sample | null = null;
   private readonly pull: Pull;
   private strange = 0.25;
@@ -137,7 +137,7 @@ export class Magnet implements Frame {
     this.watch();
   }
 
-  /** 上の帯。トラックの切り替えと、Claude への頼み方 */
+  /** 上の帯。トラックの切り替えと、AI への頼み方 */
   private buildRail(): void {
     this.tabs.setAttribute('role', 'group');
     this.tabs.setAttribute('aria-label', 'Track');
@@ -230,8 +230,8 @@ export class Magnet implements Frame {
     else
       this.hooks.say(
         name
-          ? 'Pull the disc and the sound changes at once. Takes asks Claude to go further in that direction'
-          : 'Choose a role, and Claude places four takes of a new part',
+          ? 'Pull the disc and the sound changes at once. Takes asks the AI to go further in that direction'
+          : 'Choose a role, and the AI places four takes of a new part',
       );
   }
 
@@ -291,7 +291,7 @@ export class Magnet implements Frame {
     this.list();
     this.layout();
     this.breathe();
-    this.hooks.say('Claude is listening to the tune. This can take up to a minute');
+    this.hooks.say('The AI is listening to the tune. This can take up to a minute');
     const end = await errand.run(
       sample,
       {
@@ -553,7 +553,7 @@ export class Magnet implements Frame {
         else {
           b.innerHTML = ICONS.spark;
           b.append('Part');
-          b.title = 'A new part from Claude';
+          b.title = 'A new part from the AI';
         }
         b.dataset.key = n === null ? 'part' : `track ${n}`;
         b.setAttribute('aria-pressed', String(n === this.name));
@@ -577,7 +577,7 @@ export class Magnet implements Frame {
     this.seek.hidden = !this.name || !!this.brief;
     this.seek.innerHTML = this.busy ? ICONS.close : ICONS.spark;
     this.seek.append(this.busy ? 'Stop' : 'Takes');
-    this.seek.title = this.busy ? 'Stop asking' : 'Ask Claude for four takes in the direction of the disc (Enter)';
+    this.seek.title = this.busy ? 'Stop asking' : 'Ask the AI for four takes in the direction of the disc (Enter)';
     this.seek.setAttribute('aria-pressed', String(!!this.busy));
     if (had)
       [...this.tabs.querySelectorAll('button'), ...this.chips.querySelectorAll('button')]

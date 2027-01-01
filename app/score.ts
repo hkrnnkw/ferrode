@@ -99,7 +99,7 @@ function trackRow(t: Track, chop: Chop): HTMLElement {
   li.append(
     button('solo', { icon: ICONS.solo, title: 'Solo', label: `Solo ${t.name}`, pressed: t.solo }),
     button('chop', { icon: ICONS.chop, title: 'Chop', label: `Chop ${t.name}`, expanded: open }),
-    button('spark', { icon: ICONS.spark, title: 'Takes from Claude', label: `Takes of ${t.name}` }),
+    button('spark', { icon: ICONS.spark, title: 'Takes from the AI', label: `Takes of ${t.name}` }),
   );
   if (open) {
     li.append(chopTools(chop));
@@ -127,7 +127,7 @@ function outRow(quiet: boolean): HTMLElement {
   li.className = 'out';
   li.style.height = `${OUT}px`;
   li.append(
-    button('spark', { icon: ICONS.spark, text: 'Part', title: 'A new part from Claude' }),
+    button('spark', { icon: ICONS.spark, text: 'Part', title: 'A new part from the AI' }),
     button('hush', {
       icon: quiet ? ICONS.silent : ICONS.output,
       title: quiet ? 'Turn the sound back on' : 'Turn all sound off',
