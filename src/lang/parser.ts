@@ -200,35 +200,53 @@ function readSeq(r: Reader, stop?: string): Seq {
   return { k: 'seq', items, from: start, to: r.pos };
 }
 
-/** 音 1 つに付く修飾 *n /n (k,n) ? @n !n を読む */
-function weigh(r: Reader, node: Node, w = 1, copies = 1): Item[] {
+/** 音と、その重みと、並べる数 */
+type Marked = { node: Node; w: number; copies: number };
+/** 音 1 つに付く修飾 *n /n (k,n) ? @n !n を一つ読む。戻り値は、音に当てると変わる所を返す関数。なければ null */
+function readMark(r: Reader): ((node: Node) => Partial<Marked>) | null {
   const from = r.pos;
-  const on = (next: Node) => weigh(r, next, w, copies);
-  if (r.eat('*')) {
+  const k = r.eat('*') ? 'fast' : r.eat('/') ? 'slow' : null;
+  if (k) {
     const arg = readFactor(r);
-    return on({ k: 'fast', node, arg, from: node.from, to: r.pos });
+    const to = r.pos;
+    return node => ({ node: { k, node, arg, from: node.from, to } });
   }
-  if (r.eat('/')) {
-    const arg = readFactor(r);
-    return on({ k: 'slow', node, arg, from: node.from, to: r.pos });
+  if (r.eat('@')) {
+    const w = readPositive(r, '@');
+    return () => ({ w });
   }
-  if (r.eat('@')) return weigh(r, node, readPositive(r, '@'), copies);
-  if (r.eat('!')) return weigh(r, node, w, Math.round(readPositive(r, '!')));
+  if (r.eat('!')) {
+    const copies = Math.round(readPositive(r, '!'));
+    return () => ({ copies });
+  }
   if (r.eat('?')) {
     const m = r.re(NUM);
-    return on({ k: 'prob', node, x: m ? Number(m[0]) : 0.5 });
+    return node => ({ node: { k: 'prob', node, x: m ? Number(m[0]) : 0.5 } });
   }
-  if (r.eat('(')) {
-    const args: Node[] = [];
-    do {
-      r.ws();
-      args.push(readFactor(r));
-      r.ws();
-    } while (r.eat(','));
-    r.expect(')', 'to close (hits, steps)');
-    if (args.length < 2) r.fail('Write it as (hits, steps), for example bd(3,8)', from, r.pos);
-    return on({ k: 'euclid', node, args });
+  if (!r.eat('(')) return null;
+  const args: Node[] = [];
+  do {
+    r.ws();
+    args.push(readFactor(r));
+    r.ws();
+  } while (r.eat(','));
+  r.expect(')', 'to close (hits, steps)');
+  if (args.length < 2) r.fail('Write it as (hits, steps), for example bd(3,8)', from, r.pos);
+  return node => ({ node: { k: 'euclid', node, args } });
+}
+/** first に続く修飾をすべて読んで当てる */
+function weigh(r: Reader, first: Node): Item[] {
+  const marks: NonNullable<ReturnType<typeof readMark>>[] = [];
+  for (;;) {
+    const mark = readMark(r);
+    if (!mark) break;
+    marks.push(mark);
   }
+  const { node, w, copies } = marks.reduce<Marked>((m, mark) => ({ ...m, ...mark(m.node) }), {
+    node: first,
+    w: 1,
+    copies: 1,
+  });
   if (copies > 256) r.fail('! goes up to 256');
   return Array.from({ length: copies }, () => ({ node, w }));
 }
