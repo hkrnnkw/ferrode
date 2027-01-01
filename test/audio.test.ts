@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { compile, builtinSynths } from '../src/lang/compile.ts';
 import { render, encodeWav } from '../src/runtime/render.ts';
 import { Transport } from '../src/runtime/transport.ts';
-import { Engine } from '../src/dsp/engine.ts';
 
 const SR = 48000;
 const audio = (src: string, bars = 1, tail = 0) => {
