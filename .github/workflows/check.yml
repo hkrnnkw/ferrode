@@ -32,27 +32,29 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  diag:
+  screen:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 描画が重く、1 台で並べると時間切れになるので、3 台に分けて 1 つずつ走らせる
     strategy:
       fail-fast: false
       matrix:
-        args:
-          - '--use-angle=swiftshader --enable-unsafe-swiftshader'
-          - '--enable-unsafe-swiftshader'
-          - '--use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-compositing'
-          - '--use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-rasterization --disable-accelerated-2d-canvas'
-          - '--disable-gpu'
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: nproc; lscpu | grep -E "Model name|Flags" | cut -c1-300
-      - run: npx playwright test checks/zz.spec.ts --retries 0 --trace off --reporter=line
-        env:
-          DIAG: ${{ matrix.args }}
+      - run: npm run check:ui -- --shard=${{ matrix.part }}/3
+      # 失敗したときは、画像と操作の記録を見られるように残す
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-${{ matrix.part }}
+          path: playwright-report/
+          retention-days: 7

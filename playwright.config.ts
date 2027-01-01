@@ -27,7 +27,8 @@ export default defineConfig({
     launchOptions: {
       args: [
         '--autoplay-policy=no-user-gesture-required',
-        ...(process.env.DIAG ?? '--use-angle=swiftshader --enable-unsafe-swiftshader').split(' ').filter(Boolean),
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
         // claude.ai のページのふりをするときの名前。手元の名前だと、Claude に頼むボタンが出ない
         '--host-resolver-rules=MAP ferrode.test 127.0.0.1',
         `--unsafely-treat-insecure-origin-as-secure=http://ferrode.test:${port}`,
