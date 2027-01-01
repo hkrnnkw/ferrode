@@ -1,8 +1,11 @@
 // 言葉の辞書。エディタの説明と補完が使う。
-// 標準の音色・fx・部品の説明は、ここではなく prelude.js の定義の上に注釈として書いてある。
+// 標準の音色・fx・部品の説明は、ここではなく prelude.ts の定義の上に注釈として書いてある。
 // 形: 名前: [書き方, 説明, 例(なくてもよい)]
 
-export const STAGE_WORDS = {
+/** [書き方, 説明, 例] */
+export type Entry = [title: string, text: string, example?: string];
+
+export const STAGE_WORDS: Record<string, Entry> = {
   fast: ['fast factor', 'Repeat the whole pattern that many times faster', '| fast 2'],
   slow: ['slow factor', 'Stretch the whole pattern. 2 makes one pass last two bars', '| slow 2'],
   rev: ['rev', 'Play each bar backwards', '| rev'],
@@ -57,7 +60,7 @@ export const STAGE_WORDS = {
   ],
 };
 
-export const PARAM_WORDS = {
+export const PARAM_WORDS: Record<string, Entry> = {
   gain: ['gain volume', 'Volume of each note. 1 is unchanged', '| gain 0.8 0.5'],
   pan: ['pan position', 'Stereo position. -1 is left, 1 is right', '| pan -0.5'],
   len: ['len factor', 'Note length. Small values cut notes short', '| len 0.5'],
@@ -71,7 +74,7 @@ export const PARAM_WORDS = {
   glide: ['glide seconds', 'Time to slide from the previous pitch', '| glide 0.08'],
 };
 
-export const SETTING_WORDS = {
+export const SETTING_WORDS: Record<string, Entry> = {
   tempo: ['tempo bpm', 'Speed in beats per minute (20 to 400)', 'tempo 128'],
   meter: ['meter top/bottom', 'Time signature. Changes the length of a bar', 'meter 7/8'],
   scale: ['scale root name', 'Scale of the whole piece. Numbers in patterns count along it', 'scale a minor'],
@@ -84,7 +87,7 @@ export const SETTING_WORDS = {
   master: ['master volume', 'Overall volume (0 to 1.5)', 'master 0.8'],
 };
 
-export const KEYWORDS = {
+export const KEYWORDS: Record<string, Entry> = {
   synth: [
     'synth name(arg=default) = expression',
     'Make a sound',
@@ -109,7 +112,7 @@ export const KEYWORDS = {
   song: ['song scene@bars …', 'Line up scenes to form a song', 'song intro@4 drop@8'],
 };
 
-export const SIGNAL_WORDS = {
+export const SIGNAL_WORDS: Record<string, Entry> = {
   sine: ['sine(low, high, bars)', 'A value that moves smoothly back and forth', 'sine(200, 2000, 4)'],
   tri: ['tri(low, high, bars)', 'A value that moves back and forth at constant speed', 'tri(0, 1, 2)'],
   saw: ['saw(low, high, bars)', 'A value that rises, then drops back', 'saw(0, 1, 4)'],
@@ -119,7 +122,7 @@ export const SIGNAL_WORDS = {
 };
 
 /** 式の中の関数。書き方は引数の表から作るので、説明だけを書く */
-export const FUNC_WORDS = {
+export const FUNC_WORDS: Record<string, string> = {
   sin: 'Sine wave. Put another sin in phase for FM synthesis',
   saw: 'Sawtooth wave. Bright and thick',
   tri: 'Triangle wave. Soft',
@@ -159,7 +162,7 @@ export const FUNC_WORDS = {
   mono: 'Mix left and right into one',
 };
 
-export const AMBIENT_WORDS = {
+export const AMBIENT_WORDS: Record<string, string> = {
   freq: 'Pitch of the note (Hz)',
   vel: 'Strength of the note. x is 1, X is 1.3',
   t: 'Seconds since the note began. In fx, since the effect began',
@@ -173,7 +176,7 @@ export const AMBIENT_WORDS = {
 };
 
 /** 音色や fx の引数でよく使う名前。定義した人の説明がなければこれを見せる */
-export const ARG_WORDS = {
+export const ARG_WORDS: Record<string, string> = {
   tune: 'Pitch (Hz)',
   length: 'Length (seconds)',
   punch: 'How far the pitch jumps at the hit (factor)',
@@ -200,7 +203,7 @@ export const ARG_WORDS = {
   hz: 'Resonant pitch (Hz)',
 };
 
-export const SCALE_WORDS = {
+export const SCALE_WORDS: Record<string, string> = {
   major: 'Bright',
   minor: 'Dark',
   harmonic: 'Minor with a raised seventh',
@@ -222,10 +225,15 @@ export const SCALE_WORDS = {
   iwato: 'A koto tuning. Dark and tense',
 };
 
-export const ARP_WORDS = { up: 'Low to high', down: 'High to low', updown: 'Up, then down', random: 'Random order' };
+export const ARP_WORDS: Record<string, string> = {
+  up: 'Low to high',
+  down: 'High to low',
+  updown: 'Up, then down',
+  random: 'Random order',
+};
 
 /** 並びの中の記号。長いものから順に調べる */
-export const MARKS = [
+export const MARKS: [mark: string, text: string, example?: string][] = [
   ['x', 'One hit. X is accented, . is a rest. Characters written together divide the bar evenly', 'x..x..x.'],
   ['.', 'Rest', 'x . x .'],
   ['~', 'Rest', 'x ~ x ~'],

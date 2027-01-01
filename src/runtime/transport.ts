@@ -4,38 +4,70 @@
 // 時間は二つある。cycle は演奏を始めてから進んだ小節数で、戻らない。
 // 位置(from, posAt)は曲の中の小節で、繰り返しの終わりに来ると頭へ戻る。
 
-import { F, min } from '../core/fraction.ts';
+import { type Fraction, F, min } from '../core/fraction.ts';
+import type { Loc } from '../core/pattern.ts';
+import type { Def, EngineEvent } from '../dsp/protocol.ts';
+import type { Program } from '../lang/program.ts';
+
+/** 繰り返す小節 [始め, 終わり) */
+export type Loop = [from: number, to: number];
+/** program を鳴らしている区間。曲の中の位置 from から始まる */
+interface Part {
+  program: Program;
+  cycle: Fraction;
+  from: Fraction;
+  loop: Loop | null;
+  sec: number;
+  /** まだ設定をエンジンへ送っていない */
+  fresh: boolean;
+}
+/** 表示用の出来事 */
+export interface Shown {
+  sec: number;
+  dur: number;
+  track: string;
+  loc: Loc[];
+  program: Program;
+}
 
 const GRID = 960; // 予定を区切る細かさ(1 小節あたり)
-const inside = (loop, m) => !loop || (F(loop[0]).le(m) && m.lt(F(loop[1])));
-const ceil = c => {
+const inside = (loop: Loop | null, m: Fraction) => !loop || (F(loop[0]).le(m) && m.lt(F(loop[1])));
+const ceil = (c: Fraction) => {
   const f = c.floor();
   return f.eq(c) ? c : f.add(F(1));
 };
 
 export class Transport {
+  readonly sr: number;
+  loop: Loop | null;
+  parts: Part[];
+  /** ここまで予定した cycle */
+  cursor: Fraction;
+  /** エンジンへ送った音色の id */
+  private sent: Set<string>;
+
   /** loop は繰り返す小節 [始め, 終わり)。null なら先へ進み続ける */
-  constructor(program, sampleRate, startSec = 0, loop = null) {
+  constructor(program: Program, sampleRate: number, startSec = 0, loop: Loop | null = null) {
     this.sr = sampleRate;
     this.loop = loop;
     this.parts = [{ program, cycle: F(0), from: F(loop?.[0] ?? 0), loop, sec: startSec, fresh: true }];
     this.cursor = F(0);
-    this.sent = new Set();
+    this.sent = new Set<string>();
   }
 
-  get current() {
+  get current(): Part {
     return this.parts[this.parts.length - 1];
   }
 
-  secAt(c, part = this.partAt(c)) {
+  secAt(c: Fraction, part = this.partAt(c)): number {
     return part.sec + c.sub(part.cycle).valueOf() * part.program.barSec;
   }
-  partAt(c) {
+  private partAt(c: Fraction): Part {
     for (let i = this.parts.length - 1; i > 0; i--) if (this.parts[i].cycle.le(c)) return this.parts[i];
     return this.parts[0];
   }
   /** cycle が曲の何小節目にあたるか */
-  pos(c, part = this.partAt(c)) {
+  pos(c: Fraction, part = this.partAt(c)): Fraction {
     const m = part.from.add(c.sub(part.cycle));
     if (!part.loop || m.lt(F(part.loop[1]))) return m;
     const a = F(part.loop[0]);
@@ -45,7 +77,7 @@ export class Transport {
   }
 
   /** 時刻 sec に鳴っている Program と、曲の中の位置 */
-  heard(sec) {
+  heard(sec: number): { program: Program; pos: number } {
     let p = this.parts[0];
     for (const q of this.parts) if (q.sec <= sec) p = q;
     let pos = p.from.valueOf() + (sec - p.sec) / p.program.barSec;
@@ -54,16 +86,19 @@ export class Transport {
   }
 
   /** まだ始まっていない部分を取り除いて、その始まりと Program を返す */
-  recall() {
-    let at = null;
+  private recall(): { at: Fraction | null; program: Program } {
+    let at: Fraction | null = null;
     const program = this.current.program;
-    while (this.parts.length > 1 && this.cursor.le(this.current.cycle)) at = this.parts.pop().cycle;
+    while (this.parts.length > 1 && this.cursor.le(this.current.cycle)) {
+      at = this.current.cycle;
+      this.parts.pop();
+    }
     return { at, program };
   }
 
   /** at から program を鳴らす。繰り返しの外にいれば、次の小節の頭で繰り返しの頭へ移る */
-  place(program, at) {
-    const part = {
+  private place(program: Program, at: Fraction): Part {
+    const part: Part = {
       program,
       cycle: at,
       from: this.pos(at, this.current),
@@ -73,7 +108,7 @@ export class Transport {
     };
     const ok = inside(this.loop, part.from);
     const head = at.floor().eq(at);
-    if (!ok) {
+    if (!ok && this.loop) {
       if (head) part.from = F(this.loop[0]);
       else part.loop = this.current.loop;
     }
@@ -84,7 +119,7 @@ export class Transport {
   }
 
   /** when: 'bar' = 次の小節の頭、'now' = 予定済みの分が終わりしだい。戻り値は、差し替わる位置 */
-  swap(program, when = 'bar') {
+  swap(program: Program, when: 'bar' | 'now' = 'bar'): Fraction {
     let at = when === 'bar' ? ceil(this.cursor) : this.cursor;
     const old = this.recall();
     if (old.at?.lt(at)) at = old.at;
@@ -92,7 +127,7 @@ export class Transport {
   }
 
   /** 演奏したまま、繰り返しを変える。いまの小節が範囲の中なら、音はそのまま続く */
-  setLoop(loop) {
+  setLoop(loop: Loop | null): void {
     this.loop = loop;
     const old = this.recall();
     const here = this.current;
@@ -107,9 +142,9 @@ export class Transport {
   }
 
   /** 時刻 until(秒)までの予定を作る。戻り値は音声エンジンへ渡すメッセージと、表示用の出来事 */
-  schedule(until) {
-    const msg = { defs: [], events: [] };
-    const shown = [];
+  schedule(until: number): { msg: { defs: Def[]; events: EngineEvent[] }; shown: Shown[] } {
+    const msg: { defs: Def[]; events: EngineEvent[] } = { defs: [], events: [] };
+    const shown: Shown[] = [];
     for (;;) {
       const i = this.parts.indexOf(this.partAt(this.cursor));
       const part = this.parts[i];
@@ -119,7 +154,7 @@ export class Transport {
       if (next) to = min(to, next.cycle);
       do {
         const m = this.pos(this.cursor, part);
-        const at = c => this.cursor.add(c.sub(m)); // 曲の中の位置から cycle へ
+        const at = (c: Fraction) => this.cursor.add(c.sub(m)); // 曲の中の位置から cycle へ
         const wrapped = loop && this.cursor.lt(to) && part.cycle.lt(this.cursor) && m.eq(F(loop[0]));
         if (part.fresh || wrapped) {
           // 頭へ戻る所では、動く値と小節の位置も頭のものに戻す

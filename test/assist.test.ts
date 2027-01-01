@@ -3,33 +3,35 @@ import assert from 'node:assert/strict';
 import { analyze, describe, complete } from '../src/lang/assist.ts';
 import { STAGES } from '../src/lang/parser.ts';
 import { PARAMS, SCALES, builtinSynths, builtinFns, builtinFx } from '../src/lang/compile.ts';
-import { FUNCS } from '../src/dsp/synth.ts';
+import type { Program } from '../src/lang/program.ts';
+import { PART_NAMES } from '../src/dsp/parts.ts';
 import * as W from '../src/lang/words.ts';
 import { EXAMPLES } from '../examples/index.ts';
 
 /** ¦ の位置を pos とする */
-const cursor = s => {
+const cursor = (s: string): [src: string, pos: number] => {
   const pos = s.indexOf('¦');
   return [s.replace('¦', ''), pos];
 };
-const hover = s => {
+const hover = (s: string) => {
   const [src, pos] = cursor(s);
   return describe(analyze(src), pos);
 };
-const offer = s => {
+const offer = (s: string) => {
   const [src, pos] = cursor(s);
   return complete(analyze(src), pos);
 };
-const labels = s => offer(s)?.items.map(i => i.label) ?? [];
+const labels = (s: string) => offer(s)?.items.map(i => i.label) ?? [];
 /** 候補を選んだ後の文字。カーソルの位置に ¦ を入れる */
-const accept = (s, label) => {
+const accept = (s: string, label: string) => {
   const [src] = cursor(s);
   const c = offer(s);
+  assert.ok(c, s);
   const it = c.items.find(i => i.label === label);
   assert.ok(it, `${label} が候補にない: ${s}`);
   return `${src.slice(0, c.from)}${it.insert.slice(0, it.caret)}¦${it.insert.slice(it.caret)}${src.slice(c.to)}`;
 };
-const warnings = src => {
+const warnings = (src: string) => {
   const a = analyze(src);
   assert.deepEqual(
     a.errors.map(e => e.message),
@@ -38,7 +40,7 @@ const warnings = src => {
   );
   return a.warnings.map(w => [src.slice(w.from, w.to), w.message]);
 };
-const warned = (src, at, msg) => {
+const warned = (src: string, at: string, msg: RegExp) => {
   const w = warnings(src);
   assert.equal(w.length, 1, `${src}\n${JSON.stringify(w)}`);
   assert.equal(w[0][0], at, src);
@@ -46,20 +48,22 @@ const warned = (src, at, msg) => {
 };
 
 test('言葉には、すべて説明がある', () => {
-  const same = (table, names) => assert.deepEqual(Object.keys(table).sort(), [...names].sort());
+  const same = (table: object, names: readonly string[]) =>
+    assert.deepEqual(Object.keys(table).sort(), [...names].sort());
   same(W.STAGE_WORDS, Object.keys(STAGES));
   same(W.PARAM_WORDS, PARAMS);
-  same(W.FUNC_WORDS, Object.keys(FUNCS));
+  same(W.FUNC_WORDS, [...PART_NAMES]);
   same(W.SCALE_WORDS, Object.keys(SCALES));
   const a = analyze('');
   for (const [type, defs] of [
     ['synth', builtinSynths],
     ['fn', builtinFns],
     ['fx', builtinFx],
-  ])
+  ] as const)
     for (const [n, d] of defs) {
-      assert.ok(a.words[type].get(n).doc, `${n} に説明がない`);
-      if (type !== 'fn') for (const p of d.params) assert.ok(W.ARG_WORDS[p.name], `${n} の ${p.name} に説明がない`);
+      assert.ok(a.words[type].get(n)?.doc, `${n} に説明がない`);
+      if (type !== 'fn' && 'params' in d)
+        for (const p of d.params) assert.ok(W.ARG_WORDS[p.name], `${n} の ${p.name} に説明がない`);
     }
 });
 
@@ -75,41 +79,42 @@ test('曲例の単語は、どれも説明が出る', () => {
 });
 
 test('説明は場所によって変わる', () => {
-  assert.match(hover('kick: x... | b¦d').text, /Bass drum/);
-  assert.match(hover('kick: b¦d*4').title, /^bd\(tune=48/);
-  assert.equal(hover('a: 0 | ro¦om 0.3').kind, 'parameter');
-  assert.equal(hover('ro¦om 0.3').kind, 'setting');
-  assert.equal(hover('a: 0 | lpf t¦ri(200, 900)').kind, 'moving value');
-  assert.equal(hover('synth s = t¦ri(freq)').kind, 'built-in');
-  assert.equal(hover('scale a minor\na: ¦2').title, '2 → c4');
-  assert.equal(hover('scale a minor\na: ¦2 | scale c major').title, '2 → e4');
-  assert.match(hover('k: x ¦1 | bd').text, /ignores pitch/);
-  assert.match(hover('a: a¦4').text, /440\.0 Hz/);
-  assert.match(hover('a: 0 | lpf ¦800').title, /^lpf/);
-  assert.match(hover('a: 0 | acid | cu¦t 300').title, /cut=350/);
-  assert.match(hover('a: 0 | acid cut=¦300').kind, /argument of acid/);
+  assert.match(hover('kick: x... | b¦d')!.text, /Bass drum/);
+  assert.match(hover('kick: b¦d*4')!.title, /^bd\(tune=48/);
+  assert.equal(hover('a: 0 | ro¦om 0.3')?.kind, 'parameter');
+  assert.equal(hover('ro¦om 0.3')?.kind, 'setting');
+  assert.equal(hover('a: 0 | lpf t¦ri(200, 900)')?.kind, 'moving value');
+  assert.equal(hover('synth s = t¦ri(freq)')?.kind, 'built-in');
+  assert.equal(hover('scale a minor\na: ¦2')?.title, '2 → c4');
+  assert.equal(hover('scale a minor\na: ¦2 | scale c major')?.title, '2 → e4');
+  assert.match(hover('k: x ¦1 | bd')!.text, /ignores pitch/);
+  assert.match(hover('a: a¦4')!.text, /440\.0 Hz/);
+  assert.match(hover('a: 0 | lpf ¦800')!.title, /^lpf/);
+  assert.match(hover('a: 0 | acid | cu¦t 300')!.title, /cut=350/);
+  assert.match(hover('a: 0 | acid cut=¦300')!.kind, /argument of acid/);
   assert.equal(hover('k: x | bd\na: 0 | duck k¦ 0.5'), null);
-  assert.equal(hover('k: x | bd\na: 0 | duck ¦k 0.5').kind, 'track');
-  assert.equal(hover('a: ¦x..x').title, 'x..x');
+  assert.equal(hover('k: x | bd\na: 0 | duck ¦k 0.5')?.kind, 'track');
+  assert.equal(hover('a: ¦x..x')?.title, 'x..x');
   assert.equal(hover('a: <0¦ 3>'), null);
-  assert.equal(hover('a: ¦<0 3>').title, '< >');
+  assert.equal(hover('a: ¦<0 3>')?.title, '< >');
   assert.equal(hover('a: 0 | pluck # b¦d'), null);
-  assert.equal(hover('scale c mi¦yako').kind, 'scale');
-  assert.equal(hover('a: 0 | every 4 (re¦v)').kind, 'transform');
+  assert.equal(hover('scale c mi¦yako')?.kind, 'scale');
+  assert.equal(hover('a: 0 | every 4 (re¦v)')?.kind, 'transform');
 });
 test('自作の定義は、上の注釈が説明になる', () => {
   const src = '# 波のような音\nsynth nami(cut=800) = saw(freq) | lpf(cut)\n\na: 0 | na¦mi';
   const c = hover(src);
+  assert.ok(c);
   assert.equal(c.text, '波のような音');
   assert.equal(c.note, 'Defined on line 2');
-  assert.equal(c.args[0].name, 'cut');
-  assert.equal(hover('fn f(x) = ¦x*2').kind, 'argument');
-  assert.equal(hover('fn f(x) = k = x; ¦k*2').kind, 'local value');
+  assert.equal(c.args?.[0].name, 'cut');
+  assert.equal(hover('fn f(x) = ¦x*2')?.kind, 'argument');
+  assert.equal(hover('fn f(x) = k = x; ¦k*2')?.kind, 'local value');
 });
 test('式の数字は、何番目の引数かを示す', () => {
-  assert.equal(hover('synth s = saw(freq) | amp(adsr(0.1, 0.2, ¦0.7, 0.1))').at, 's');
-  assert.equal(hover('synth s = saw(freq) | lpf(800, ¦0.5)').at, 'res');
-  assert.equal(hover('synth s = saw(freq) | lpf((1 + ¦2)*3)').at, 'cut');
+  assert.equal(hover('synth s = saw(freq) | amp(adsr(0.1, 0.2, ¦0.7, 0.1))')?.at, 's');
+  assert.equal(hover('synth s = saw(freq) | lpf(800, ¦0.5)')?.at, 'res');
+  assert.equal(hover('synth s = saw(freq) | lpf((1 + ¦2)*3)')?.at, 'cut');
 });
 
 test('候補は場所に合ったものだけ', () => {
@@ -163,9 +168,9 @@ test('候補を選んだ結果は、そこが原因の誤りにならない', ()
     ['k: x\nr: in\na: 0 | ¦', '0.5'],
     ['k: x\nr: in\na: 0 | off 1/8 (¦)', '0.5'],
   ])
-    for (const it of offer(s).items) {
+    for (const it of offer(s)!.items) {
       const [src, pos] = cursor(accept(s, it.label));
-      const words = { duck: 'k', send: 'r', to: 'r', scale: 'c', arp: 'up' };
+      const words: Record<string, string> = { duck: 'k', send: 'r', to: 'r', scale: 'c', arp: 'up' };
       const v = it.label === 'toward' ? '0 3 | rev' : CHAINS.has(it.label) ? 'rev' : (words[it.label] ?? fill);
       const full = `${src.slice(0, pos)}${it.insert.endsWith(' ') || CHAINS.has(it.label) ? v : ''}${src.slice(pos)}`;
       assert.deepEqual(
@@ -215,7 +220,7 @@ test('効かない書き方を知らせる', () => {
     ['a: 0\nscene s = a', 'scene s', /no song line/],
     ['a: 0\nb: 0\nscene s = a\nsong s', 'b', /Not in any scene/],
     ['a: 0\nscene s = a\nscene u = a\nsong s', 'u', /this scene is not used/],
-  ])
+  ] as [string, string, RegExp | null][])
     if (msg) warned(src, at, msg);
     else assert.equal(warnings(src).length, 2, src);
 });
@@ -310,8 +315,8 @@ test('でたらめな文字でも落ちない', () => {
     'constructor',
   ];
   let s = 11;
-  const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;
-  let prev = null;
+  const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+  let prev: Program | null = null;
   for (let k = 0; k < 5000; k++) {
     const src = Array.from({ length: 2 + rnd(14) }, () => bits[rnd(bits.length)]).join(rnd(2) ? ' ' : '');
     try {
@@ -324,7 +329,7 @@ test('でたらめな文字でも落ちない', () => {
         if (c) assert.ok(c.from <= i && i <= c.to);
       }
     } catch (e) {
-      assert.fail(`${JSON.stringify(src)} → ${e.stack}`);
+      assert.fail(`${JSON.stringify(src)} → ${(e as Error).stack}`);
     }
   }
 });

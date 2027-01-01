@@ -1,51 +1,125 @@
 // 演奏できる曲。時間の範囲を渡すと、その間に鳴る音と、動く値を返す
 
-import { F } from '../core/fraction.ts';
+import { type Fraction, F } from '../core/fraction.ts';
 import * as P from '../core/pattern.ts';
-import { BUILTIN, NONE } from './modules.ts';
+import type { ChannelSpec, Config, Curve, Def, DuckSpec } from '../dsp/protocol.ts';
+import type { Tone } from './build.ts';
+import { type Own, type Scope, BUILTIN, Modules } from './modules.ts';
 import { TILT } from './route.ts';
-import { degreeToMidi, SCALES } from './scales.ts';
+import { type Scale, degreeToMidi, SCALES } from './scales.ts';
+import type { At } from './syntax.ts';
+
+/** トラックにかけた fx 1 つ。key は、書き換えても同じ fx だと分かるための名前 */
+export interface Fx {
+  key: string;
+  def: Def;
+  mix: P.Amount;
+  params: Record<string, P.Amount>;
+}
+/** 送り先。at はそれを書いた所 */
+export interface Link {
+  to: string;
+  at: At;
+}
+/** トラックの音の通り道 */
+export interface Route {
+  fx: Fx[];
+  sends: (Link & { amount: P.Amount })[];
+  to: Link | null;
+  level: P.Amount;
+  duck: DuckSpec | null;
+}
+export interface Track {
+  name: string;
+  pattern: P.Pattern<Tone>;
+  mute: boolean;
+  solo: boolean;
+  bus: boolean;
+  route: Route;
+  synths: Map<string, Def>;
+  /** 書き損じの間、前の版を鳴らしている */
+  stale: boolean;
+}
+
+/** 鳴らせる形にした音 */
+export interface Sounding {
+  track: string;
+  /** 消音や scene で止められていない */
+  on: boolean;
+  cycle: Fraction;
+  /** 小節を 1 とした長さ */
+  dur: number;
+  synth: Def;
+  midi: number;
+  freq: number;
+  vel: number;
+  p: Record<string, Curve | undefined>;
+  loc: P.Loc[];
+}
+/** 動く値。[トラック名, 場所, 引数名, パターン] */
+type Control = [track: string, slot: string, name: string | null, value: P.Amount];
+type Moving = [track: string, slot: string, name: string | null, value: P.Pattern<number>];
 
 const CONTROL_GRID = 96; // 動く fx の値を調べる細かさ(1 小節あたり)
 
 export class Program {
-  constructor() {
-    this.tempo = 120;
-    this.beats = 4;
-    this.scale = { root: 60, steps: SCALES.major, name: 'c major' };
-    this.echo = { time: 3 / 16, feedback: 0.45 };
-    this.room = 0.65;
-    this.master = 0.8;
-    this.tracks = new Map();
-    this.synths = new Map(BUILTIN.synths);
-    this.fns = new Map(BUILTIN.fns);
-    this.fx = new Map(BUILTIN.fx);
-    this.order = [];
-    this.scenes = new Map();
-    this.song = null;
-    this.songBars = 0;
-    this.modules = NONE;
-    this.own = null;
-  }
+  tempo = 120;
+  beats = 4;
+  scale: Scale = { root: 60, steps: SCALES.major, name: 'c major' };
+  echo = { time: 3 / 16, feedback: 0.45 };
+  room = 0.65;
+  master = 0.8;
+  tracks = new Map<string, Track>();
+  synths: Scope['synths'] = new Map(BUILTIN.synths);
+  fns: Scope['fns'] = new Map(BUILTIN.fns);
+  fx: Scope['fx'] = new Map(BUILTIN.fx);
+  /** トラックに書けるパラメータの名前 */
+  params = new Set<string>();
+  /** 送り元が送り先より前に来る順の、トラックの名前 */
+  order: string[] = [];
+  scenes = new Map<string, Set<string>>();
+  song: P.Pattern<string> | null = null;
+  songBars = 0;
+  modules = new Modules();
+  own: Own | null = null;
+  anySolo = false;
+  private moving?: Moving[];
+
   /** 1 小節の秒数 */
-  get barSec() {
+  get barSec(): number {
     return (60 / this.tempo) * this.beats;
   }
 
+  /** name のトラックだけが鳴る写し。ミックスの設定は外す */
+  alone(name: string): Program {
+    const track = this.tracks.get(name);
+    const copy: Program = Object.assign(new Program(), this);
+    copy.moving = undefined;
+    copy.song = null;
+    copy.anySolo = false;
+    copy.order = [name];
+    copy.tracks = new Map();
+    if (track) {
+      const route = { ...track.route, to: null, sends: [], duck: null };
+      copy.tracks.set(name, { ...track, mute: false, solo: false, route });
+    }
+    return copy;
+  }
+
   /** 小節 c で鳴る場面の名前。song がなければ null */
-  sceneAt(c) {
+  sceneAt(c: Fraction): string | null {
     return this.song ? (this.song.at(c)[0]?.v ?? '') : null;
   }
 
-  audible(track, c) {
+  audible(track: Track, c: Fraction): boolean {
     if (track.mute || (this.anySolo && !track.solo)) return false;
     const s = this.sceneAt(c);
     return s === null || (this.scenes.get(s)?.has(track.name) ?? false);
   }
 
   /** 範囲 [b,e) で始まる音を、鳴らせる形で返す */
-  events(b, e, { all = false, curves = true } = {}) {
-    const out = [];
+  events(b: Fraction, e: Fraction, { all = false, curves = true } = {}): Sounding[] {
+    const out: Sounding[] = [];
     for (const tr of this.tracks.values()) {
       for (const ev of tr.pattern.onsets(b, e)) {
         const on = this.audible(tr, ev.w.b);
@@ -59,7 +133,7 @@ export class Program {
   }
 
   /** tilt の明るい側では、音色の中のフィルターも一緒に開く。閉じたままだと、持ち上げる高い音がない */
-  lift(tr, x) {
+  private lift(tr: Track, x: Sounding): void {
     const up = tr.route.fx.reduce(
       (a, f) =>
         f.def === TILT
@@ -70,15 +144,17 @@ export class Program {
     if (!(up > 0)) return;
     const k = 2 ** (Math.min(1, up) * 2.5);
     const own = x.synth.params.find(p => p.name === 'cut')?.value;
-    const open = v => Math.min(16000, v * k);
+    const open = (v: number) => Math.min(16000, v * k);
     if (own !== undefined) x.p.cut ??= own;
-    for (const n of ['cut', 'lpf'])
-      if (x.p[n] !== undefined) x.p[n] = typeof x.p[n] === 'number' ? open(x.p[n]) : x.p[n].map(open);
+    for (const n of ['cut', 'lpf']) {
+      const v = x.p[n];
+      if (v !== undefined) x.p[n] = typeof v === 'number' ? open(v) : v.map(open);
+    }
   }
 
-  finish(tr, ev, on, curves) {
+  finish(tr: Track, ev: P.Note<Tone>, on: boolean, curves: boolean): Sounding {
     const c = ev.v;
-    const p = {};
+    const p: Sounding['p'] = {};
     if (curves)
       for (const [k, { arg, b, e }] of Object.entries(c.p ?? {})) {
         const v = P.curve(arg, b, e);
@@ -86,7 +162,7 @@ export class Program {
       }
     const midi = (c.note ?? degreeToMidi(c.deg ?? 0, c.scale ?? this.scale)) + (c.semi ?? 0) + 12 * (c.oct ?? 0);
     const len = Array.isArray(p.len) ? p.len[0] : (p.len ?? 1);
-    const synth = tr.synths.get(c.sound ?? 'pluck') ?? BUILTIN.synths.get('pluck');
+    const synth = tr.synths.get(c.sound ?? 'pluck') ?? (BUILTIN.synths.get('pluck') as Def);
     return {
       track: tr.name,
       on,
@@ -102,22 +178,25 @@ export class Program {
   }
 
   /** 動く値の一覧 [トラック名, 場所, 引数名, パターン] */
-  get controls() {
-    return (this._controls ??= [...this.tracks.values()]
-      .flatMap(({ name, route }) => [
-        [name, 'level', null, route.level],
-        ...route.sends.map(s => [name, `send:${s.to}`, null, s.amount]),
-        ...route.fx.flatMap(f => [
+  get controls(): Moving[] {
+    return (this.moving ??= [...this.tracks.values()]
+      .flatMap(({ name, route, mute }): Control[] => [
+        ...(mute ? [] : [[name, 'level', null, route.level] satisfies Control]),
+        ...route.sends.map((s): Control => [name, `send:${s.to}`, null, s.amount]),
+        ...route.fx.flatMap((f): Control[] => [
           [name, f.key, null, f.mix],
-          ...Object.entries(f.params).map(([k, v]) => [name, f.key, k, v]),
+          ...Object.entries(f.params).map(([k, v]): Control => [name, f.key, k, v]),
         ]),
       ])
-      .filter(c => typeof c[3] !== 'number' && !(c[1] === 'level' && this.tracks.get(c[0]).mute)));
+      .filter((c): c is Moving => typeof c[3] !== 'number'));
   }
 
   /** 範囲 [b,e) で fx などの値が変わる時刻と値 */
-  automation(b, e) {
-    const out = [];
+  automation(
+    b: Fraction,
+    e: Fraction,
+  ): { cycle: Fraction; track: string; slot: string; name: string | null; v: number }[] {
+    const out: ReturnType<Program['automation']> = [];
     if (!this.controls.length) return out;
     for (let k = Math.ceil(b.valueOf() * CONTROL_GRID - 1e-9); k < e.valueOf() * CONTROL_GRID - 1e-9; k++) {
       const c = F(k, CONTROL_GRID);
@@ -131,14 +210,14 @@ export class Program {
   }
 
   /** 小節 c から始めるときの、エンジンの設定一式 */
-  config(c = F(0)) {
-    const now = (v, d) => (typeof v === 'number' ? v : (v.at(c)[0]?.v ?? d));
+  config(c = F(0)): Config {
+    const now = (v: P.Amount, d: number) => (typeof v === 'number' ? v : (v.at(c)[0]?.v ?? d));
     const channels = this.order
-      .map(n => this.tracks.get(n))
-      .map(({ name, route, mute, bus }) => ({
+      .flatMap(n => this.tracks.get(n) ?? [])
+      .map(({ name, route, mute, solo, bus }): ChannelSpec => ({
         name,
         to: route.to?.to ?? null,
-        hush: !bus && (mute || (this.anySolo && !this.tracks.get(name).solo)),
+        hush: !bus && (mute || (this.anySolo && !solo)),
         level: bus && mute ? 0 : now(route.level, 1),
         sends: route.sends.map(s => ({ to: s.to, amount: now(s.amount, 0) })),
         fx: route.fx.map(f => ({
@@ -148,7 +227,7 @@ export class Program {
           params: Object.fromEntries(f.def.params.map(p => [p.name, now(f.params[p.name], p.value)])),
         })),
       }));
-    const ducks = {};
+    const ducks: Config['ducks'] = {};
     for (const t of this.tracks.values()) if (t.route.duck) ducks[t.name] = t.route.duck;
     return {
       echoTime: this.echo.time * this.barSec * (4 / this.beats),

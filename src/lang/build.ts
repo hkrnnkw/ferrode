@@ -1,9 +1,39 @@
 // 音の並び・数の並び・リズムの構文木を、パターンに変える
 
+import type { Def } from '../dsp/protocol.ts';
+import type { Scale } from './scales.ts';
+import type { At, Node, Seq, Signal, Spot, Word } from './syntax.ts';
+import type { Fraction } from '../core/fraction.ts';
 import * as P from '../core/pattern.ts';
 import { LangError, suggest } from './parser.ts';
 
-const SIGNAL = {
+/** 音 1 つの中身。高さは note(MIDI)か deg(音階の度数)で決まり、semi と oct を足す */
+export interface Tone {
+  note?: number;
+  deg?: number;
+  semi?: number;
+  oct?: number;
+  vel?: number;
+  sound?: string;
+  scale?: Scale;
+  /** 動く引数。b〜e の間を読む */
+  p?: Record<string, { arg: P.Pattern<number>; b: Fraction; e: Fraction }>;
+}
+
+/** head は音の並び、num は数の並び、beat はリズム */
+export type Mode = 'head' | 'num' | 'beat';
+type Value<M extends Mode> = M extends 'head' ? Tone : number;
+
+/** 組み立てるときに見るもの */
+export interface BuildCx {
+  synths: Map<string, Def>;
+  /** 書いてはあるが使えない音色 */
+  broken: Set<string>;
+  seed: () => number;
+}
+
+type Wave = (t: number) => number;
+const SIGNAL: Record<string, Wave> = {
   sine: t => 0.5 + 0.5 * Math.sin(2 * Math.PI * t),
   tri: t => 1 - Math.abs(2 * (t - Math.floor(t)) - 1),
   saw: t => t - Math.floor(t),
@@ -11,14 +41,14 @@ const SIGNAL = {
 };
 
 /** 定義に失敗した音色を「存在しない」と言うと、直す場所を見誤らせる */
-export const brokenSynth = (n, cx) => {
+export const brokenSynth = (n: Spot, cx: BuildCx): void => {
   if (cx.broken.has(`synth ${n.v}`))
     throw new LangError(`The definition of sound "${n.v}" has an error, so it cannot be used`, n.from, n.to);
 };
 
 /** 音色の名前。音の並びにだけ書ける */
-function sound(node, mode, cx) {
-  const fail = message => {
+function sound<M extends Mode>(node: Word, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
+  const fail = (message: string): never => {
     throw new LangError(message, node.from, node.to);
   };
   if (node.v === 'in') fail('"in" stands alone, to make a bus: name: in | hall');
@@ -30,44 +60,46 @@ function sound(node, mode, cx) {
       `No sound named "${node.v}"${note ? `. For a note, add the octave: ${node.v}4` : suggest(node.v, cx.synths.keys())}`,
     );
   }
-  return P.pure({ sound: node.v, deg: 0 }, [node.from, node.to]);
+  return P.pure({ sound: node.v, deg: 0 } as Value<M>, [node.from, node.to]);
 }
 
 /** 動く値。sine(最小, 最大, 小節数) など */
-function moving(node, mode, cx) {
+function moving<M extends Mode>(node: Signal, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
   const [lo = 0, hi = 1, bars = 1] = node.args;
   const seed = cx.seed();
   if (!(bars > 0)) throw new LangError('The number of bars must be positive', node.from, node.to);
-  const f = { rand: t => P.hash(t, seed), perlin: t => drift(t, seed) }[node.v] ?? SIGNAL[node.v];
+  const random: Record<string, Wave> = { rand: t => P.hash(t, seed), perlin: t => drift(t, seed) };
+  const f = random[node.v] ?? SIGNAL[node.v];
   return P.signal(t => {
     const v = lo + (hi - lo) * f(t / bars);
-    return mode === 'head' ? { deg: Math.round(v) } : v;
+    return (mode === 'head' ? { deg: Math.round(v) } : v) as Value<M>;
   });
 }
 /** 1 ごとに決めた乱数の間を、なめらかにつなぐ */
-function drift(t, seed) {
+function drift(t: number, seed: number): number {
   const i = Math.floor(t);
   const x = t - i;
   const s = x * x * (3 - 2 * x);
   return P.hash(i, seed) * (1 - s) + P.hash(i + 1, seed) * s;
 }
 
-/** mode: 'head' は音の並び、'num' は数の並び、'beat' はリズム */
-export function build(node, mode, cx) {
-  const go = n => build(n, mode, cx);
-  const num = n => (n.k === 'num' ? n.v : build(n, 'num', cx));
+export function build<M extends Mode>(node: Node, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
+  /** 音の並びなら tone を、数の並びやリズムなら n を置く */
+  const put = (tone: Tone, n: number, at: At) => P.pure((mode === 'head' ? tone : n) as Value<M>, [at.from, at.to]);
+  const go = (n: Node) => build(n, mode, cx);
+  const num = (n: Node) => (n.k === 'num' ? n.v : build(n, 'num', cx));
   switch (node.k) {
     case 'rest':
       return P.silence;
     case 'num':
-      return P.pure(mode === 'head' ? { deg: node.v } : node.v, [node.from, node.to]);
+      return put({ deg: node.v }, node.v, node);
     case 'hit':
       if (mode === 'num') throw new LangError('A number goes here', node.from, node.to);
-      return P.pure(mode === 'head' ? { deg: 0, vel: node.v } : node.v, [node.from, node.to]);
+      return put({ deg: 0, vel: node.v }, node.v, node);
     case 'note':
       if (mode !== 'head')
         throw new LangError('A number goes here (note names only work in melody patterns)', node.from, node.to);
-      return P.pure({ note: node.v }, [node.from, node.to]);
+      return put({ note: node.v }, node.v, node);
     case 'word':
       return sound(node, mode, cx);
     case 'signal':
@@ -79,7 +111,7 @@ export function build(node, mode, cx) {
     case 'group':
       return go(node.body);
     case 'alt': {
-      const one = s => P.alternate(s.items.map(i => [go(i.node), i.w]));
+      const one = (s: Seq) => P.alternate(s.items.map(i => [go(i.node), i.w]));
       return node.body.k === 'stack' ? P.stack(node.body.items.map(one)) : one(node.body);
     }
     case 'pick': {
@@ -105,5 +137,4 @@ export function build(node, mode, cx) {
       return P.perCycle(args, (k, n, r = 0) => P.seq(P.euclid(k, n, r).map(on => [on ? p : P.silence, 1])));
     }
   }
-  throw new Error(`Unsupported syntax: ${node.k}`);
 }

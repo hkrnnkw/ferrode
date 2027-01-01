@@ -1,8 +1,16 @@
 // 音階と、その度数から高さへの変換
 
+import type { Spot } from './syntax.ts';
 import { LangError, suggest } from './parser.ts';
 
-export const SCALES = {
+/** 主音の高さ(MIDI)と、そこからの音の並び */
+export interface Scale {
+  root: number;
+  steps: number[];
+  name: string;
+}
+
+export const SCALES: Record<string, number[]> = {
   major: [0, 2, 4, 5, 7, 9, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
   harmonic: [0, 2, 3, 5, 7, 8, 11],
@@ -25,26 +33,26 @@ export const SCALES = {
   iwato: [0, 1, 5, 6, 10],
 };
 
-export const parseScale = (root, mode) => {
+const PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+export const parseScale = (root: Spot, mode?: Spot): Scale => {
   const m = /^([a-g])([#b]?)$/i.exec(root.v);
   if (!m)
     throw new LangError(`"${root.v}" is not a root note. Use c d e f g a b, with # or b if needed`, root.from, root.to);
   const name = mode?.v ?? 'major';
-  if (!Object.hasOwn(SCALES, name))
+  if (mode && !Object.hasOwn(SCALES, name))
     throw new LangError(
       `No scale named "${name}"${suggest(name, Object.keys(SCALES)) || `. Available: ${Object.keys(SCALES).join(' ')}`}`,
       mode.from,
       mode.to,
     );
-  const pc =
-    { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }[m[1].toLowerCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  const pc = PC[m[1].toLowerCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
   return { root: pc > 6 ? 48 + pc : 60 + pc, steps: SCALES[name], name: `${root.v} ${name}` };
 };
 
 /** 音階の度数(0 = 主音)を MIDI ノート番号へ */
-export function degreeToMidi(deg, { root, steps }) {
+export function degreeToMidi(deg: number, { root, steps }: Scale): number {
   const lo = Math.floor(deg);
   const n = steps.length;
-  const at = d => root + 12 * Math.floor(d / n) + steps[((d % n) + n) % n];
+  const at = (d: number) => root + 12 * Math.floor(d / n) + steps[((d % n) + n) % n];
   return at(lo) + (at(lo + 1) - at(lo)) * (deg - lo);
 }

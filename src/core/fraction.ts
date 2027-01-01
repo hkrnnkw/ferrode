@@ -1,48 +1,50 @@
 // 時間は有理数で持つ。小数だと 1/3 を足し続けたときに拍がずれるため。
 
-const gcd = (a, b) => {
+const gcd = (a: number, b: number): number => {
   while (b) [a, b] = [b, a % b];
   return a;
 };
 
 export class Fraction {
-  constructor(n, d) {
+  readonly n: number;
+  readonly d: number;
+  constructor(n: number, d: number) {
     this.n = n;
     this.d = d;
   }
-  valueOf() {
+  valueOf(): number {
     return this.n / this.d;
   }
-  add(o) {
+  add(o: Fraction): Fraction {
     return make(this.n * o.d + o.n * this.d, this.d * o.d);
   }
-  sub(o) {
+  sub(o: Fraction): Fraction {
     return make(this.n * o.d - o.n * this.d, this.d * o.d);
   }
-  mul(o) {
+  mul(o: Fraction): Fraction {
     return make(this.n * o.n, this.d * o.d);
   }
-  div(o) {
+  div(o: Fraction): Fraction {
     return make(this.n * o.d, this.d * o.n);
   }
-  floor() {
+  floor(): Fraction {
     return new Fraction(Math.floor(this.n / this.d), 1);
   }
-  lt(o) {
+  lt(o: Fraction): boolean {
     return this.n * o.d < o.n * this.d;
   }
-  le(o) {
+  le(o: Fraction): boolean {
     return this.n * o.d <= o.n * this.d;
   }
-  eq(o) {
+  eq(o: Fraction): boolean {
     return this.n === o.n && this.d === o.d;
   }
-  toString() {
+  toString(): string {
     return `${this.n}/${this.d}`;
   }
 }
 
-function make(n, d) {
+function make(n: number, d: number): Fraction {
   if (d < 0) {
     n = -n;
     d = -d;
@@ -54,7 +56,7 @@ function make(n, d) {
 }
 
 /** 連分数展開による近似 */
-function approximate(x, maxDen = 100000) {
+function approximate(x: number, maxDen = 100000): Fraction {
   const sign = x < 0 ? -1 : 1;
   x = Math.abs(x);
   let [h0, k0, h1, k1, r] = [0, 1, 1, 0, x];
@@ -71,13 +73,13 @@ function approximate(x, maxDen = 100000) {
 }
 
 /** 数値・分子分母から作る */
-export function F(n, d) {
+export function F(n: number | Fraction, d?: number): Fraction {
   if (n instanceof Fraction) return n;
   if (d !== undefined) return make(n, d);
   return Number.isInteger(n) ? new Fraction(n, 1) : approximate(n);
 }
 
-export const min = (a, b) => (b.lt(a) ? b : a);
-export const max = (a, b) => (a.lt(b) ? b : a);
+export const min = (a: Fraction, b: Fraction): Fraction => (b.lt(a) ? b : a);
+export const max = (a: Fraction, b: Fraction): Fraction => (a.lt(b) ? b : a);
 export const ZERO = F(0);
 export const ONE = F(1);

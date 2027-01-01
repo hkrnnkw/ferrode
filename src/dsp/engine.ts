@@ -1,22 +1,73 @@
 // 音声エンジン。ブラウザの AudioWorklet でも Node でも同じものが動く。
 // 受け取るのは「何フレーム目に何を鳴らすか」の列だけで、言語やパターンのことは知らない。
 
-import { BLOCK, SVF, instantiate, seedAt } from './synth.ts';
-import { Channel } from './channel.ts';
+import { type Pair, type Time, Channel } from './channel.ts';
+import type { Config, Curve, Def, DuckSpec, EngineEvent, Message, NoteMsg, OnBroken } from './protocol.ts';
+import { type Buf, type Graph, type Host, BLOCK, SVF, instantiate, seedAt } from './synth.ts';
 
 const MAX_VOICES = 64;
 const { min, max, abs, exp, tanh, floor, cos, sin, PI, round, pow } = Math;
 
 /** 数値、または音の長さにわたる値の列を、いまの位置で読む */
-const read = (v, x) => {
+const read = (v: Curve, x: number): number => {
   if (typeof v === 'number') return v;
   const p = min(1, max(0, x)) * (v.length - 1);
   const i = floor(p);
   return i + 1 < v.length ? v[i] + (v[i + 1] - v[i]) * (p - i) : v[i];
 };
 
-class Voice {
-  constructor(def, sr) {
+/** どの音色にも付く効果を、左右それぞれにかけるためのもの */
+class Strip {
+  readonly lp: SVF;
+  readonly hp: SVF;
+  /** crush が保っている値と、残りのサンプル数 */
+  held = 0;
+  left = 0;
+  constructor(sr: number) {
+    this.lp = new SVF(sr);
+    this.hp = new SVF(sr);
+  }
+}
+
+/** 沈めている音量。x は戻り具合、y は滑らかにした音量 */
+type Duck = DuckSpec & { buf: Float32Array; x: number; y: number };
+/** トラックの音が集まる所。room と eL・eR は、残響とエコーへ送る音 */
+interface Bus extends Pair {
+  L: Float32Array;
+  R: Float32Array;
+  room: Float32Array;
+  eL: Float32Array;
+  eR: Float32Array;
+  ducks: Map<string, Duck>;
+  broken: Set<string>;
+  time: Time;
+}
+
+class Voice implements Host {
+  readonly def: Def;
+  private readonly sr: number;
+  private readonly inputs: Record<string, Buf>;
+  private readonly out: Buf;
+  private readonly outR: Buf | null;
+  private readonly nodes: Graph['nodes'];
+  private readonly mix: Buf;
+  private readonly mixR: Buf | null;
+  private readonly strips: Strip[];
+  private ev: NoteMsg = { at: 0, dur: 0, track: '', synth: '', freq: 440, vel: 1, p: {} };
+  track = '';
+  /** 発音からのサンプル数 */
+  age = 0;
+  base = 0;
+  broken = false;
+  gate = 1;
+  endAt = Infinity;
+  /** 音が小さくなってからのサンプル数 */
+  private quiet = 0;
+  /** glide の始まりの高さ */
+  private from = 440;
+  /** 前の区間の終わりの音量。まだなければ null */
+  private g0: number | null = null;
+  constructor(def: Def, sr: number) {
     this.def = def;
     this.sr = sr;
     this.inputs = {
@@ -34,18 +85,16 @@ class Voice {
     this.nodes = g.nodes;
     this.mix = new Float64Array(BLOCK);
     this.mixR = this.outR && new Float64Array(BLOCK);
-    this.strips = (this.outR ? [0, 1] : [0]).map(() => ({ lp: new SVF(sr), hp: new SVF(sr), held: 0, left: 0 }));
+    this.strips = this.outR ? [new Strip(sr), new Strip(sr)] : [new Strip(sr)];
   }
 
-  start(ev, from, frame) {
+  start(ev: NoteMsg, from: number | undefined, frame: number): void {
     this.ev = ev;
     this.track = ev.track;
-    this.born = frame;
     this.age = 0;
     this.base = 0;
     this.broken = false;
     this.gate = max(1, round(ev.dur * this.sr));
-    this.len = this.gate;
     this.endAt = Infinity;
     this.quiet = 0;
     this.from = from ?? ev.freq;
@@ -60,13 +109,13 @@ class Voice {
   }
 
   /** a から b までを計算して、トラックの通り道 ch と共通のエコー・残響に足す。鳴り終わったら false */
-  render(a, b, bus, ch) {
+  render(a: number, b: number, bus: Bus, ch: Pair): boolean {
     const { ev, sr, inputs, def } = this;
     const p = ev.p;
     const n = b - a;
     this.base = this.age - a; // 添字 i のサンプルは、発音から base + i 番目
-    const x0 = this.age / this.len;
-    const x1 = (this.age + n) / this.len;
+    const x0 = this.age / this.gate;
+    const x1 = (this.age + n) / this.gate;
     for (const { name, value } of def.params) {
       const buf = inputs[name];
       const v = p[name];
@@ -101,7 +150,7 @@ class Voice {
     }
 
     this.strip(this.strips[0], this.out, this.mix, a, b, x0, x1);
-    if (this.outR) this.strip(this.strips[1], this.outR, this.mixR, a, b, x0, x1);
+    if (this.outR && this.mixR) this.strip(this.strips[1], this.outR, this.mixR, a, b, x0, x1);
 
     const g1 = read(p.gain ?? 1, x1) * ev.vel;
     const g0 = this.g0 ?? read(p.gain ?? 1, x0) * ev.vel;
@@ -144,17 +193,16 @@ class Voice {
   }
 
   /** どの音色にも付く drive・crush・lpf・hpf */
-  strip(s, src, dst, a, b, x0, x1) {
+  private strip(s: Strip, src: Buf, dst: Buf, a: number, b: number, x0: number, x1: number): void {
     const { p } = this.ev;
     const n = b - a;
     const drive = p.drive !== undefined ? read(p.drive, x0) : 0;
     const crush = p.crush !== undefined ? read(p.crush, x0) : 0;
-    const lpf = p.lpf !== undefined;
-    const hpf = p.hpf !== undefined;
+    const { lpf, hpf } = p;
     const res = p.res !== undefined ? read(p.res, x0) : 0;
-    const l0 = lpf && read(p.lpf, x0);
-    const l1 = lpf && read(p.lpf, x1);
-    if (hpf) s.hp.set(read(p.hpf, x0), 0);
+    const l0 = lpf === undefined ? 0 : read(lpf, x0);
+    const l1 = lpf === undefined ? 0 : read(lpf, x1);
+    if (hpf !== undefined) s.hp.set(read(hpf, x0), 0);
     for (let i = a; i < b; i++) {
       let v = src[i];
       if (drive > 0) v = tanh(v * (1 + drive * 4)) / (1 + drive * 0.6);
@@ -166,11 +214,11 @@ class Voice {
         }
         v = s.held;
       }
-      if (lpf) {
+      if (lpf !== undefined) {
         if (i === a || !(i & 15)) s.lp.set(l0 + ((l1 - l0) * (i - a)) / n, res);
         v = s.lp.tick(v, 0);
       }
-      if (hpf) v = s.hp.tick(v, 2);
+      if (hpf !== undefined) v = s.hp.tick(v, 2);
       dst[i] = v;
     }
   }
@@ -178,21 +226,28 @@ class Voice {
 
 /** 左右に跳ねるエコー。テンポが変わるとテープのように滑らかに追従する */
 class Echo {
-  constructor(sr) {
+  private readonly sr: number;
+  private readonly n: number;
+  private readonly l: Float32Array;
+  private readonly r: Float32Array;
+  private w = 0;
+  private time: number;
+  private goal: number;
+  private fb = 0.45;
+  private fl = 0;
+  private fr = 0;
+  constructor(sr: number) {
     this.sr = sr;
     this.n = sr * 4;
     this.l = new Float32Array(this.n);
     this.r = new Float32Array(this.n);
-    this.w = 0;
     this.time = this.goal = sr * 0.375;
-    this.fb = 0.45;
-    this.fl = this.fr = 0;
   }
-  set(sec, fb) {
+  set(sec: number, fb: number): void {
     this.goal = min(this.n - 4, max(32, sec * this.sr));
     this.fb = min(0.95, max(0, fb));
   }
-  run(inL, inR, L, R, n) {
+  run(inL: Float32Array, inR: Float32Array, L: Float32Array, R: Float32Array, n: number): void {
     for (let i = 0; i < n; i++) {
       this.time += (this.goal - this.time) * 0.0002;
       const p = this.w - this.time + this.n;
@@ -215,20 +270,23 @@ class Echo {
 
 /** 8 本の遅延線を混ぜ合わせる残響(FDN) */
 class Reverb {
-  constructor(sr) {
+  private readonly lines: Float32Array[];
+  private readonly pos = new Int32Array(8);
+  private readonly damp = new Float32Array(8);
+  private readonly v = new Float32Array(8);
+  private readonly pre: Float32Array;
+  private pp = 0;
+  private fb = 0.86;
+  private readonly ap: { b: Float32Array; i: number }[];
+  constructor(sr: number) {
     this.lines = [1123, 1327, 1559, 1801, 2089, 2351, 2647, 2927].map(n => new Float32Array(round((n * sr) / 44100)));
-    this.pos = new Int32Array(8);
-    this.damp = new Float32Array(8);
-    this.v = new Float32Array(8);
     this.pre = new Float32Array(round(sr * 0.018));
-    this.pp = 0;
-    this.fb = 0.86;
     this.ap = [241, 557].map(n => ({ b: new Float32Array(round((n * sr) / 44100)), i: 0 }));
   }
-  set(size) {
+  set(size: number): void {
     this.fb = 0.6 + 0.39 * min(1, max(0, size));
   }
-  run(x, L, R, n) {
+  run(x: Float32Array, L: Float32Array, R: Float32Array, n: number): void {
     const { lines, pos, damp, v } = this;
     for (let i = 0; i < n; i++) {
       let s = this.pre[this.pp];
@@ -260,20 +318,33 @@ class Reverb {
 }
 
 export class Engine {
-  constructor(sr) {
+  private readonly sr: number;
+  /** いま何フレーム目か */
+  frame = 0;
+  private readonly defs = new Map<string, Def>();
+  /** 鳴り終わって、使い回せる音 */
+  private readonly pool = new Map<string, Voice[]>();
+  private voices: Voice[] = [];
+  private queue: EngineEvent[] = [];
+  private readonly lastFreq = new Map<string, number>();
+  private readonly ducks = new Map<string, Duck>();
+  private readonly echo: Echo;
+  private readonly reverb: Reverb;
+  private level = 0.8;
+  private master = 0.8;
+  private env = 0;
+  private readonly bus: Bus;
+  /** 送り元が送り先より前に来る順 */
+  private channels = new Map<string, Channel>();
+  private readonly route = (name: string): Channel | null => this.channels.get(name) ?? null;
+  /** pos の位置が鳴り始めたフレーム */
+  private origin: { at: number; pos: number } | null = null;
+  /** 発散した音を止めたときに呼ばれる */
+  onBroken: OnBroken | null = null;
+  constructor(sr: number) {
     this.sr = sr;
-    this.frame = 0;
-    this.defs = new Map();
-    this.pool = new Map();
-    this.voices = [];
-    this.queue = [];
-    this.lastFreq = new Map();
-    this.ducks = new Map();
     this.echo = new Echo(sr);
     this.reverb = new Reverb(sr);
-    this.level = 0.8;
-    this.master = 0.8;
-    this.env = 0;
     const buf = () => new Float32Array(BLOCK);
     this.bus = {
       L: buf(),
@@ -285,14 +356,10 @@ export class Engine {
       broken: new Set(),
       time: { bar: 2, beat: 0.5, pos: 0, step: 0 },
     };
-    this.channels = new Map(); // 送り元が送り先より前に来る順
-    this.route = name => this.channels.get(name) ?? null;
-    /** 発散した音を止めたときに (トラック名, fx の名前か undefined) で呼ばれる */
-    this.onBroken = null;
   }
 
   /** メッセージ: {defs} 音色, {events} 予定, {stop} 停止 */
-  receive(msg) {
+  receive(msg: Message): void {
     if (msg.defs) for (const d of msg.defs) this.defs.set(d.id, d);
     if (msg.events) {
       this.queue.push(...msg.events);
@@ -305,13 +372,13 @@ export class Engine {
     }
   }
 
-  configure(cfg, at) {
+  private configure(cfg: Config, at: number): void {
     this.echo.set(cfg.echoTime, cfg.echoFeedback);
     this.reverb.set(cfg.room);
     this.level = cfg.master;
     this.bus.time = { bar: cfg.bar, beat: cfg.beat, pos: 0, step: 1 / (cfg.bar * this.sr) };
     this.origin = { at, pos: cfg.pos };
-    const next = new Map();
+    const next = new Map<string, Channel>();
     const wanted = new Set(cfg.channels.map(c => c.name));
     // 消えたトラックは、鳴り終わるまで fx ごと残す。先頭に置けば送り先より必ず前になる
     for (const [k, c] of this.channels)
@@ -331,7 +398,7 @@ export class Engine {
       this.ducks.set(k, { buf: new Float32Array(BLOCK).fill(1), x: 1, y: 1, ...this.ducks.get(k), ...d });
   }
 
-  trigger(ev) {
+  private trigger(ev: NoteMsg): Voice | null {
     const def = this.defs.get(ev.synth);
     if (!def) return null;
     if (this.voices.length >= MAX_VOICES) this.release(this.voices.shift());
@@ -342,22 +409,27 @@ export class Engine {
     return v;
   }
 
-  release(v) {
+  private release(v: Voice | undefined): void {
+    if (!v) return;
     const p = this.pool.get(v.def.id) ?? [];
     if (p.length < 16) p.push(v);
     this.pool.set(v.def.id, p);
-    if (this.pool.size > 64) this.pool.delete(this.pool.keys().next().value);
+    if (this.pool.size > 64)
+      for (const oldest of this.pool.keys()) {
+        this.pool.delete(oldest);
+        break;
+      }
   }
 
   /** n は BLOCK 以下 */
-  process(L, R, n) {
+  process(L: Float32Array, R: Float32Array, n: number): void {
     const { bus, sr } = this;
     const end = this.frame + n;
-    for (const k of ['L', 'R', 'room', 'eL', 'eR']) bus[k].fill(0);
+    for (const k of ['L', 'R', 'room', 'eL', 'eR'] as const) bus[k].fill(0);
 
-    const fresh = [];
+    const fresh: NoteMsg[] = [];
     while (this.queue.length && this.queue[0].at < end) {
-      const ev = this.queue.shift();
+      const ev = this.queue.shift() as EngineEvent;
       if (ev.cfg) this.configure(ev.cfg, ev.at);
       else if (ev.auto) this.channels.get(ev.track)?.set(ev.auto);
       else fresh.push(ev);
@@ -393,7 +465,7 @@ export class Engine {
       }
     }
 
-    const report = (t, fx) => this.onBroken?.(t, fx);
+    const report: OnBroken = (t, fx) => this.onBroken?.(t, fx);
     for (const [k, c] of this.channels) {
       c.run(n, bus.time, this.ducks.get(k)?.buf, this.route, bus, report);
       if (c.gone && c.quiet > sr * 0.5 && !this.voices.some(v => v.track === k)) this.channels.delete(k);
@@ -420,4 +492,4 @@ export class Engine {
     this.frame = end;
   }
 }
-const softclip = x => (abs(x) < 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * tanh((abs(x) - 0.85) / 0.15)));
+const softclip = (x: number) => (abs(x) < 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * tanh((abs(x) - 0.85) / 0.15)));

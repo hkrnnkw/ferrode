@@ -8,14 +8,57 @@
 
 import { parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
-import { defineFn, resolveBody, digest } from './resolve.ts';
+import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
+import { type At, type DefSt, type ImportSt, type Kind, type Statement, ofType } from './syntax.ts';
+import type { Def } from '../dsp/protocol.ts';
+
+/** 場所 → 文字。main のほかのファイル */
+export type Files = ReadonlyMap<string, string>;
+
+/** 自分で定義したもの。誤りのあるものは、前の版か Broken が入る */
+export interface Own {
+  fn: Fns;
+  synth: Map<string, Def | Broken>;
+  fx: Map<string, Def | Broken>;
+}
+/** 使える名前すべて。broken は、書いてはあるが使えない音色 */
+export interface Scope {
+  fns: Fns;
+  synths: Map<string, Def>;
+  fx: Map<string, Def | Broken>;
+  broken: Set<string>;
+}
+export type Attempt = (owner: string | null, f: () => void) => void;
+/** 一つのファイルの定義を調べた結果 */
+export interface Defined extends Scope {
+  /** トラックに書けるパラメータの名前 */
+  params: Set<string>;
+  own: Own;
+  failed: Set<string>;
+  /** 投げられた誤りを、errors と failed に入れる */
+  attempt: Attempt;
+}
+export interface Module extends Defined {
+  path: string;
+  src: string;
+  statements: Statement[];
+  errors: LangError[];
+}
+/** 調べ終えたファイルすべて。id と after は、どの結果に続けて作ったか */
+export class Modules extends Map<string, Module> {
+  id?: number;
+  after?: number;
+}
+type Getter = (path: string) => Module | undefined;
+/** どこから取り込んだ名前か */
+type Brought = Map<string, { def: FnDef | Def | Broken; path: string }>;
 
 /** どの音色にも使えるパラメータ */
 export const PARAMS = ['gain', 'pan', 'len', 'lpf', 'res', 'hpf', 'drive', 'crush', 'room', 'echo', 'glide'];
-export const DEFS = ['synth', 'fn', 'fx'];
+export const DEFS: readonly Kind[] = ['synth', 'fn', 'fx'];
 
 /** 音色と fx は同じ定義の形をしている。違いは in を読むか、freq を読むかだけ */
-export function defineSynth(st, fns) {
+export function defineSynth(st: DefSt, fns: Fns): Def {
   for (const p of st.params)
     if (Object.hasOwn(STAGES, p.name) || PARAMS.includes(p.name))
       throw new LangError(
@@ -29,22 +72,22 @@ export function defineSynth(st, fns) {
       st.nameFrom,
       st.nameTo,
     );
-  const params = st.params.map(({ name, value }) => ({ name, value }));
+  const params = st.params.map(({ name, value }) => ({ name, value: value as number })); // 構文解析で、初期値があることを確かめてある
   const body = resolveBody(st, fns);
   return { name: st.name, id: `${st.name}:${digest(JSON.stringify([params, body]))}`, params, body };
 }
 
 /** 「| 名前」が何を指すかあいまいにならないようにする */
-function checkFxName({ name, from, to }, params, synths) {
+function checkFxName({ name, from, to }: At & { name: string }, params: Set<string>, synths: Map<string, Def>): void {
   if (params.has(name)) throw new LangError(`"${name}" is already a sound argument, so it cannot name an fx`, from, to);
   if (synths.has(name)) throw new LangError(`"${name}" is already a sound, so it cannot name an fx`, from, to);
 }
 
-export const BUILTIN = (() => {
+export const BUILTIN: { fns: Fns; fx: Map<string, Def>; synths: Map<string, Def> } = (() => {
   const { statements, errors } = parse(PRELUDE);
   if (errors.length) throw errors[0];
-  const fns = new Map();
-  const of = t => statements.filter(s => s.type === t);
+  const fns: Fns = new Map();
+  const of = (t: Kind) => ofType(statements, t);
   for (const s of of('fn')) fns.set(s.name, defineFn(s, fns));
   return {
     fns,
@@ -53,56 +96,63 @@ export const BUILTIN = (() => {
   };
 })();
 
-const TABLE = { fn: 'fns', synth: 'synths', fx: 'fx' };
-
 /** f の中の誤りを集める。owner は誤りのある定義やトラックで、前の版を引き継ぐ相手になる */
-export const attempts = (errors, failed) => (owner, f) => {
-  try {
-    f();
-  } catch (e) {
-    if (!(e instanceof LangError)) throw e;
-    e.owner = owner;
-    if (!errors.some(x => x.from === e.from && x.message === e.message)) errors.push(e);
-    if (owner) failed.add(owner);
-  }
-};
+const attempts =
+  (errors: LangError[], failed: Set<string>): Attempt =>
+  (owner, f) => {
+    try {
+      f();
+    } catch (e) {
+      if (!(e instanceof LangError)) throw e;
+      e.owner = owner;
+      if (!errors.some(x => x.from === e.from && x.message === e.message)) errors.push(e);
+      if (owner) failed.add(owner);
+    }
+  };
 
-/**
- * 一つのファイルの定義を調べ、その中で使える名前の表を作る。誤りのある定義は、前の版(prev)のものを使い続ける。
- * @returns fns・synths・fx は使える名前すべて(標準のもの、取り込んだもの、自分のもの)。own は自分のものだけ。
- *   broken は、書いてはあるが使えない音色
- */
-export function define({ statements, errors, prev, get, files }) {
-  const failed = new Set(errors.map(e => e.owner).filter(Boolean));
+interface Source {
+  statements: Statement[];
+  errors: LangError[];
+  /** 前の版 */
+  prev: { own: Own | null } | null | undefined;
+  get: Getter;
+  files: Files;
+}
+/** 一つのファイルの定義を調べ、その中で使える名前の表を作る。誤りのある定義は、前の版(prev)のものを使い続ける */
+export function define({ statements, errors, prev, get, files }: Source): Defined {
+  const failed = new Set(errors.flatMap(e => e.owner || []));
   const attempt = attempts(errors, failed);
-  const of = t => statements.filter(s => s.type === t);
-  const scope = {
+  const of = <T extends Statement['type']>(t: T) => ofType(statements, t);
+  const scope: Scope = {
     fns: new Map(BUILTIN.fns),
     synths: new Map(BUILTIN.synths),
     fx: new Map(BUILTIN.fx),
     broken: new Set(),
   };
-  const own = { fn: new Map(), synth: new Map(), fx: new Map() };
-  const lost = kind => [...failed].filter(f => f.startsWith(`${kind} `)).map(f => f.slice(kind.length + 1));
+  const own: Own = { fn: new Map(), synth: new Map(), fx: new Map() };
+  const lost = (kind: Kind) => [...failed].filter(f => f.startsWith(`${kind} `)).map(f => f.slice(kind.length + 1));
 
-  const brought = new Map();
+  const brought: Brought = new Map();
   for (const st of of('import')) {
     st.gives = [];
     attempt(null, () => bring(st, { files, get, scope, brought }));
   }
 
   // fn は順番に関係なく呼び合えるので、先に全部を登録してから中身を調べる
-  const keep = (kind, name) => {
-    const def = prev?.own?.[kind].get(name) ?? { name, broken: true };
-    own[kind].set(name, def);
+  const keep = <D>(name: string, mine: Map<string, D | Broken>, old: Map<string, D | Broken> | undefined) => {
+    const def = old?.get(name) ?? { name, broken: true as const };
+    mine.set(name, def);
     return def;
   };
-  for (const n of lost('fn')) scope.fns.set(n, keep('fn', n));
+  const was = prev?.own;
+  for (const n of lost('fn')) scope.fns.set(n, keep(n, own.fn, was?.fn));
   for (const st of of('fn')) scope.fns.set(st.name, defineFn(st, scope.fns));
   for (const st of of('fn')) attempt(`fn ${st.name}`, () => resolveBody(st, scope.fns));
-  for (const st of of('fn'))
-    if (failed.has(`fn ${st.name}`)) scope.fns.set(st.name, keep('fn', st.name));
-    else own.fn.set(st.name, scope.fns.get(st.name));
+  for (const st of of('fn')) {
+    const def = scope.fns.get(st.name);
+    if (failed.has(`fn ${st.name}`)) scope.fns.set(st.name, keep(st.name, own.fn, was?.fn));
+    else if (def) own.fn.set(st.name, def);
+  }
 
   for (const st of of('synth'))
     attempt(`synth ${st.name}`, () => {
@@ -111,7 +161,7 @@ export function define({ statements, errors, prev, get, files }) {
       scope.synths.set(st.name, def);
     });
   for (const n of lost('synth')) {
-    const def = keep('synth', n);
+    const def = keep(n, own.synth, was?.synth);
     if (def.broken) {
       scope.synths.delete(n);
       scope.broken.add(`synth ${n}`);
@@ -123,7 +173,7 @@ export function define({ statements, errors, prev, get, files }) {
 
   for (const st of of('import'))
     attempt(null, () => {
-      for (const g of st.gives)
+      for (const g of st.gives ?? [])
         if (g.kind === 'fx' && !own.fx.has(g.name))
           checkFxName({ name: g.name, from: g.from, to: g.to }, params, scope.synths);
     });
@@ -134,31 +184,39 @@ export function define({ statements, errors, prev, get, files }) {
       own.fx.set(st.name, def);
       scope.fx.set(st.name, def);
     });
-  for (const n of lost('fx')) scope.fx.set(n, keep('fx', n));
+  for (const n of lost('fx')) scope.fx.set(n, keep(n, own.fx, was?.fx));
   for (const st of of('synth'))
     attempt(null, () => {
-      const hit = [[st.name, st.nameFrom, st.nameTo], ...st.params.map(p => [p.name, p.from, p.to])].find(
-        ([n]) => BUILTIN.fx.has(n) && !of('fx').some(f => f.name === n),
-      );
+      const names: [string, number, number][] = [
+        [st.name, st.nameFrom, st.nameTo],
+        ...st.params.map((p): [string, number, number] => [p.name, p.from, p.to]),
+      ];
+      const hit = names.find(([n]) => BUILTIN.fx.has(n) && !of('fx').some(f => f.name === n));
       if (hit) throw new LangError(`"${hit[0]}" is already a built-in fx`, hit[1], hit[2]);
     });
   return { ...scope, params, own, failed, attempt };
 }
 
 /** import が指すファイル。フォルダなら、中のファイルすべて */
-export const filesAt = (files, path) =>
+export const filesAt = (files: Files, path: string): string[] =>
   files.has(path) ? [path] : [...files.keys()].filter(k => k.startsWith(`${path}/`)).sort();
 
+const TABLE = { fn: 'fns', synth: 'synths', fx: 'fx' } as const;
+
 /** import 一つを実行し、名前を scope に加える */
-function bring(st, { files, get, scope, brought }) {
+function bring(
+  st: ImportSt,
+  { files, get, scope, brought }: { files: Files; get: Getter; scope: Scope; brought: Brought },
+): void {
   const { path, pathFrom, pathTo } = st;
+  const gives = (st.gives ??= []);
   st.paths = [];
   if (path === 'main') throw new LangError('main is the file that plays, so it cannot be imported', pathFrom, pathTo);
   const found = filesAt(files, path);
   if (!found.length) throw new LangError(`There is no file "${path}"${suggest(path, files.keys())}`, pathFrom, pathTo);
-  const mods = found.map(p => {
+  const mods = found.flatMap(p => {
     try {
-      return get(p);
+      return get(p) ?? [];
     } catch (e) {
       if (e instanceof LangError) {
         e.from = pathFrom;
@@ -168,8 +226,9 @@ function bring(st, { files, get, scope, brought }) {
     }
   });
   st.paths = found;
-  const add = (m, kind, name, at) => {
+  const add = (m: Module, kind: Kind, name: string, at: At) => {
     const def = m.own[kind].get(name);
+    if (!def) return;
     const key = `${kind} ${name}`;
     const was = brought.get(key);
     if (was && was.def !== def)
@@ -179,9 +238,10 @@ function bring(st, { files, get, scope, brought }) {
         at.to,
       );
     brought.set(key, { def, path: m.path });
-    st.gives.push({ kind, name, path: m.path, ...at });
+    gives.push({ kind, name, path: m.path, ...at });
+    const table = scope[TABLE[kind]] as Map<string, FnDef | Def | Broken>; // kind と def の種類はそろっている
     if (kind === 'synth' && def.broken) scope.broken.add(key);
-    else scope[TABLE[kind]].set(name, def);
+    else table.set(name, def);
   };
   if (!st.names) {
     for (const m of mods)
@@ -190,7 +250,7 @@ function bring(st, { files, get, scope, brought }) {
     return;
   }
   for (const n of st.names) {
-    const hits = mods.flatMap(m => DEFS.filter(kind => m.own[kind].has(n.v)).map(kind => [m, kind]));
+    const hits = mods.flatMap(m => DEFS.filter(kind => m.own[kind].has(n.v)).map((kind): [Module, Kind] => [m, kind]));
     if (!hits.length) {
       const all = mods.flatMap(m => DEFS.flatMap(k => [...m.own[k].keys()]));
       throw new LangError(
@@ -203,38 +263,41 @@ function bring(st, { files, get, scope, brought }) {
   }
 }
 
-const MEMO = new WeakMap();
+const MEMO = new WeakMap<Files, Modules>();
 let count = 0;
 /**
  * main 以外のファイルをすべて調べる。files は「場所 → 文字」の Map で、中身を書き換えずに使う(変わったら新しい Map を渡す)。
  * prev は前回の結果。誤りのある定義は、そこから引き継ぐ
  */
-export function link(files, prev = null) {
+export function link(files: Files, prev: Modules | null = null): Modules {
   const hit = MEMO.get(files);
   if (hit && (!prev || prev.id === hit.id || prev.id === hit.after)) return hit;
-  const made = new Map();
-  const open = [];
-  const get = path => {
-    if (made.has(path)) return made.get(path);
+  const made = new Modules();
+  const open: string[] = [];
+  const get = (path: string): Module | undefined => {
+    const known = made.get(path);
+    if (known) return known;
+    const src = files.get(path);
+    if (src === undefined) return undefined;
     if (open.includes(path))
       throw new LangError(
         `The files import each other in a circle: ${[...open.slice(open.indexOf(path)), path].join(' → ')}`,
         0,
       );
     open.push(path);
-    const src = files.get(path);
     const { statements, errors } = parse(src);
-    const mine = statements.filter(s => s.type === 'import' || DEFS.includes(s.type));
+    const mine: Statement[] = [];
     for (const s of statements)
-      if (!mine.includes(s))
+      if (s.type === 'import' || s.type === 'synth' || s.type === 'fn' || s.type === 'fx') mine.push(s);
+      else
         errors.push(
           new LangError(
             'Only main plays. This file can hold synth, fn, fx and import',
             s.from,
-            s.nameFrom === undefined ? s.from + (s.key ?? s.type).length : s.nameFrom + s.name.length,
+            'nameFrom' in s ? s.nameFrom + s.name.length : s.from + (s.type === 'set' ? s.key : s.type).length,
           ),
         );
-    const m = {
+    const m: Module = {
       path,
       src,
       statements: mine,
@@ -255,28 +318,30 @@ export function link(files, prev = null) {
   return made;
 }
 /** main だけのとき */
-export const NONE = new Map();
+export const NONE: Files = new Map();
 
 /** main から import をたどって届くファイル */
-export function reached(statements, modules, out = new Set()) {
-  for (const s of statements)
-    for (const p of s.paths ?? [])
-      if (!out.has(p) && modules.has(p)) {
+export function reached(statements: Statement[], modules: Modules, out = new Set<string>()): Set<string> {
+  for (const s of ofType(statements, 'import'))
+    for (const p of s.paths ?? []) {
+      const m = modules.get(p);
+      if (m && !out.has(p)) {
         out.add(p);
-        reached(modules.get(p).statements, modules, out);
+        reached(m.statements, modules, out);
       }
+    }
   return out;
 }
 
 /** 見つからなかった名前が、まだ取り込んでいないファイルにあれば、その場所を教える */
-export function pointOut(errors, modules, self = null) {
+export function pointOut(errors: LangError[], modules: Modules, self: string | null = null): void {
   if (modules.size)
     for (const e of errors) {
       const name = /^(?:No (?:transform, sound, fx or parameter|sound|function) named )?"(.+?)"/.exec(e.message)?.[1];
       if (!name || !/^No |is not defined/.test(e.message)) continue;
       const fns = /function|not defined/.test(e.message);
       const m = [...modules.values()].find(
-        x => x.path !== self && (fns ? ['fn'] : ['synth', 'fx']).some(k => x.own[k].has(name)),
+        x => x.path !== self && (fns ? (['fn'] as const) : (['synth', 'fx'] as const)).some(k => x.own[k].has(name)),
       );
       if (m) e.message = `"${name}" is in ${m.path}. To use it here, add the line: import ${m.path}`;
     }

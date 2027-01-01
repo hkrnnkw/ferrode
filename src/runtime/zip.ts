@@ -4,19 +4,20 @@ const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
   return n;
 });
-function crc32(data) {
+function crc32(data: Uint8Array): number {
   let c = 0xffffffff;
   for (let i = 0; i < data.length; i++) c = TABLE[(c ^ data[i]) & 255] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** @param {string} name 英数字の名前 @param {Uint8Array} data @returns {Uint8Array[]} つなげると ZIP になる断片 */
-export function zipOne(name, data, when = new Date()) {
+/** name は英数字の名前。つなげると ZIP になる断片を返す */
+export function zipOne(name: string, data: Uint8Array<ArrayBuffer>, when = new Date()): Uint8Array<ArrayBuffer>[] {
   const label = new TextEncoder().encode(name);
   const crc = crc32(data);
   const time = (when.getHours() << 11) | (when.getMinutes() << 5) | (when.getSeconds() >> 1);
   const date = ((when.getFullYear() - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
-  const pack = fields => {
+  type Field = [size: 2 | 4, value: number];
+  const pack = (fields: Field[]) => {
     const v = new DataView(new ArrayBuffer(fields.reduce((n, [size]) => n + size, 0)));
     let o = 0;
     for (const [size, x] of fields) {
@@ -26,7 +27,7 @@ export function zipOne(name, data, when = new Date()) {
     }
     return new Uint8Array(v.buffer);
   };
-  const about = [
+  const about: Field[] = [
     [2, 20],
     [2, 0],
     [2, 0],

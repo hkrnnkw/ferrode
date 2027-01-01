@@ -2,15 +2,31 @@
 
 import { Engine } from '../dsp/engine.ts';
 import { BLOCK } from '../dsp/synth.ts';
+import type { OnBroken } from '../dsp/protocol.ts';
+import type { Program } from '../lang/program.ts';
 import { Transport } from './transport.ts';
+
+export interface Stereo {
+  left: Float32Array;
+  right: Float32Array;
+}
+interface Options {
+  bars: number;
+  sampleRate?: number;
+  /** 曲の後に残す秒数。省くと、余韻が消えるまで(2〜12 秒)待つ */
+  tail?: number | null;
+  onBroken?: OnBroken | null;
+}
 
 const LONGEST = 12; // 余韻を待つ秒数の上限
 
 /**
- * tail は曲の後に残す秒数。省くと、余韻が消えるまで(2〜12 秒)待つ。
  * 少しずつ計算する。yield のたびに進み具合(0〜1)を返し、最後に { left, right } を返す
  */
-export function* renderSteps(program, { bars, sampleRate = 48000, tail = null, onBroken = null }) {
+export function* renderSteps(
+  program: Program,
+  { bars, sampleRate = 48000, tail = null, onBroken = null }: Options,
+): Generator<number, Stereo, void> {
   const engine = new Engine(sampleRate);
   const transport = new Transport(program, sampleRate);
   engine.onBroken = onBroken;
@@ -45,7 +61,7 @@ export function* renderSteps(program, { bars, sampleRate = 48000, tail = null, o
   return end === total ? { left, right } : { left: left.slice(0, end), right: right.slice(0, end) };
 }
 
-export function render(program, options) {
+export function render(program: Program, options: Options): Stereo {
   const it = renderSteps(program, options);
   for (;;) {
     const s = it.next();
@@ -54,11 +70,11 @@ export function render(program, options) {
 }
 
 /** 16bit ステレオの WAV */
-export function encodeWav({ left, right }, sampleRate = 48000) {
+export function encodeWav({ left, right }: Stereo, sampleRate = 48000): Uint8Array<ArrayBuffer> {
   const n = left.length;
   const buf = new ArrayBuffer(44 + n * 4);
   const v = new DataView(buf);
-  const text = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  const text = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   text(0, 'RIFF');
   v.setUint32(4, 36 + n * 4, true);
   text(8, 'WAVEfmt ');

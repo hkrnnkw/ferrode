@@ -2,12 +2,14 @@
 
 import * as P from '../core/pattern.ts';
 import { build } from './build.ts';
-import { BUILTIN, define, link, NONE, pointOut, reached } from './modules.ts';
+import { type Files, type Modules, BUILTIN, define, link, NONE, pointOut, reached } from './modules.ts';
 import { parse, LangError, suggest } from './parser.ts';
 import { Program } from './program.ts';
-import { sortRoutes } from './route.ts';
+import type { Route, Track } from './program.ts';
+import { type SharedCx, type TrackCx, sortRoutes } from './route.ts';
 import { parseScale } from './scales.ts';
 import { applyStages, seedOf } from './stages.ts';
+import { type SceneSt, type Setting, type SetSt, type SongSt, type Statement, type TrackSt, ofType } from './syntax.ts';
 
 export { PARAMS } from './modules.ts';
 export { degreeToMidi, parseScale, SCALES } from './scales.ts';
@@ -16,15 +18,21 @@ export const builtinSynths = BUILTIN.synths;
 export const builtinFns = BUILTIN.fns;
 export const builtinFx = BUILTIN.fx;
 
+export interface Compiled {
+  program: Program;
+  errors: LangError[];
+  statements: Statement[];
+  modules: Modules;
+}
+
 /**
  * ソースを Program にする。誤りのある文だけは前回(prev)の内容を引き継ぐので、
  * 演奏中に書き損じても音は止まらない。
  * files は main のほかのファイル(場所 → 文字)。import されているものの誤りも errors に入り、file に場所が付く
- * @returns {{ program: Program, errors: LangError[], statements: object[], modules: Map }}
  */
-export function compile(src, prev = null, files = NONE) {
+export function compile(src: string, prev: Program | null = null, files: Files = NONE): Compiled {
   const { statements, errors } = parse(src);
-  const of = type => statements.filter(s => s.type === type);
+  const of = <T extends Statement['type']>(type: T) => ofType(statements, type);
   const modules = link(files, prev?.modules);
   const pg = new Program();
   const defined = define({ statements, errors, prev, get: p => modules.get(p), files });
@@ -35,11 +43,11 @@ export function compile(src, prev = null, files = NONE) {
 
   const tracks = of('track');
   const trackNames = new Set([...tracks.map(t => t.name), ...[...failed].filter(f => !/^(synth|fn|fx) /.test(f))]);
-  const buses = new Set([
+  const buses = new Set<string>([
     ...tracks.filter(isBus).map(t => t.name),
     ...[...failed].filter(n => prev?.tracks.get(n)?.bus),
   ]);
-  const cx = { broken, synths, params, fx, trackNames, buses };
+  const cx: SharedCx = { broken, synths, params, fx, trackNames, buses };
   for (const st of tracks)
     attempt(st.name, () => {
       if (pg.tracks.has(st.name))
@@ -56,10 +64,11 @@ export function compile(src, prev = null, files = NONE) {
   }
   // 画面の並びが書き損じで入れ替わらないよう、ソースの順にそろえる
   const order = new Map([
-    ...errors.filter(e => e.owner).map(e => [e.owner, e.from]),
-    ...tracks.map(t => [t.name, t.from]),
+    ...errors.flatMap((e): [string, number][] => (e.owner ? [[e.owner, e.from]] : [])),
+    ...tracks.map((t): [string, number] => [t.name, t.from]),
   ]);
-  pg.tracks = new Map([...pg.tracks].sort((a, b) => order.get(a[0]) - order.get(b[0])));
+  const place = (name: string) => order.get(name) ?? NaN;
+  pg.tracks = new Map([...pg.tracks].sort((a, b) => place(a[0]) - place(b[0])));
   attempt(null, () => sortRoutes(pg));
   pg.anySolo = [...pg.tracks.values()].some(t => t.solo);
 
@@ -69,19 +78,19 @@ export function compile(src, prev = null, files = NONE) {
 
   errors.sort((a, b) => a.from - b.from);
   pointOut(errors, modules);
-  for (const p of reached(statements, modules)) errors.push(...modules.get(p).errors);
+  for (const p of reached(statements, modules)) errors.push(...(modules.get(p)?.errors ?? []));
   return { program: pg, errors, statements, modules };
 }
 
 /** 「名前: in」で始まる行か */
-const isBus = ({ head }) =>
+const isBus = ({ head }: TrackSt) =>
   head.k === 'seq' && head.items.length === 1 && head.items[0].node.k === 'word' && head.items[0].node.v === 'in';
 
-function makeTrack(st, shared) {
+function makeTrack(st: TrackSt, shared: SharedCx): Track {
   const { name, mute, solo } = st;
   let k = seedOf(name);
-  const route = { fx: [], sends: [], to: null, level: 1, duck: null };
-  const cx = { ...shared, name, seed: () => k++, route };
+  const route: Route = { fx: [], sends: [], to: null, level: 1, duck: null };
+  const cx: TrackCx = { ...shared, name, seed: () => k++, route };
   const bus = isBus(st);
   if (bus && solo)
     throw new LangError('A bus cannot be soloed. Put ! on the tracks that feed it', st.from, st.nameFrom);
@@ -90,8 +99,8 @@ function makeTrack(st, shared) {
 }
 
 /** scene で鳴るトラックの名前。左から順に、足したり(名前)外したり(-名前)する */
-function membersOf(st, trackNames, buses) {
-  const set = new Set();
+function membersOf(st: SceneSt, trackNames: Set<string>, buses: Set<string>): Set<string> {
+  const set = new Set<string>();
   for (const it of st.items) {
     const names = it.v === 'all' ? [...trackNames] : [it.v];
     if (it.v !== 'all' && !trackNames.has(it.v))
@@ -107,8 +116,8 @@ function membersOf(st, trackNames, buses) {
   return set;
 }
 
-function applySong(pg, song) {
-  const items = song.body.items.map(({ node, w }) => {
+function applySong(pg: Program, song: SongSt): void {
+  const items = song.body.items.map(({ node, w }): [P.Pattern<string>, number] => {
     if (node.k !== 'word')
       throw new LangError(
         'song only takes scene names. Give the length in bars: intro@4',
@@ -124,9 +133,9 @@ function applySong(pg, song) {
 }
 
 /** tempo・meter・scale など、曲全体の設定 */
-function applySetting(pg, { key, args }) {
+function applySetting(pg: Program, { key, args }: SetSt): void {
   const [a, b] = args;
-  const num = (x, lo, hi, what) => {
+  const num = (x: Setting | undefined, lo: number, hi: number, what: string) => {
     if (typeof x?.v !== 'number')
       throw new LangError(`${what} must be a number`, x?.from ?? args[0].from, x?.to ?? args[0].to);
     const v = x.v / (x.den ?? 1);
@@ -141,5 +150,5 @@ function applySetting(pg, { key, args }) {
   else if (key === 'master') pg.master = num(a, 0, 1.5, 'The master volume');
   else if (key === 'echo')
     pg.echo = { time: num(a, 0.001, 2, 'The echo time'), feedback: b ? num(b, 0, 0.95, 'The echo repeat') : 0.45 };
-  else if (key === 'scale') pg.scale = parseScale({ ...a, v: String(a.v) }, b);
+  else if (key === 'scale') pg.scale = parseScale({ ...a, v: String(a.v) }, b && { ...b, v: String(b.v) });
 }

@@ -1,14 +1,20 @@
 // 言葉の説明の札と、その言葉が書かれている所
 
-import { FUNCS } from '../dsp/synth.ts';
-import { contents } from './analyze.ts';
+import { isPart, PARTS } from '../dsp/parts.ts';
+import { type Analysis, contents } from './analyze.ts';
 import { soundsOf, usesPitch } from './lint.ts';
 import { DEFS, filesAt } from './modules.ts';
 import { noteToMidi } from './parser.ts';
 import {
+  type Definition,
+  type Line,
+  type Place,
+  type Token,
+  type TrackLine,
   countWords,
   definition,
   EXPR_TOKEN,
+  isTrack,
   PATH_TOKEN,
   statementAt,
   tokenAt,
@@ -16,7 +22,9 @@ import {
   trackPlace,
 } from './place.ts';
 import { degreeToMidi, parseScale, SCALES } from './scales.ts';
+import { type Kind, type Word, ofType } from './syntax.ts';
 import {
+  type Entry,
   AMBIENT_WORDS,
   ARG_WORDS,
   ARP_WORDS,
@@ -30,20 +38,40 @@ import {
   STAGE_WORDS,
 } from './words.ts';
 
+/** 言葉の説明の札 */
+export interface Card {
+  kind: string;
+  title: string;
+  text: string;
+  args?: { name: string; value: number | undefined; text: string }[];
+  example?: string;
+  note?: string;
+  /** いま書いている引数の名前 */
+  at?: string;
+}
+/** 札と、その言葉の範囲 */
+export type Described = Card & { from: number; to: number };
+type Params = readonly { name: string; value?: string | number | undefined }[];
+
 const has = Object.hasOwn;
+const isKind = (s: string | undefined): s is Kind => DEFS.some(k => k === s);
+const trackSt = (a: Analysis, name: string) => ofType(a.statements, 'track').find(s => s.name === name);
 
 const NOTES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
-const noteName = midi => `${NOTES[((Math.round(midi) % 12) + 12) % 12]}${Math.floor(Math.round(midi) / 12) - 1}`;
-const hz = midi => `${(440 * 2 ** ((midi - 69) / 12)).toFixed(1)} Hz`;
-export const signature = (name, params) =>
+const noteName = (midi: number) =>
+  `${NOTES[((Math.round(midi) % 12) + 12) % 12]}${Math.floor(Math.round(midi) / 12) - 1}`;
+const hz = (midi: number) => `${(440 * 2 ** ((midi - 69) / 12)).toFixed(1)} Hz`;
+export const signature = (name: string, params: Params): string =>
   params.length
     ? `${name}(${params.map(p => (p.value === undefined ? p.name : `${p.name}=${p.value}`)).join(', ')})`
     : name;
-export const funcParams = name => FUNCS[name].params.map(([n, value]) => ({ name: n, value }));
+/** 組み込みの関数の引数 */
+export const funcParams = (name: string): { name: string; value: number | undefined }[] =>
+  isPart(name) ? PARTS[name].params.map(([n, value]) => ({ name: n, value })) : [];
 
-const card = (kind, [title, text, example]) => ({ kind, title, text, example });
+const card = (kind: string, [title, text, example]: Entry): Card => ({ kind, title, text, example });
 /** 音色・fx・部品 */
-function defCard(a, type, name) {
+function defCard(a: Analysis, type: Kind, name: string): Card | null {
   const d = a.words[type].get(name);
   if (!d) return null;
   const kind = { synth: 'sound', fx: 'effect', fn: 'function' }[type];
@@ -58,21 +86,21 @@ function defCard(a, type, name) {
     note: d.doc && d.line ? where : '',
   };
 }
-function argCard(a, type, owner, name) {
-  const p = a.words[type]?.get(owner)?.params.find(q => q.name === name);
-  return (
-    p && {
-      kind: `argument of ${owner}`,
-      title: `${name}=${p.value}`,
-      text: `${ARG_WORDS[name] ?? 'Used inside the expression'}. Defaults to ${p.value}`,
-    }
-  );
+function argCard(a: Analysis, type: Kind, owner: string, name: string): Card | null {
+  const p = a.words[type].get(owner)?.params.find(q => q.name === name);
+  return p
+    ? {
+        kind: `argument of ${owner}`,
+        title: `${name}=${p.value}`,
+        text: `${ARG_WORDS[name] ?? 'Used inside the expression'}. Defaults to ${p.value}`,
+      }
+    : null;
 }
-export function trackCard(a, name) {
-  const st = a.statements.find(s => s.type === 'track' && s.name === name);
+export function trackCard(a: Analysis, name: string): Card | null {
+  const st = trackSt(a, name);
   const t = a.program.tracks.get(name);
   if (!t) return null;
-  const line = st ? a.src.slice(st.from, st.end).split('\n')[0].trim() : '';
+  const line = st ? a.src.slice(st.from, st.to).split('\n')[0].trim() : '';
   const state = t.mute
     ? 'Muted. Remove the - at the start to hear it'
     : t.solo
@@ -88,7 +116,7 @@ export function trackCard(a, name) {
   };
 }
 /** 「| 名前」の説明。compile と同じ順で名前を探す */
-function stageCard(a, name, sounds = []) {
+function stageCard(a: Analysis, name: string, sounds: Iterable<string> = []): Card | null {
   if (has(STAGE_WORDS, name)) return card('transform', STAGE_WORDS[name]);
   if (has(PARAM_WORDS, name)) return card('parameter', PARAM_WORDS[name]);
   if (a.program.params.has(name)) {
@@ -106,20 +134,20 @@ function stageCard(a, name, sounds = []) {
 }
 
 /** この行が鳴らす音色。書きかけで読めない行は、文字から見当を付ける */
-export function soundsAt(a, st) {
-  const t = a.statements.find(s => s.type === 'track' && s.name === st.name);
+export function soundsAt(a: Analysis, st: TrackLine): Set<string> {
+  const t = trackSt(a, st.name);
   if (t) return soundsOf(t, a.program);
-  const known = re =>
+  const known = (re: RegExp) =>
     [...a.src.slice(st.body, st.end).matchAll(re)].map(m => m[1]).filter(n => a.program.synths.has(n));
   const staged = known(/\|\s*([\p{L}_][\p{L}\p{N}_]*)/gu);
   return new Set(staged.length ? staged.slice(-1) : known(/([\p{L}_][\p{L}\p{N}_]*)/gu));
 }
 
 /** 並びの中の数字が、どの高さになるか */
-function degreeCard(a, st, text) {
-  const t = a.statements.find(s => s.type === 'track' && s.name === st.name);
+function degreeCard(a: Analysis, st: TrackLine, text: string): Card {
+  const t = trackSt(a, st.name);
   const sounds = soundsAt(a, st);
-  const defs = [...sounds].map(n => a.program.synths.get(n)).filter(Boolean);
+  const defs = [...sounds].flatMap(n => a.program.synths.get(n) ?? []);
   if (defs.length && !defs.some(usesPitch))
     return {
       kind: 'pattern',
@@ -130,7 +158,7 @@ function degreeCard(a, st, text) {
   const own = t?.stages.findLast(s => s.name === 'scale');
   if (own)
     try {
-      scale = parseScale(own.args[0], own.args[1]);
+      scale = parseScale(own.args[0] as Word, own.args[1] as Word | undefined);
     } catch {
       /* 誤りは別に知らせている */
     }
@@ -145,32 +173,38 @@ function degreeCard(a, st, text) {
   };
 }
 
-/** pos の文字が何を意味するか。{ from, to, kind, title, text, args?, example?, note?, at? } か null */
-export function describe(a, pos) {
+/** pos の文字が何を意味するか */
+export function describe(a: Analysis, pos: number): Described | null {
   const { src } = a;
   const st = statementAt(src, pos);
-  if (st.kind === 'comment' || st.from === undefined) return null;
+  if (!st) return null;
   if (st.word === 'import') return describeImport(a, st, pos);
-  const expr = DEFS.includes(st.word);
+  const expr = isKind(st.word);
   const tk = tokenAt(src, st.from, st.end, pos, expr ? EXPR_TOKEN : TRACK_TOKEN);
   if (!tk) return null;
-  const c = st.kind === 'track' ? describeTrack(a, st, tk) : expr ? describeExpr(a, st, tk) : describeLine(a, st, tk);
+  const c = isTrack(st)
+    ? describeTrack(a, st, tk)
+    : isKind(st.word)
+      ? describeExpr(a, { ...st, word: st.word }, tk)
+      : describeLine(a, st, tk);
   return c ? { from: tk.from, to: tk.to, ...c } : null;
 }
 
 /** import の行。ファイルの上では、その中身を見せる */
-function describeImport(a, st, pos) {
+function describeImport(a: Analysis, st: Place, pos: number): Described | null {
   const tk = tokenAt(a.src, st.from, st.end, pos, PATH_TOKEN);
   if (!tk) return null;
   const c =
     tk.from === st.from || (tk.text === 'from' && /\s\S/.test(a.src.slice(tk.to, st.end)))
       ? card('statement', KEYWORDS.import)
-      : a.statements.find(s => s.from === st.from)?.names?.some(n => n.from === tk.from)
-        ? DEFS.map(k => defCard(a, k, tk.text)).find(Boolean)
+      : ofType(a.statements, 'import')
+            .find(s => s.from === st.from)
+            ?.names?.some(n => n.from === tk.from)
+        ? (DEFS.map(k => defCard(a, k, tk.text)).find(c => c !== null) ?? null)
         : fileCard(a, tk.text);
   return c ? { from: tk.from, to: tk.to, ...c } : null;
 }
-function fileCard(a, path) {
+function fileCard(a: Analysis, path: string): Card | null {
   const at = filesAt(a.files, path);
   const list = contents(a, path);
   if (!at.length) return null;
@@ -182,7 +216,7 @@ function fileCard(a, path) {
   };
 }
 
-function describeTrack(a, st, tk) {
+function describeTrack(a: Analysis, st: TrackLine, tk: Token): Card | null {
   const { src } = a;
   if (tk.from < st.body) {
     if (tk.text === '-') return { kind: 'symbol', title: '-', text: 'Mute this track' };
@@ -191,53 +225,52 @@ function describeTrack(a, st, tk) {
   }
   if (tk.text === '_') tk.type = 'mark';
   const f = trackPlace(src, st.body, tk.from);
-  if (tk.type === 'mark' || (f.place === 'head' && (tk.type === 'grid' || /^[xX]$/.test(tk.text))))
-    return markCard(tk, f);
+  if (tk.type === 'mark' || (f.place === 'head' && (tk.type === 'grid' || /^[xX]$/.test(tk.text)))) return markCard(tk);
   if (f.place === 'name') return stageCard(a, tk.text, soundsAt(a, st));
-  const type = f.stage && a.words.synth.has(f.stage) ? 'synth' : 'fx';
-  if (tk.type === 'name' && f.place === 'arg' && src[tk.to] === '=') return argCard(a, type, f.stage, tk.text);
+  const stage = f.stage ?? '';
+  const type = a.words.synth.has(stage) ? 'synth' : 'fx';
+  if (tk.type === 'name' && f.place === 'arg' && src[tk.to] === '=') return argCard(a, type, stage, tk.text);
   if (has(SIGNAL_WORDS, tk.text)) return card('moving value', SIGNAL_WORDS[tk.text]);
   if (f.place === 'head') {
     if (tk.type === 'note') {
-      const m = /(.)([#b]?)(-?\d)/.exec(tk.text);
-      const midi = noteToMidi(m[1], m[2], m[3]);
+      const [, letter, mark, octave] = /(.)([#b]?)(-?\d)/.exec(tk.text) ?? [];
+      const midi = noteToMidi(letter, mark, octave);
       return { kind: 'note', title: tk.text, text: hz(midi), note: 'Plays at this pitch whatever the scale' };
     }
     if (tk.type === 'num')
       return /[*/@!?(]/.test(src[tk.from - 1])
-        ? markCard({ ...tk, text: src[tk.from - 1] }, f)
+        ? markCard({ ...tk, text: src[tk.from - 1] })
         : degreeCard(a, st, tk.text);
     if (tk.text === 'in') return { kind: 'bus', title: 'in', text: 'Sound sent from other tracks' };
     return defCard(a, 'synth', tk.text);
   }
-  if (tk.type === 'grid' || /^[xX]$/.test(tk.text)) return markCard(tk, f);
+  if (tk.type === 'grid' || /^[xX]$/.test(tk.text)) return markCard(tk);
   if (tk.type === 'name') {
-    if (['duck', 'send', 'to'].includes(f.stage)) return trackCard(a, tk.text);
+    if (['duck', 'send', 'to'].includes(stage)) return trackCard(a, tk.text);
     if (f.stage === 'scale') return scaleCard(tk.text, f.words);
     if (f.stage === 'arp')
       return has(ARP_WORDS, tk.text) ? { kind: 'arp order', title: tk.text, text: ARP_WORDS[tk.text] } : null;
     return null;
   }
-  if (f.value && src.slice(0, tk.from).trimEnd().endsWith('=')) return argCard(a, type, f.stage, f.value);
-  return stageCard(a, f.stage, soundsAt(a, st)); // 値の上では、何の値かを見せる
+  if (f.value && src.slice(0, tk.from).trimEnd().endsWith('=')) return argCard(a, type, stage, f.value);
+  return stageCard(a, stage, soundsAt(a, st)); // 値の上では、何の値かを見せる
 }
 
-function markCard(tk) {
-  const key =
-    tk.type === 'grid' || /^[xX]$/.test(tk.text)
-      ? 'x'
-      : ({ ']': '[', '>': '<', '}': '{', ')': '(' }[tk.text] ?? tk.text);
+const OPENING: Record<string, string> = { ']': '[', '>': '<', '}': '{', ')': '(' };
+const PAIRED: Record<string, string> = { '[': '[ ]', '<': '< >', '{': '{ }', '(': '( )' };
+function markCard(tk: Token): Card | null {
+  const key = tk.type === 'grid' || /^[xX]$/.test(tk.text) ? 'x' : (OPENING[tk.text] ?? tk.text);
   if (tk.text === '..') return { kind: 'symbol', title: '0..7', text: 'The numbers from 0 up to 7' };
   const m = MARKS.find(([k]) => k === key);
   if (!m) return null;
   return {
     kind: key === 'x' ? 'rhythm' : 'symbol',
-    title: key === 'x' ? tk.text : ({ '[': '[ ]', '<': '< >', '{': '{ }', '(': '( )' }[key] ?? key),
+    title: key === 'x' ? tk.text : (PAIRED[key] ?? key),
     text: m[1],
     example: m[2],
   };
 }
-const scaleCard = (name, index) =>
+const scaleCard = (name: string, index: number): Card | null =>
   index === 0
     ? { kind: 'root', title: name, text: 'Degree 0 of the scale' }
     : has(SCALE_WORDS, name)
@@ -245,7 +278,7 @@ const scaleCard = (name, index) =>
       : null;
 
 /** 設定・scene・song の行 */
-function describeLine(a, st, tk) {
+function describeLine(a: Analysis, st: Line, tk: Token): Card | null {
   if (tk.from === st.from)
     return has(SETTING_WORDS, tk.text)
       ? card('setting', SETTING_WORDS[tk.text])
@@ -270,7 +303,7 @@ function describeLine(a, st, tk) {
 }
 
 /** synth・fn・fx の式 */
-function describeExpr(a, st, tk) {
+function describeExpr(a: Analysis, st: Place & { word: Kind }, tk: Token): Card | null {
   if (tk.from === st.from) return card('statement', KEYWORDS[tk.text]);
   const d = definition(a.src, st);
   if (!d) return null;
@@ -293,20 +326,20 @@ function describeExpr(a, st, tk) {
   if (has(AMBIENT_WORDS, tk.text)) return { kind: 'value', title: tk.text, text: AMBIENT_WORDS[tk.text] };
   return funcCard(a, tk.text);
 }
-const localCard = (type, p) => ({
+const localCard = (type: Kind, p: Params[number]): Card => ({
   kind: 'argument',
   title: p.value === undefined ? p.name : `${p.name}=${p.value}`,
   text: ARG_WORDS[p.name] ?? (type === 'fn' ? 'Passed in to this function' : 'Can be changed where it is used'),
 });
-const funcCard = (a, name) =>
+const funcCard = (a: Analysis, name: string): Card | null =>
   a.words.fn.has(name)
     ? defCard(a, 'fn', name)
-    : has(FUNCS, name)
+    : isPart(name)
       ? { kind: 'built-in', title: signature(name, funcParams(name)), text: FUNC_WORDS[name] }
       : null;
 
 /** 式の数字が、どの関数の何番目の引数か */
-function callCard(a, d, pos) {
+function callCard(a: Analysis, d: Definition, pos: number): Card | null {
   let depth = 0;
   let index = 0;
   for (let i = pos - 1; i >= d.body; i--) {
@@ -321,7 +354,7 @@ function callCard(a, d, pos) {
         continue;
       } // ただの括弧なら、その外側を見る
       const c2 = funcCard(a, m[2]);
-      const params = a.words.fn.get(m[2])?.params ?? (has(FUNCS, m[2]) ? funcParams(m[2]) : []);
+      const params = a.words.fn.get(m[2])?.params ?? funcParams(m[2]);
       return c2 && { ...c2, at: params[index + (m[1] ? 1 : 0)]?.name };
     }
   }
@@ -329,25 +362,25 @@ function callCard(a, d, pos) {
 }
 
 /** pos の言葉が書かれている所。{ file, from, to } か null。file が null なら main */
-export function origin(a, pos) {
+export function origin(a: Analysis, pos: number): { file: string | null; from: number; to: number } | null {
   const st = statementAt(a.src, pos);
-  if (st.kind === 'comment' || st.from === undefined) return null;
+  if (!st) return null;
   const tk = tokenAt(
     a.src,
     st.from,
     st.end,
     pos,
-    st.word === 'import' ? PATH_TOKEN : DEFS.includes(st.word) ? EXPR_TOKEN : TRACK_TOKEN,
+    st.word === 'import' ? PATH_TOKEN : isKind(st.word) ? EXPR_TOKEN : TRACK_TOKEN,
   );
   if (!tk) return null;
   if (st.word === 'import' && tk.from !== st.from) {
     const p = filesAt(a.files, tk.text)[0];
     if (p) return { file: p, from: 0, to: 0 };
   }
-  if (st.kind === 'track' && tk.from < st.body) return null;
-  const order = DEFS.includes(st.word) ? ['fn'] : ['synth', 'fx', 'fn'];
+  if (isTrack(st) && tk.from < st.body) return null;
+  const order: Kind[] = isKind(st.word) ? ['fn'] : ['synth', 'fx', 'fn'];
   const d = order.map(k => a.words[k].get(tk.text)).find(x => x?.line);
   if (d && (tk.type === 'name' || st.word === 'import')) return { file: d.file, from: d.from, to: d.to };
-  const t = !DEFS.includes(st.word) && a.statements.find(s => s.type === 'track' && s.name === tk.text);
+  const t = isKind(st.word) ? undefined : trackSt(a, tk.text);
   return t ? { file: null, from: t.nameFrom, to: t.nameFrom + t.name.length } : null;
 }

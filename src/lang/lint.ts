@@ -2,26 +2,56 @@
 // エンジンの実際の動きに合わせて判定し、確かに効かないものだけを知らせる。
 
 import { F } from '../core/fraction.ts';
+import type { Def, Expr } from '../dsp/protocol.ts';
+import type { Compiled } from './compile.ts';
+import type { Module } from './modules.ts';
 import { STAGES } from './parser.ts';
+import type { Program } from './program.ts';
+import {
+  type Arg,
+  type DefSt,
+  type Given,
+  type Node,
+  type OtherPart,
+  type RawExpr,
+  type Stage,
+  type Statement,
+  type TrackSt,
+  type Word,
+  ofType,
+} from './syntax.ts';
+
+export interface Warning {
+  message: string;
+  from: number;
+  to: number;
+  /** main のほかのファイルなら、その場所 */
+  file?: string;
+}
+type Warn = (message: string, from: number, to: number) => void;
+/** 並びの中の、それ以上分かれないもの */
+type Leaf = Extract<Node, { k: 'rest' | 'hit' | 'num' | 'note' | 'word' | 'signal' }>;
 
 const COMMON = ['gain', 'pan', 'len', 'lpf', 'res', 'hpf', 'drive', 'crush', 'room', 'echo', 'glide'];
 const BARS = 16; // 鳴るかどうかを確かめる小節数
 
 /** 並びの中の葉(数・音名・x・音色名)を集める。くり返しの回数などの数は含めない */
-export function leaves(n, out = []) {
-  if (!n) return out;
-  if (n.items) for (const i of n.items) leaves(i.node ?? i, out);
-  else if (n.body) leaves(n.body, out);
-  else if (n.node) leaves(n.node, out);
+export function leaves(n: Arg | undefined, out: Leaf[] = []): Leaf[] {
+  if (!n || n.k === 'chain' || n.k === 'part') return out;
+  if (n.k === 'seq') for (const i of n.items) leaves(i.node, out);
+  else if (n.k === 'stack') for (const i of n.items) leaves(i, out);
+  else if ('body' in n) leaves(n.body, out);
+  else if ('node' in n) leaves(n.node, out);
   else out.push(n);
   return out;
 }
 
 /** 動かない一つの数なら、その値 */
-const fixed = n => (n?.k === 'num' ? n.v : n?.k === 'seq' && n.items.length === 1 ? fixed(n.items[0].node) : undefined);
+const fixed = (n: Arg | undefined): number | undefined =>
+  n?.k === 'num' ? n.v : n?.k === 'seq' && n.items.length === 1 ? fixed(n.items[0].node) : undefined;
 
 /** 入れ子の変換も含めて、書かれた順に [変換, 深さ] を並べる。中の変換は、それを含む変換より先に来る */
-function flat(stages, depth = 0, out = []) {
+function flat(stages: Stage[], depth = 0, out: [Stage, number][] = []): [Stage, number][] {
   for (const s of stages) {
     for (const a of s.args) if (a.k === 'chain') flat(a.stages, depth + 1, out);
     out.push([s, depth]);
@@ -29,7 +59,7 @@ function flat(stages, depth = 0, out = []) {
   return out;
 }
 
-const kindOf = (name, pg) =>
+const kindOf = (name: string, pg: Program) =>
   Object.hasOwn(STAGES, name)
     ? 'stage'
     : pg.params.has(name)
@@ -41,12 +71,10 @@ const kindOf = (name, pg) =>
           : null;
 
 /** トラックが鳴らしうる音色の名前 */
-export function soundsOf(st, pg) {
+export function soundsOf(st: TrackSt | OtherPart, pg: Program): Set<string> {
   const top = st.stages.findLastIndex(s => kindOf(s.name, pg) === 'synth');
   const out = new Set(
-    st.stages
-      .slice(Math.max(0, top))
-      .flatMap(s => s.args.filter(a => a.k === 'part').flatMap(a => [...soundsOf(a, pg)])),
+    st.stages.slice(Math.max(0, top)).flatMap(s => s.args.flatMap(a => (a.k === 'part' ? [...soundsOf(a, pg)] : []))),
   );
   for (const n of flat(st.stages.slice(Math.max(0, top)))
     .filter(([s]) => kindOf(s.name, pg) === 'synth')
@@ -60,7 +88,7 @@ export function soundsOf(st, pg) {
 }
 
 /** 解決済みの式が name を読むか。引数や途中の名前に隠されていれば別物 */
-function reads(e, name) {
+function reads(e: Expr, name: string): boolean {
   switch (e.op) {
     case 'num':
       return false;
@@ -78,26 +106,30 @@ function reads(e, name) {
       return e.args.some(a => reads(a, name));
   }
 }
-const pitched = new WeakMap();
+const pitched = new WeakMap<Def, boolean>();
 /** 音の高さを使う音色か(bd や hh は使わない) */
-export function usesPitch(def) {
-  if (!def?.body) return true;
-  if (!pitched.has(def)) pitched.set(def, !def.params.some(p => p.name === 'freq') && reads(def.body.body, 'freq'));
-  return pitched.get(def);
+export function usesPitch(def: Def): boolean {
+  let uses = pitched.get(def);
+  if (uses === undefined) {
+    uses = !def.params.some(p => p.name === 'freq') && reads(def.body.body, 'freq');
+    pitched.set(def, uses);
+  }
+  return uses;
 }
 
 /** 解決前の式に出てくる名前 */
-function namesIn(e, out = new Set()) {
-  if (e.v !== undefined && e.op !== 'num') out.add(e.v);
-  for (const b of e.binds ?? []) namesIn(b.expr, out);
-  if (e.body) namesIn(e.body, out);
-  for (const a of e.args ?? []) namesIn(a, out);
+export function namesIn(e: RawExpr, out = new Set<string>()): Set<string> {
+  if (e.op === 'name' || e.op === 'call') out.add(e.v);
+  if (e.op === 'let') {
+    for (const b of e.binds) namesIn(b.expr, out);
+    namesIn(e.body, out);
+  } else if ('args' in e) for (const a of e.args) namesIn(a, out);
   return out;
 }
 
 const NOTHING = 'changes nothing';
 /** 動かない数を渡したときに、効かないか音が消える値 */
-const CONSTANT = {
+const CONSTANT: Record<string, (v: number) => string | false> = {
   fast: v => (v <= 0 ? 'Zero or less makes no sound' : v === 1 && `A factor of 1 ${NOTHING}`),
   slow: v => (v <= 0 ? 'Zero or less makes no sound' : v === 1 && `A factor of 1 ${NOTHING}`),
   ply: v => Math.round(v) <= 1 && `Playing it once ${NOTHING}`,
@@ -117,16 +149,24 @@ const CONSTANT = {
   gain: v => v <= 0 && 'The volume is 0, so it is silent',
   level: v => v <= 0 && 'The volume is 0, so it is silent',
 };
-const RANGE = { pan: [-1, 1], tilt: [-1, 1], density: [-1, 1], res: [0, 1], crush: [0, 1] };
+const RANGE: Record<string, [number, number]> = {
+  pan: [-1, 1],
+  tilt: [-1, 1],
+  density: [-1, 1],
+  res: [0, 1],
+  crush: [0, 1],
+};
+
+const isDef = (s: Statement): s is DefSt => s.type === 'synth' || s.type === 'fn' || s.type === 'fx';
 
 /** 定義の中の、使われていない引数や名前。names に、式に出てきた名前を集めて返す */
-function lintDefs(statements, warn, used) {
+function lintDefs(statements: Statement[], warn: Warn, used: Set<string>): void {
   for (const st of statements)
-    if (['synth', 'fn', 'fx'].includes(st.type)) {
+    if (isDef(st)) {
       const names = namesIn(st.body);
       for (const p of st.params)
         if (!names.has(p.name)) warn(`The argument ${p.name} is never used in the expression`, p.from, p.to);
-      for (const b of st.body.binds ?? [])
+      for (const b of st.body.op === 'let' ? st.body.binds : [])
         if (!names.has(b.name)) warn(`"${b.name}" is never used after it is computed`, b.from, b.to);
       if (st.type === 'fx' && !names.has('in'))
         warn('There is no in here, so the incoming sound is thrown away', st.nameFrom, st.nameTo);
@@ -134,11 +174,11 @@ function lintDefs(statements, warn, used) {
     }
 }
 /** 取り込んだのに使っていないものと、自分の定義に隠れているもの */
-function lintImports(statements, warn, used) {
-  const own = new Set(statements.filter(s => s.body && s.name).map(s => `${s.type} ${s.name}`));
+function lintImports(statements: Statement[], warn: Warn, used: Set<string>): void {
+  const own = new Set(statements.filter(isDef).map(s => `${s.type} ${s.name}`));
   for (const st of statements)
     if (st.type === 'import' && st.gives?.length) {
-      const live = g => used.has(`${g.kind} ${g.name}`) && !own.has(`${g.kind} ${g.name}`);
+      const live = (g: Given) => used.has(`${g.kind} ${g.name}`) && !own.has(`${g.kind} ${g.name}`);
       if (!st.gives.some(live)) {
         warn(`Nothing from ${st.path} is used in this file`, st.from, st.pathTo);
         continue;
@@ -158,45 +198,54 @@ function lintImports(statements, warn, used) {
     }
 }
 /** 同じものを二度書いたとき、先のほうは使われない */
-function lintTwice(statements, warn) {
-  const label = {
-    set: s => s.key,
-    synth: s => `synth ${s.name}`,
-    fn: s => `fn ${s.name}`,
-    fx: s => `fx ${s.name}`,
-    scene: s => `scene ${s.name}`,
-    song: () => 'song',
+function lintTwice(statements: Statement[], warn: Warn): void {
+  const label = (s: Statement) => {
+    switch (s.type) {
+      case 'set':
+        return s.key;
+      case 'song':
+        return 'song';
+      case 'track':
+      case 'import':
+        return null;
+      default:
+        return `${s.type} ${s.name}`;
+    }
   };
-  const last = new Map();
-  for (const s of statements)
-    if (label[s.type]) {
-      const k = label[s.type](s);
+  const last = new Map<string, Statement>();
+  for (const s of statements) {
+    const k = label(s);
+    if (k) {
       const was = last.get(k);
       if (was)
-        warn(`A later line also has "${k}", so this one is not used`, was.from, was.nameTo ?? was.from + k.length);
+        warn(
+          `A later line also has "${k}", so this one is not used`,
+          was.from,
+          'nameTo' in was ? was.nameTo : was.from + k.length,
+        );
       last.set(k, s);
     }
+  }
 }
 
 /** main 以外のファイル。どこからも使われていない定義は、置いてあるだけかもしれないので知らせない */
-export function lintModule({ statements, errors }) {
-  const out = [];
-  const warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
-  const used = new Set();
+export function lintModule({ statements, errors }: Pick<Module, 'statements' | 'errors'>): Warning[] {
+  const out: Warning[] = [];
+  const warn: Warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
+  const used = new Set<string>();
   lintTwice(statements, warn);
   lintDefs(statements, warn, used);
   if (!errors.length) lintImports(statements, warn, used);
   return out.sort((a, b) => a.from - b.from);
 }
 
-/** @returns {{ message: string, from: number, to: number }[]} */
-export function lint({ statements, program: pg, errors }) {
-  const out = [];
-  const warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
-  const of = t => statements.filter(s => s.type === t);
+export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
+  const out: Warning[] = [];
+  const warn: Warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
+  const of = <T extends Statement['type']>(t: T) => ofType(statements, t);
   const clean = !errors.length;
-  const tracks = of('track').filter(t => pg.tracks.has(t.name) && !pg.tracks.get(t.name).stale);
-  const used = new Set();
+  const tracks = of('track').filter(t => pg.tracks.get(t.name)?.stale === false);
+  const used = new Set<string>();
 
   for (const st of tracks) lintTrack(st, pg, warn, used);
 
@@ -205,12 +254,12 @@ export function lint({ statements, program: pg, errors }) {
 
   /* 場面と曲 */
   const song = of('song').at(-1);
-  const played = new Set(song?.body.items.map(i => i.node.v));
+  const played = new Set(song?.body.items.flatMap(i => (i.node.k === 'word' ? i.node.v : [])));
   for (const st of of('scene')) {
     if (!song) warn('There is no song line, so scenes are not used (every track plays)', st.from, st.nameTo);
     else if (!played.has(st.name))
       warn(`song does not include "${st.name}", so this scene is not used`, st.nameFrom, st.nameTo);
-    const set = new Set();
+    const set = new Set<string>();
     for (const it of st.items) {
       const had = set.has(it.v);
       if (it.v === 'all') for (const t of tracks) it.neg ? set.delete(t.name) : set.add(t.name);
@@ -223,14 +272,14 @@ export function lint({ statements, program: pg, errors }) {
   if (pg.song && clean)
     for (const st of tracks) {
       const t = pg.tracks.get(st.name);
-      if (!t.bus && !t.mute && ![...played].some(n => pg.scenes.get(n)?.has(st.name)))
+      if (t && !t.bus && !t.mute && ![...played].some(n => pg.scenes.get(n)?.has(st.name)))
         warn('Not in any scene of the song, so it never plays', st.nameFrom, st.nameFrom + st.name.length);
     }
 
   /* どこからも使われていないもの。誤りのある行が使っているかもしれないので、誤りがないときだけ */
   if (clean) {
     lintImports(statements, warn, used);
-    for (const t of ['synth', 'fn', 'fx'])
+    for (const t of ['synth', 'fn', 'fx'] as const)
       for (const st of of(t))
         if (!used.has(`${t} ${st.name}`)) warn(`${t} ${st.name} is not used anywhere`, st.nameFrom, st.nameTo);
     for (const st of of('set'))
@@ -242,7 +291,7 @@ export function lint({ statements, program: pg, errors }) {
         );
     for (const st of tracks)
       if (
-        pg.tracks.get(st.name).bus &&
+        pg.tracks.get(st.name)?.bus &&
         ![...pg.tracks.values()].some(t => t.route.to?.to === st.name || t.route.sends.some(s => s.to === st.name))
       )
         warn(
@@ -254,16 +303,17 @@ export function lint({ statements, program: pg, errors }) {
   return out.sort((a, b) => a.from - b.from);
 }
 
-function lintTrack(st, pg, warn, used) {
+function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): void {
   const track = pg.tracks.get(st.name);
+  if (!track) return;
   const all = flat(st.stages);
-  const at = [st.nameFrom, st.nameFrom + st.name.length];
-  const words = leaves(st.head).filter(l => l.k === 'word');
+  const nameTo = st.nameFrom + st.name.length;
+  const words = leaves(st.head).filter((l): l is Word => l.k === 'word');
   for (const w of words) used.add(`synth ${w.v}`);
   for (const [s] of all) used.add(`${kindOf(s.name, pg)} ${s.name}`);
   let silent = false;
   /* toward の中の、もう一つの並びが使うもの */
-  const inside = stages => {
+  const inside = (stages: Stage[]) => {
     for (const [s] of flat(stages))
       for (const a of s.args)
         if (a.k === 'part') {
@@ -276,15 +326,16 @@ function lintTrack(st, pg, warn, used) {
 
   for (const [s] of all) {
     const value = fixed(s.args[0]);
+    const inner = s.args[1];
     const said = value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
     if (said) {
       warn(said, s.from, s.to);
       silent ||= /makes no sound/.test(said);
     }
     if (kindOf(s.name, pg) === 'fx' && value === 0) warn('The mix is 0, so the fx cannot be heard', s.from, s.to);
-    if (s.name === 'send' && fixed(s.args[1]) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
-    if (s.name === 'duck' && s.args[1]?.v === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
-    if ((s.name === 'every' || s.name === 'maybe') && s.args[1]?.stages.length === 0)
+    if (s.name === 'send' && fixed(inner) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
+    if (s.name === 'duck' && fixed(inner) === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
+    if ((s.name === 'every' || s.name === 'maybe') && inner?.k === 'chain' && inner.stages.length === 0)
       warn('There is no transform inside ( ), so nothing changes', s.from, s.to);
     if (Object.hasOwn(RANGE, s.name)) {
       const [lo, hi] = RANGE[s.name];
@@ -303,12 +354,12 @@ function lintTrack(st, pg, warn, used) {
     if (s.name === 'beat')
       for (const l of leaves(s.args[0]))
         if (l.k === 'num' && l.v === 0) warn('In beat, 0 is a hit too. Write "." for a rest', l.from, l.to);
-    if (s.name === 'chop' && fixed(s.args[0]) !== undefined) {
-      const n = Math.round(fixed(s.args[0]));
-      const order = s.args[1].k === 'seq' ? s.args[1].items : [];
+    if (s.name === 'chop' && value !== undefined) {
+      const n = Math.round(value);
+      const order = inner?.k === 'seq' ? inner.items : [];
       if (order.length === n && order.every((o, i) => o.w === 1 && o.node.k === 'num' && o.node.v === i))
         warn(`Playing the slices in their own order ${NOTHING}`, s.from, s.to);
-      for (const l of leaves(s.args[1]))
+      for (const l of leaves(inner))
         if (l.k === 'num' && (l.v < 0 || l.v >= n))
           warn(
             `chop ${n} has slices 0 to ${n - 1}. ${l.v} wraps around to ${((Math.round(l.v) % n) + n) % n}`,
@@ -316,18 +367,20 @@ function lintTrack(st, pg, warn, used) {
             l.to,
           );
     }
-    if (s.name === 'send' || s.name === 'to')
-      if (pg.tracks.get(s.args[0].v)?.mute)
+    if (s.name === 'send' || s.name === 'to') {
+      const to = (s.args[0] as Word).v;
+      if (pg.tracks.get(to)?.mute)
         warn(
-          `The bus ${s.args[0].v} is muted, so ${s.name === 'to' ? 'this track is silent' : 'what you send is silent'}`,
+          `The bus ${to} is muted, so ${s.name === 'to' ? 'this track is silent' : 'what you send is silent'}`,
           s.from,
           s.to,
         );
+    }
   }
   if (track.bus) return;
 
   const sounds = soundsOf(st, pg);
-  const defs = [...sounds].map(n => pg.synths.get(n)).filter(Boolean);
+  const defs = [...sounds].flatMap(n => pg.synths.get(n) ?? []);
   const list = [...sounds].join(', ');
 
   /* 後ろの指定に置き換えられる音色とパラメータ */
@@ -339,7 +392,9 @@ function lintTrack(st, pg, warn, used) {
       if (kindOf(s.name, pg) === 'synth')
         warn(`Replaced by | ${by} later in the line, so ${s.name} never plays`, s.from, s.nameTo);
   }
-  const sets = all.flatMap(([s, d], i) => {
+  /** パラメータを決めている所。書いた場所がなければ、jux が決めている */
+  type Setter = { name: string; d: number; by: string; from?: number; to?: number };
+  const sets = all.flatMap(([s, d], i): Setter[] => {
     const kind = kindOf(s.name, pg);
     if (kind === 'param') return [{ name: s.name, d, by: s.name, from: s.from, to: s.to }];
     if (s.name === 'jux') return [{ name: 'pan', d, by: 'jux' }];
@@ -360,8 +415,8 @@ function lintTrack(st, pg, warn, used) {
         next.by === 'jux'
           ? 'jux sets the stereo position itself, so this pan has no effect'
           : `Overridden by ${next.by} later in the line, so this has no effect`,
-        s.from,
-        s.to,
+        s.from ?? 0,
+        s.to ?? 0,
       );
   });
 
@@ -377,7 +432,7 @@ function lintTrack(st, pg, warn, used) {
       warn(
         `${list} has no argument ${s.name}, so this has no effect${own.length ? `. Available: ${own.join(' ')}` : ''}`,
         s.from,
-        s.to,
+        s.to ?? s.from,
       );
     }
   const res = all.find(([s]) => s.name === 'res')?.[0];
@@ -391,20 +446,27 @@ function lintTrack(st, pg, warn, used) {
           s.from,
           s.to,
         );
-    const pitches = leaves(st.head).filter(l => l.k === 'num' || l.k === 'note');
+    const pitches = leaves(st.head).flatMap(l => (l.k === 'num' || l.k === 'note' ? l : []));
     if (new Set(pitches.map(l => `${l.k}${l.v}`)).size > 1)
       warn(
         `${list} ignores pitch, so every number sounds the same. Write "." for a rest`,
         pitches[0].from,
-        pitches.at(-1).to,
+        pitches[pitches.length - 1].to,
       );
   }
 
   /* 一度も鳴らないトラック */
   if (silent) return;
-  const chance = n => n && (n.k === 'prob' || n.k === 'pick' || [n.body, n.node, ...(n.items ?? [])].some(chance));
-  if (!leaves(st.head).length) return warn('No pattern, so nothing plays. Write x..x or 0 2 4 after the ":"', ...at);
+  const chance = (n: Node): boolean =>
+    n.k === 'prob' ||
+    n.k === 'pick' ||
+    ('body' in n && chance(n.body)) ||
+    ('node' in n && chance(n.node)) ||
+    (n.k === 'seq' && n.items.some(i => chance(i.node))) ||
+    (n.k === 'stack' && n.items.some(chance));
+  if (!leaves(st.head).length)
+    return warn('No pattern, so nothing plays. Write x..x or 0 2 4 after the ":"', st.nameFrom, nameTo);
   if (chance(st.head) || all.some(([s]) => s.name === 'prob')) return; // たまにしか鳴らないのは意図どおり
   for (let c = 0; c < BARS; c++) if (track.pattern.onsets(F(c), F(c + 1)).length) return;
-  warn(`Never plays once in ${BARS} bars`, ...at);
+  warn(`Never plays once in ${BARS} bars`, st.nameFrom, nameTo);
 }
