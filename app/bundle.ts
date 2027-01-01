@@ -1,0 +1,47 @@
+// ファイル一式を ZIP にする・ZIP から戻す。中は main.ferrode と、木と同じ並びの .ferrode なので、
+// 取り出せばそのまま bin/ferrode.ts でも鳴らせる。
+
+import { type Bytes, type Entry, unzip, zip } from '../src/runtime/zip.ts';
+import { type Kept, free, tidy } from './files.ts';
+
+const EXT = '.ferrode';
+
+/** つなげると ZIP になる断片 */
+export const bundle = ({ main, files }: Pick<Kept, 'main' | 'files'>): Bytes[] =>
+  zip([['main', main] as const, ...files].map(([p, text]): Entry => [p + EXT, new TextEncoder().encode(text)]));
+
+export interface Unbundled {
+  /** main がなければ null */
+  main: string | null;
+  files: Map<string, string>;
+  /** 場所の名前に使えない文字があって、読まなかったもの */
+  skipped: string[];
+}
+/** 外側のフォルダごと包んだ ZIP も開く */
+export async function unbundle(bytes: Bytes): Promise<Unbundled> {
+  // macOS は、本体のほかに __MACOSX/ と ._ で始まるものを入れる
+  const ours = (n: string) => n.endsWith(EXT) && !/(^|\/)(__MACOSX\/|\.)/.test(n);
+  // macOS の名前は、濁点が分かれていることがある
+  const list = (await unzip(bytes, ours)).map(([n, data]): [string, string] => [
+    n.slice(0, -EXT.length).normalize('NFC'),
+    new TextDecoder().decode(data).replace(/\r\n?/g, '\n'),
+  ]);
+  if (!list.length) throw new Error('There are no .ferrode files in it');
+  const depth = (p: string) => p.split('/').length;
+  const [top] = list
+    .map(([p]) => p)
+    .filter(p => /(^|\/)main$/.test(p))
+    .sort((a, b) => depth(a) - depth(b));
+  const root = top?.slice(0, -'main'.length) ?? '';
+  const out: Unbundled = { main: null, files: new Map(), skipped: [] };
+  for (const [name, text] of list) {
+    if (name === top) {
+      out.main = text;
+      continue;
+    }
+    const path = tidy(name.startsWith(root) ? name.slice(root.length) : name);
+    if (path === null) out.skipped.push(name);
+    else out.files.set(free(path, new Set(['main', ...out.files.keys()])), text);
+  }
+  return out;
+}

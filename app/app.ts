@@ -15,13 +15,15 @@ import { ofType } from '../src/lang/syntax.ts';
 import type { Shown } from '../src/runtime/transport.ts';
 import { type Example, EXAMPLES } from '../examples/index.ts';
 import { lineOf, placeTake, splice } from './ask.ts';
+import { Alarm } from './alarm.ts';
 import { Audition } from './audition.ts';
+import { bundle, unbundle } from './bundle.ts';
 import { type Downloads, messageOf } from './claude.ts';
 import { Chop, readChop, editChop } from './chop.ts';
 import { Diagnosis } from './diagnosis.ts';
 import { type Edit, Editor, follow, changes } from './editor.ts';
-import { exportWav } from './export.ts';
-import { type Change, addImport } from './files.ts';
+import { exportWav, exportZip } from './export.ts';
+import { type Change, type Kept, addImport } from './files.ts';
 import { Filing } from './filing.ts';
 import { Hints } from './hints.ts';
 import { type Icon, ICONS } from './icons.ts';
@@ -33,7 +35,7 @@ import { Player } from './player.ts';
 import { buildReference } from './reference.ts';
 import { tr, buildLang } from './say.ts';
 import { Score } from './score.ts';
-import { loadFiles, recall, remember, saveFiles } from './storage.ts';
+import { loadFiles, recall, remember, Vault } from './storage.ts';
 import { Tree } from './tree.ts';
 import { Work } from './work.ts';
 
@@ -43,6 +45,7 @@ interface Parts {
   roll: HTMLCanvasElement;
   apply: HTMLButtonElement;
   wav: HTMLButtonElement;
+  pick: HTMLInputElement;
 }
 const $ = <K extends string>(id: K) => document.getElementById(id) as K extends keyof Parts ? Parts[K] : HTMLElement;
 const narrow = matchMedia('(max-width: 860px)');
@@ -161,6 +164,15 @@ const magnet = new Magnet($('magnet'), $('pull'), {
     document.body.classList.remove('claude');
     view(false);
   },
+});
+
+const alarm = new Alarm($('alarm'), {
+  backup: () => void saveZip(),
+  keep: () => {
+    vault.force(state());
+    save();
+  },
+  other: () => location.reload(),
 });
 
 const hints = new Hints(editor, {
@@ -390,15 +402,19 @@ function toggle(name: string, kind: string): void {
 
 /* ---------- ファイル ---------- */
 
-function save(): void {
-  saveFiles({
+/** 保存するもの */
+function state(): Kept {
+  return {
     main: editor.read('main'),
     files: editor.files,
     folders: [...tree.folders],
     tabs: tree.opened,
     shut: [...tree.shut],
     at: editor.path,
-  });
+  };
+}
+function save(): void {
+  alarm.show(vault.save(state()));
 }
 /** 名前を打っている間は、木を書き直さない */
 function redrawTree(): void {
@@ -499,9 +515,11 @@ function askHere(): void {
 let downloads: Downloads | null = null; // claude.ai のページでの保存先
 if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
   $('wav').hidden = true;
+  document.body.classList.toggle('no-save', !!window.claude); // ふつうのサーバーに置いたものなら、そのまま保存できる
   void window.claude?.use?.('downloads').then(d => {
     downloads = d;
     $('wav').hidden = !d;
+    document.body.classList.toggle('no-save', !d);
     if (!d) return;
     const s = $('wav').querySelector('span');
     if (!s) return;
@@ -524,6 +542,21 @@ async function exportNow(): Promise<void> {
   $('wav').disabled = false;
 }
 
+/** ファイル一式を ZIP にして保存する */
+const saveZip = () => exportZip(bundle(state()), { downloads, say });
+/** ZIP のファイルを入れる。main は Ctrl+Z で戻せ、ほかの同じ名前のファイルは kept へ残す */
+async function openZip(zip: Blob): Promise<void> {
+  try {
+    const { main, files, skipped } = await unbundle(new Uint8Array(await zip.arrayBuffer()));
+    const moved = bringIn(main, Object.fromEntries(files));
+    if (skipped.length) say(`Left out, because the names cannot be used: ${skipped.join(', ')}`);
+    else if (!moved.length && !message.offering)
+      say(main === null ? 'Files added' : 'Files opened. Ctrl+Z brings back the previous main');
+  } catch (e) {
+    say(`Could not open the files: ${messageOf(e)}`);
+  }
+}
+
 /* ---------- ボタンとキー ---------- */
 
 $('play').onclick = () => play();
@@ -537,12 +570,27 @@ view(false);
 for (const [id, icon] of [
   ['shut', 'close'],
   ['wav', 'export'],
+  ['save', 'export'],
+  ['load', 'import'],
   ['help', 'book'],
 ] satisfies [string, Icon][])
   $(id).insertAdjacentHTML('afterbegin', ICONS[icon]);
 $('wav').onclick = () => {
   $('menu').hidePopover();
   void exportNow();
+};
+$('save').onclick = () => {
+  $('menu').hidePopover();
+  void saveZip();
+};
+$('load').onclick = () => {
+  $('menu').hidePopover();
+  $('pick').click();
+};
+$('pick').onchange = () => {
+  const zip = $('pick').files?.[0];
+  if (zip) void openZip(zip);
+  $('pick').value = ''; // 同じファイルを、続けて選べるように
 };
 $('help').onclick = () => {
   const r = $('ref');
@@ -584,15 +632,23 @@ document.addEventListener('visibilitychange', () => player.pump());
 
 /* ---------- メニューの中身 ---------- */
 
+/** ファイルを入れ、main があれば差し替える。戻り値は、手を加えてあったファイルを移した先 */
+function bringIn(main: string | null, files: Record<string, string>): string[] {
+  const moved = filing.install(files);
+  if (main === null) changed();
+  else {
+    open('main');
+    editor.replace(0, editor.text.length, main, [0, 0]); // Ctrl+Z で元の曲に戻せる
+    $('editor').scrollTop = 0;
+    evaluate('bar');
+    save();
+  }
+  if (moved.length) say(`Your own version of the file is kept as ${moved.join(', ')}`);
+  return moved;
+}
 function openExample({ code, files = {} }: Example): void {
   $('menu').hidePopover();
-  const moved = filing.install(files);
-  open('main');
-  editor.replace(0, editor.text.length, code, [0, 0]); // Ctrl+Z で元の曲に戻せる
-  $('editor').scrollTop = 0;
-  evaluate('bar');
-  save();
-  if (moved.length) say(`Your own version of the file is kept as ${moved.join(', ')}`);
+  bringIn(code, files);
 }
 for (const x of EXAMPLES) {
   const b = document.createElement('button');
@@ -631,6 +687,7 @@ for (const [p, text] of kept?.files ?? []) editor.add(p, text);
 tree.folders = new Set(kept?.folders);
 tree.shut = new Set(kept?.shut);
 tree.opened = kept?.tabs ?? [];
+const vault = new Vault(state());
 edits.clear();
 $('code').setSelectionRange(0, 0);
 evaluate();

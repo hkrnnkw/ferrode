@@ -1,4 +1,4 @@
-// ファイル一つを、圧縮せずに ZIP へ包む。.wav をそのまま渡せない場所(claude.ai のページ)で使う。
+// ZIP に包む・取り出す。包むときは圧縮しない。取り出すときは、ほかの道具で作った、圧縮した ZIP も読む。
 
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
@@ -10,46 +10,100 @@ function crc32(data: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** name は英数字の名前。つなげると ZIP になる断片を返す */
-export function zipOne(name: string, data: Uint8Array<ArrayBuffer>, when = new Date()): Uint8Array<ArrayBuffer>[] {
-  const label = new TextEncoder().encode(name);
-  const crc = crc32(data);
+export type Bytes = Uint8Array<ArrayBuffer>;
+export type Entry = [name: string, data: Bytes];
+type Field = [size: 2 | 4, value: number];
+
+const LOCAL = 0x04034b50;
+const CENTRAL = 0x02014b50;
+const END = 0x06054b50;
+const UTF8 = 0x0800; // 名前が UTF-8 だという印
+
+function pack(fields: Field[]): Bytes {
+  const v = new DataView(new ArrayBuffer(fields.reduce((n, [size]) => n + size, 0)));
+  let o = 0;
+  for (const [size, x] of fields) {
+    if (size === 2) v.setUint16(o, x, true);
+    else v.setUint32(o, x, true);
+    o += size;
+  }
+  return new Uint8Array(v.buffer);
+}
+
+/** つなげると ZIP になる断片を返す */
+export function zip(entries: Entry[], when = new Date()): Bytes[] {
   const time = (when.getHours() << 11) | (when.getMinutes() << 5) | (when.getSeconds() >> 1);
   const date = ((when.getFullYear() - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
-  type Field = [size: 2 | 4, value: number];
-  const pack = (fields: Field[]) => {
-    const v = new DataView(new ArrayBuffer(fields.reduce((n, [size]) => n + size, 0)));
-    let o = 0;
-    for (const [size, x] of fields) {
-      if (size === 2) v.setUint16(o, x, true);
-      else v.setUint32(o, x, true);
-      o += size;
-    }
-    return new Uint8Array(v.buffer);
-  };
-  const about: Field[] = [
-    [2, 20],
-    [2, 0],
-    [2, 0],
-    [2, time],
-    [2, date],
-    [4, crc],
-    [4, data.length],
-    [4, data.length],
-    [2, label.length],
-    [2, 0],
-  ];
-  const local = pack([[4, 0x04034b50], ...about]);
-  const central = pack([[4, 0x02014b50], [2, 20], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, 0]]);
+  const bodies: Bytes[] = [];
+  const index: Bytes[] = [];
+  const size = (list: Bytes[]) => list.reduce((n, x) => n + x.length, 0);
+  let at = 0;
+  for (const [name, data] of entries) {
+    const label = new TextEncoder().encode(name);
+    const about: Field[] = [
+      [2, 20],
+      [2, UTF8],
+      [2, 0],
+      [2, time],
+      [2, date],
+      [4, crc32(data)],
+      [4, data.length],
+      [4, data.length],
+      [2, label.length],
+      [2, 0],
+    ];
+    const body = [pack([[4, LOCAL], ...about]), label, data];
+    bodies.push(...body);
+    index.push(pack([[4, CENTRAL], [2, 20], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), label);
+    at += size(body);
+  }
   const end = pack([
-    [4, 0x06054b50],
+    [4, END],
     [2, 0],
     [2, 0],
-    [2, 1],
-    [2, 1],
-    [4, central.length + label.length],
-    [4, local.length + label.length + data.length],
+    [2, entries.length],
+    [2, entries.length],
+    [4, size(index)],
+    [4, at],
     [2, 0],
   ]);
-  return [local, label, data, central, label, end];
+  return [...bodies, ...index, end];
+}
+
+const inflate = async (data: Bytes): Promise<Bytes> => {
+  const s = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+};
+
+/** want に合う名前のものだけを取り出す。読めなければ投げる */
+export async function unzip(bytes: Bytes, want: (name: string) => boolean): Promise<Entry[]> {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const u16 = (o: number) => v.getUint16(o, true);
+  const u32 = (o: number) => v.getUint32(o, true);
+  // 終わりの印の後ろには、65535 字までの注釈が付くことがある
+  let end = bytes.length - 22;
+  while (end >= 0 && u32(end) !== END) end--;
+  if (end < 0) throw new Error('This is not a ZIP file');
+  const out: Entry[] = [];
+  try {
+    let o = u32(end + 16);
+    for (let n = u16(end + 10); n > 0; n--) {
+      if (u32(o) !== CENTRAL) throw new Error('no entry');
+      const [method, crc, packed] = [u16(o + 10), u32(o + 16), u32(o + 20)];
+      const nameEnd = o + 46 + u16(o + 28);
+      const name = new TextDecoder().decode(bytes.subarray(o + 46, nameEnd));
+      const local = u32(o + 42);
+      o = nameEnd + u16(o + 30) + u16(o + 32);
+      if (!want(name)) continue;
+      const from = local + 30 + u16(local + 26) + u16(local + 28);
+      const raw = bytes.slice(from, from + packed);
+      if (method !== 0 && method !== 8) throw new Error('unknown method');
+      const data = method === 8 ? await inflate(raw) : raw;
+      if (crc32(data) !== crc) throw new Error('bad checksum');
+      out.push([name, data]);
+    }
+  } catch (e) {
+    throw new Error('The ZIP file is damaged or uses a format that cannot be read', { cause: e });
+  }
+  return out;
 }

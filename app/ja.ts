@@ -608,6 +608,24 @@ export const JA: Record<string, string> = {
   'Exported {0} bars to ferrode.zip, with ferrode.wav inside':
     '{0} 小節を ferrode.zip に書き出しました(中に ferrode.wav)',
   'Exported {0} bars to ferrode.wav': '{0} 小節を ferrode.wav に書き出しました',
+  'Saved every file to {0}': 'すべてのファイルを {0} に保存しました',
+  'Every file in one ZIP, as a backup': 'すべてのファイルを一つの ZIP に。控えに使えます',
+  'From a ZIP saved here. Your own files stay': 'ここで保存した ZIP から。いまあるファイルは残ります',
+  'Files added': 'ファイルを加えました',
+  'Files opened. Ctrl+Z brings back the previous main': 'ファイルを開きました。Ctrl+Z で前の main に戻せます',
+  'Left out, because the names cannot be used: {0}': '名前に使えない文字があるため、読みませんでした: {0}',
+  'Could not open the files: {0}': 'ファイルを開けませんでした: {0}',
+  'This is not a ZIP file': 'ZIP ファイルではありません',
+  'There are no .ferrode files in it': '中に .ferrode ファイルがありません',
+  'The ZIP file is damaged or uses a format that cannot be read': 'ZIP が壊れているか、読めない形式です',
+  'Another tab saved different files, so this tab is no longer being saved':
+    '別のタブが違う内容を保存したので、このタブの保存を止めています',
+  'This browser cannot save your work. It will be lost when you close this tab':
+    'このブラウザには保存できません。タブを閉じると、書いたものは消えます',
+  'Overwrite what the other tab saved': '別のタブが保存した内容を、このタブの内容で上書きする',
+  'Drop the changes in this tab and load what the other tab saved':
+    'このタブの変更を捨てて、別のタブが保存した内容を開く',
+  'Go on without saving': '保存しないまま続ける',
   'Export cancelled': '書き出しをやめました',
   'Export failed: {0}': '書き出せませんでした: {0}',
   'The whole song, or 8 bars without a song line': '曲の全体。song の行がなければ 8 小節',
@@ -674,7 +692,7 @@ export const JA: Record<string, string> = {
   'Bar and beat': '小節と拍',
   'Play / stop (Ctrl+.)': '再生 / 停止(Ctrl+.)',
   'Apply from the next bar (Ctrl+Enter)': '次の小節から反映(Ctrl+Enter)',
-  'Appearance, examples, WAV export, reference': '外観・言語・WAV 書き出し・早見表・曲例',
+  'Appearance, files, WAV export, reference, examples': '外観・言語・ファイルの保存・WAV 書き出し・早見表・曲例',
   'Close reference': '早見表を閉じる',
   Close: '閉じる',
   'Every word of the language on one page': 'すべての言葉を 1 ページで',

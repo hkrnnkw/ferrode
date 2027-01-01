@@ -37,7 +37,7 @@ claude.ai で開いているときは、上の段の磁石のボタン、トラ�
 
 ## ファイルに分ける
 
-音色・部品・エフェクトは別のファイルに置き、`import synths/lead` のように取り込めます。コードの左にファイルの一覧があります。ファイルはブラウザの中に保存され、曲例を開いてもそのまま残ります。手元のファイルから書き出すときも、同じ `import` が使えます。詳しくは [docs/LANGUAGE.md](docs/LANGUAGE.md) の「ファイルに分ける」にあります。
+音色・部品・エフェクトは別のファイルに置き、`import synths/lead` のように取り込めます。コードの左にファイルの一覧があります。ファイルはブラウザの中に保存され、曲例を開いてもそのまま残ります。メニューの Save files で一式を ZIP に保存し、Open files で戻せます。ブラウザのデータを消すと曲も消えるので、大事な曲は手元にも残してください。ZIP の中は `main.ferrode` とほかの `.ferrode` ファイルで、取り出せば `render` でも鳴らせます。二つのタブで別の内容を書いたときは、上書きせずに、どちらを残すかを尋ねます。手元のファイルから書き出すときも、同じ `import` が使えます。詳しくは [docs/LANGUAGE.md](docs/LANGUAGE.md) の「ファイルに分ける」にあります。
 
 ## TidalCycles から受け継いだもの、変えたもの
 
@@ -106,7 +106,7 @@ npm run build      # dist/ に .js の一式を作る。静的なサーバーに
 - `app/magnet` … 磁石の画面。`ear`(案を裏で鳴らして測る)、`orbit`(置き場所の計算)、`dial`(音の形)、`sand`(砂鉄)を使う
 - `app/say` `app/ja` … 説明文の日本語
 - `src/runtime` … 進行、差し替え、音声出力、書き出し
-- `app/app` … 画面の部品をつなぐ所。`work`(書いている文字と反映した文字)、`player`(演奏)、`diagnosis`(誤りの知らせ)、`message`(知らせの段)、`audition`(試聴)、`filing`(ファイルの操作)、`storage`(保存)、`export`(書き出し)
+- `app/app` … 画面の部品をつなぐ所。`work`(書いている文字と反映した文字)、`player`(演奏)、`diagnosis`(誤りの知らせ)、`message`(知らせの段)、`audition`(試聴)、`filing`(ファイルの操作)、`storage`(保存)、`alarm`(保存できないときの知らせ)、`bundle`(ファイル一式の ZIP)、`export`(書き出し)
 - `app/editor` `app/score` `app/hints` … 入力欄、譜面、説明の札と候補
 - `app/style` … 見た目。色は `color` だけで決める。`narrow` はほかを上書きするので後ろに置き、`glass` はその上に重ねる層なので最後に読む
 - `checks` … 画面の検査(Playwright Test)。`kit` と `magnet` は共通の道具
