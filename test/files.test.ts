@@ -8,6 +8,7 @@ import {
   addImport,
   definitionAt,
   free,
+  makeWay,
   moveOut,
   pack,
   repoint,
@@ -191,4 +192,17 @@ test('場所の名前、木、名前の変更、保存', () => {
   );
   assert.equal(unpack('{'), null);
   assert.equal(unpack('{"files":{}}'), null);
+});
+
+test('入れるファイルと重なるものを、kept へよける', () => {
+  const way = (own: string[], incoming: Record<string, string>, folders: string[] = []) =>
+    Object.fromEntries(makeWay(new Map(own.map(p => [p, 'mine'])), folders, incoming));
+  assert.deepEqual(way(['a', 'b'], { a: 'mine', c: 'new' }), {});
+  assert.deepEqual(way(['a', 'kept/a'], { a: 'new' }), { a: 'kept/a-2' });
+  assert.deepEqual(way(['lead'], { 'lead/wob': 'new' }), { lead: 'kept/lead' });
+  assert.deepEqual(way(['lead/a', 'leads'], { lead: 'new' }), { 'lead/a': 'kept/lead/a' });
+  // 移した先でも重ならない
+  assert.deepEqual(way(['lead', 'kept/lead/a'], { lead: 'new' }), { lead: 'kept/lead-2' });
+  assert.deepEqual(way(['lead/a', 'kept/lead'], { lead: 'new' }), { 'lead/a': 'kept-2/lead/a' });
+  assert.deepEqual(way(['lead'], { 'lead/wob': 'new' }, ['kept/lead']), { lead: 'kept/lead-2' });
 });

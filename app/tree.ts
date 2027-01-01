@@ -4,7 +4,7 @@ import { closest, el } from './dom.ts';
 import { type Icon, ICONS } from './icons.ts';
 import { tr } from './say.ts';
 import type { Marks } from './work.ts';
-import { type Folder, folderOf, nameOf, tidy, treeOf } from './files.ts';
+import { type Folder, collides, folderOf, nameOf, tidy, treeOf } from './files.ts';
 
 const icon = (cls: string, name: Icon, title: string) => {
   const b = el('button', cls);
@@ -280,10 +280,7 @@ export class Tree {
   /** ファイルとフォルダに同じ名前を付けると、import がどちらを指すか分からなくなる */
   private taken(to: string): boolean {
     return (
-      to === 'main' ||
-      to.startsWith('main/') ||
-      this.hooks.paths().some(p => p === to || p.startsWith(`${to}/`) || to.startsWith(`${p}/`)) ||
-      this.folders.has(to)
+      to === 'main' || to.startsWith('main/') || this.hooks.paths().some(p => collides(p, to)) || this.folders.has(to)
     );
   }
 

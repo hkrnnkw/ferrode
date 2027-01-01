@@ -1,4 +1,4 @@
-// ブラウザの中への保存。保存できない環境でも演奏はできるので、失敗しても黙って進む。
+// ブラウザの中への保存。保存できない環境でも演奏はできるので、失敗しても止めない。
 
 import { type Kept, pack, unpack } from './files.ts';
 
@@ -18,11 +18,13 @@ export function recall(...keys: string[]): string | null {
   return null;
 }
 
-export function remember(key: string, value: string): void {
+/** 戻り値は、保存できたか */
+export function remember(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    /* 次に開いたときに残らないだけ */
+    return false; // 次に開いたときに残らないだけ
   }
 }
 
@@ -34,4 +36,45 @@ export function loadFiles(): (Partial<Kept> & { main: string }) | null {
   const main = ONE_FILE.map(k => recall(k)).find(v => v);
   return main ? { main } : null;
 }
-export const saveFiles = (state: Kept): void => remember(FILES, pack(state));
+
+/** 曲の中身。開いているタブのように、失っても困らないものは含めない */
+const content = ({ main, files, folders }: Kept): string =>
+  JSON.stringify([main, [...files].sort(([a], [b]) => (a < b ? -1 : 1)), folders.toSorted()]);
+
+/** 保存の結果。clash は、別のタブが別の中身を保存していたので、上書きせずに止めた */
+export type Saved = 'saved' | 'failed' | 'clash';
+
+/** ファイル一式の保存。同じものを二つのタブで開いていても、もう一方の変更を黙って消さない */
+export class Vault {
+  /** このタブが最後に見た、保存の中身 */
+  private seen = recall(FILES);
+  /** そのときの、このタブの状態 */
+  private base: Kept;
+  /** loadFiles で読んだすぐ後に作る */
+  constructor(base: Kept) {
+    this.base = base;
+  }
+
+  save(state: Kept): Saved {
+    const now = recall(FILES);
+    if (now !== this.seen) {
+      const other = now === null ? null : unpack(now);
+      const theirs = other && content(other);
+      if (theirs !== null && theirs !== content(this.base) && theirs !== content(state))
+        // このタブで何も書いていなければ、失うものはない。もう一方の保存を残す
+        return content(state) === content(this.base) ? 'saved' : 'clash';
+    }
+    const json = pack(state);
+    if (!remember(FILES, json)) return content(state) === content(this.base) ? 'saved' : 'failed';
+    this.seen = json;
+    this.base = state;
+    return 'saved';
+  }
+  /** いまあるほかのタブの保存を、上書きしてよいものとして保存する。書き込めなくても、選んだことは覚えておく */
+  force(state: Kept): Saved {
+    const now = recall(FILES);
+    this.seen = now;
+    this.base = (now === null ? null : unpack(now)) ?? this.base;
+    return this.save(state);
+  }
+}

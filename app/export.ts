@@ -1,9 +1,9 @@
-// WAV の書き出し。演奏を止めずに、画面を固めない大きさに分けて計算する。
+// 手元への保存。WAV は、演奏を止めずに、画面を固めない大きさに分けて計算する。
 
 import type { OnBroken } from '../src/dsp/protocol.ts';
 import type { Program } from '../src/lang/program.ts';
 import { renderSteps, encodeWav } from '../src/runtime/render.ts';
-import { zipOne } from '../src/runtime/zip.ts';
+import { type Bytes, zip } from '../src/runtime/zip.ts';
 import { type Downloads, codeOf, messageOf } from './claude.ts';
 
 const RATE = 44100;
@@ -25,18 +25,27 @@ async function renderWav(program: Program, bars: number, onBroken: OnBroken, pro
   return encodeWav(s.value, RATE);
 }
 
-type Bytes = Uint8Array<ArrayBuffer>;
-function saveHere(wav: Bytes): void {
-  const href = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
-  Object.assign(document.createElement('a'), { href, download: 'ferrode.wav' }).click();
+function saveHere(name: string, data: Blob): void {
+  const href = URL.createObjectURL(data);
+  Object.assign(document.createElement('a'), { href, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(href), 10000);
 }
-/** claude.ai のページは .wav を渡せないので、ZIP に包む */
-const saveZip = (downloads: Downloads, wav: Bytes) =>
-  downloads.save({
-    filename: 'ferrode.zip',
-    data: new Blob(zipOne('ferrode.wav', wav), { type: 'application/zip' }),
-  });
+const zipped = (parts: Bytes[]) => new Blob(parts, { type: 'application/zip' });
+
+/** ZIP になる断片を、ファイルとして保存する */
+export async function exportZip(
+  parts: Bytes[],
+  { downloads, say }: { downloads: Downloads | null; say: (text: string) => void },
+): Promise<void> {
+  const name = 'ferrode-files.zip';
+  try {
+    if (downloads) await downloads.save({ filename: name, data: zipped(parts) });
+    else saveHere(name, zipped(parts));
+    say(`Saved every file to ${name}`);
+  } catch (e) {
+    say(codeOf(e) === 'declined' ? 'Export cancelled' : `Export failed: ${messageOf(e)}`);
+  }
+}
 
 /** downloads は、claude.ai のページでの保存先。手元で動かしていれば null */
 export async function exportWav(
@@ -46,8 +55,9 @@ export async function exportWav(
   const bars = program.songBars || 8;
   try {
     const wav = await renderWav(program, bars, onBroken, k => say(`Exporting ${bars} bars ${Math.round(k * 100)}%`));
-    if (downloads) await saveZip(downloads, wav);
-    else saveHere(wav);
+    // claude.ai のページは .wav を渡せないので、ZIP に包む
+    if (downloads) await downloads.save({ filename: 'ferrode.zip', data: zipped(zip([['ferrode.wav', wav]])) });
+    else saveHere('ferrode.wav', new Blob([wav], { type: 'audio/wav' }));
     say(`Exported ${bars} bars to ${downloads ? 'ferrode.zip, with ferrode.wav inside' : 'ferrode.wav'}`);
   } catch (e) {
     say(codeOf(e) === 'declined' ? 'Export cancelled' : `Export failed: ${messageOf(e)}`);

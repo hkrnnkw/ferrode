@@ -34,6 +34,13 @@ export class Message {
   say = (text: string): void => {
     this.box.textContent = tr(text);
   };
+  /** 一度にいくつも知らせる。誤りの一覧のように押せるものが出ていれば、残して下に足す */
+  tell(texts: string[]): void {
+    if (!texts.length) return;
+    const rows = texts.map(s => el('div', '', tr(s)));
+    if (this.offering) this.box.append(...rows);
+    else this.box.replaceChildren(...rows);
+  }
   idle(): void {
     this.say(this.box.dataset.idle ?? '');
   }

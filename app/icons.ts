@@ -34,6 +34,7 @@ export const ICONS = {
   ),
   silent: svg('<path class="f" d="M2 8.5h5L13.5 3v18L7 15.5H2z"/><path d="M16 8.5l6.5 7M22.5 8.5l-6.5 7"/>'),
   export: svg('<path d="M12 2.5v13M5.5 9.5L12 16l6.5-6.5M3 20.5h18"/>'),
+  import: svg('<path d="M12 15.5V3M5.5 9L12 2.5 18.5 9M3 20.5h18"/>'),
   book: svg('<path d="M12 6.5v14M2.5 4.5H9l3 2 3-2h6.5v14H15l-3 2-3-2H2.5z"/>'),
 };
 export type Icon = keyof typeof ICONS;
