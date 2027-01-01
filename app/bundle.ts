@@ -1,7 +1,7 @@
 // ファイル一式を ZIP にする・ZIP から戻す。中は main.ferrode と、木と同じ並びの .ferrode なので、
 // 取り出せばそのまま bin/ferrode.ts でも鳴らせる。
 
-import { parse } from '../src/lang/parser.ts';
+import { split } from '../src/lang/parser.ts';
 import { type Bytes, type Entry, unzip, zip } from '../src/runtime/zip.ts';
 import { type Kept, free, tidy } from './files.ts';
 
@@ -18,11 +18,15 @@ export interface Unbundled {
   /** 場所の名前に使えない文字があって、読まなかったもの */
   skipped: string[];
 }
-/** 定義だけのファイルか。トラックや設定を書けるのは曲の main だけなので、中身で部品と見分けられる */
+/**
+ * 定義だけのファイルか。トラックや設定を書けるのは曲の main だけなので、中身で部品と見分けられる。
+ * 書きかけで読めない行は parse の結果に残らないので、文の頭の言葉だけを見る
+ */
 function isPart(text: string): boolean {
-  const kinds = parse(text).statements.map(s => s.type);
-  const defines = kinds.some(k => k === 'synth' || k === 'fn' || k === 'fx');
-  return defines && !kinds.some(k => k === 'track' || k === 'set' || k === 'scene' || k === 'song');
+  const heads = split(text).map(
+    ({ from }) => /^(synth|fn|fx|import)(?![\p{L}\p{N}_]|[ \t]*:)/u.exec(text.slice(from))?.[1],
+  );
+  return heads.every(Boolean) && heads.some(h => h !== 'import');
 }
 /** 外側のフォルダごと包んだ ZIP も開く */
 export async function unbundle(bytes: Bytes): Promise<Unbundled> {

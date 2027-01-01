@@ -61,9 +61,19 @@ test('ほかの道具で包み直した ZIP も開く', async () => {
     return [got.main, [...got.files.keys()]];
   };
   const def = 'import fx/q\nsynth m = saw(freq)';
-  assert.deepEqual(await inside(def), [null, ['synths/main', 'synths/a']]);
-  for (const song of [`${def}\nk: 0 | m`, `tempo 90\n${def}`, '# まだ何もない', 'k: [0 1'])
-    assert.deepEqual(await inside(song), [song, ['a']]);
+  // 書きかけで読めない行があっても、曲は曲、部品は部品
+  for (const part of [def, `${def}\nsynth b = sin(`, `${def}\nfx`, `${def}\nimport`])
+    assert.deepEqual(await inside(part), [null, ['synths/main', 'synths/a']], part);
+  for (const song of [
+    `${def}\nk: 0 | m`,
+    `tempo 90\n${def}`,
+    '# まだ何もない',
+    'k: [0 1',
+    `${def}\nk: [0 1`,
+    `${def}\ntempo`,
+    'synth: x | bd',
+  ])
+    assert.deepEqual(await inside(song), [song, ['a']], song);
   assert.equal((await unbundle(pack({ 'main.ferrode': def }))).main, def);
 
   // 圧縮した ZIP。断片の大きさと方式だけを書き換える
