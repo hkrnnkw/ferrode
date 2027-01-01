@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadFiles, recall, remember, Vault } from '../app/storage.ts';
+import { loadFiles, Opening, recall, remember, Vault } from '../app/storage.ts';
 
 const withStorage = (data: Record<string, string>, run: (map: Map<string, string>) => void) => {
   const map = new Map(Object.entries(data));
-  // 使うのは getItem と setItem だけ
+  // 使うのは、この三つだけ
   globalThis.localStorage = {
     getItem: (k: string) => map.get(k) ?? null,
     setItem: (k: string, v: string) => void map.set(k, String(v)),
+    removeItem: (k: string) => void map.delete(k),
   } as Storage;
   try {
     run(map);
@@ -88,4 +89,23 @@ test('上書きを選んだことは、書き込めなくても覚えている',
     assert.equal(b.save(song('a: 3')), 'saved');
     assert.equal(loadFiles()?.main, 'a: 3');
   });
+});
+
+test('開いている途中で固まったことが、次に開いたときに分かる', () => {
+  withStorage({}, map => {
+    const first = new Opening(1_000_000);
+    assert.equal(first.stuck, false);
+    first.done();
+    first.done();
+    assert.equal(map.size, 0);
+    assert.equal(new Opening(1_001_000).stuck, false); // 反映し終えないまま、画面が固まる
+    assert.equal(new Opening(1_002_000).stuck, false); // 別のタブが、ちょうど開いている途中かもしれない
+    const next = new Opening(1_060_000);
+    assert.equal(next.stuck, true);
+    assert.equal(new Opening(1_061_000).stuck, true); // 無事に反映し終えるまでは、何度開いても
+    next.done();
+    assert.equal(new Opening(1_062_000).stuck, false);
+  });
+  withStorage({ 'ferrode.opening': 'broken' }, () => assert.equal(new Opening().stuck, true));
+  assert.equal(new Opening().stuck, false); // 保存できない環境
 });

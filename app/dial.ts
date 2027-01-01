@@ -27,7 +27,7 @@ export function shape(program: Program, name: string, bar: number): Dot[] {
   if (known) return known;
   if (m.size > 12) m.clear();
   const track = program.tracks.get(name); // 引いている間に何度も呼ぶので、このトラックだけを調べる
-  const evs = track ? track.pattern.onsets(F(bar), F(bar + TURN)).map(ev => program.finish(track, ev, true, true)) : [];
+  const evs = track ? program.starts(track, F(bar), F(bar + TURN), ev => program.finish(track, ev, true, true)) : [];
   const dots = evs.map(e => {
     const t = e.cycle.valueOf() - bar;
     const id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;

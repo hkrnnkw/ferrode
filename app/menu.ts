@@ -2,7 +2,7 @@
 
 import { type Example, EXAMPLES } from '../examples/index.ts';
 import type { OnBroken } from '../src/dsp/protocol.ts';
-import type { Program } from '../src/lang/program.ts';
+import type { OnFull, Program } from '../src/lang/program.ts';
 import { bundle, unbundle } from './bundle.ts';
 import { type Downloads, borrow, hosted, messageOf } from './claude.ts';
 import { $, el } from './dom.ts';
@@ -25,6 +25,7 @@ interface Hooks {
   /** 説明文の言語が変わった */
   relabel: () => void;
   onBroken: OnBroken;
+  onFull: OnFull;
   say: (text: string) => void;
 }
 
@@ -115,11 +116,11 @@ export class Menu {
     });
   }
   private async saveWav(): Promise<void> {
-    const { song, say, onBroken } = this.hooks;
+    const { song, say, onBroken, onFull } = this.hooks;
     const program = song();
     if (!program) return;
     $('wav').disabled = true;
-    await exportWav(program, { downloads: this.downloads, say, onBroken });
+    await exportWav(program, { downloads: this.downloads, say, onBroken, onFull });
     $('wav').disabled = false;
   }
   /** ファイル一式を ZIP にして保存する */

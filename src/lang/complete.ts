@@ -87,13 +87,15 @@ function match(items: Item[], q: string, meaning: boolean, say: Say): Item[] {
     .map(x => x[2]);
 }
 
+const FAR = 256; // 書きかけの言葉を、カーソルから何字までさかのぼって探すか
 /** pos に入る言葉の候補。say を渡すと、その言語の言葉でも探せる */
 export function complete(a: Analysis, pos: number, say: Say = x => x): Choices | null {
   const { src } = a;
   const st = statementAt(src, pos);
   if (!st) return null;
   const path = st.kind === 'import';
-  const before = (path ? /[\p{L}\p{N}_/-]*$/u : /[\p{L}_][\p{L}\p{N}_]*$/u).exec(src.slice(0, pos))?.[0] ?? '';
+  const before =
+    (path ? /[\p{L}\p{N}_/-]*$/u : /[\p{L}_][\p{L}\p{N}_]*$/u).exec(src.slice(Math.max(0, pos - FAR), pos))?.[0] ?? '';
   const from = pos - before.length;
   const to = pos + ((path ? /^[\p{L}\p{N}_/-]*/u : /^[\p{L}\p{N}_]*/u).exec(src.slice(pos))?.[0].length ?? 0);
   if (/[\p{N}.#]$/u.test(src.slice(0, from))) return null; // 数や音名の途中

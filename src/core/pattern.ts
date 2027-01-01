@@ -2,6 +2,7 @@
 // 1 サイクル = 1 小節。状態を持たないので、未来も過去も同じように調べられる。
 //
 import { F, Fraction, min, max, ONE, ZERO } from './fraction.ts';
+import { meter } from './meter.ts';
 
 /** 時間の範囲 */
 export interface Span {
@@ -34,7 +35,11 @@ export class Pattern<T> {
   /** 最上位の歩数 */
   readonly steps: number;
   constructor(query: Query<T>, steps = 1) {
-    this.query = query;
+    this.query = (b, e) => {
+      const evs = query(b, e);
+      meter.spend(1 + evs.length); // どの変換も、受け取った音を一つずつ写す
+      return evs;
+    };
     this.steps = steps;
   }
 
@@ -69,8 +74,10 @@ function byCycle<T>(query: (b: Fraction, e: Fraction, c: Fraction) => Ev<T>[], s
   return new Pattern((b, e) => {
     if (b.eq(e)) return query(b, e, b.floor());
     const out: Ev<T>[] = [];
-    for (let c = b.floor(); c.lt(e); c = c.add(ONE))
+    for (let c = b.floor(); c.lt(e); c = c.add(ONE)) {
+      meter.spend();
       for (const ev of query(max(b, c), min(c.add(ONE), e), c)) out.push(ev);
+    }
     return out;
   }, steps);
 }
@@ -95,7 +102,10 @@ export const signal = <T>(f: (t: number) => T): Pattern<T> =>
   new Pattern((b, e) => [{ w: null, b, e, v: f((b.valueOf() + e.valueOf()) / 2), loc: [] }]);
 
 export const stack = <T>(ps: Pattern<T>[]): Pattern<T> =>
-  new Pattern((b, e) => ps.flatMap(p => p.query(b, e)), Math.max(1, ...ps.map(p => p.steps)));
+  new Pattern(
+    (b, e) => ps.flatMap(p => p.query(b, e)),
+    ps.reduce((n, p) => Math.max(n, p.steps), 1),
+  );
 
 /** [[パターン, 重み], ...] を 1 小節に並べる */
 export function seq<T>(items: [Pattern<T>, number][]): Pattern<T> {
@@ -107,6 +117,7 @@ export function seq<T>(items: [Pattern<T>, number][]): Pattern<T> {
   const spans = items.map(([p, w], i) => ({ p, s: at[i].div(total), w: F(w).div(total) }));
   return byCycle((b, e, c) => {
     const out: Ev<T>[] = [];
+    meter.spend(spans.length / 8); // 重ならないものを飛ばすだけなら軽い
     for (const { p, s, w } of spans) {
       const from = c.add(s);
       const to = from.add(w);
@@ -266,6 +277,7 @@ export function density<T extends { vel?: number }>(
     if (known) return known;
     const a = Math.max(-1, Math.min(1, typeof amount === 'number' ? amount : (amount.at(c)[0]?.v ?? 0)));
     const own = groups(c);
+    meter.spend(own.length);
     const out: Plan = { drop: new Set(), add: [] };
     if (a < 0)
       for (const g of [...own]
@@ -316,10 +328,12 @@ export function density<T extends { vel?: number }>(
       if (stop) out.push(...clip({ ...ev, v: cut(ev.v, F(0), stop.sub(w.b).div(w.e.sub(w.b))) }, w.b, stop, b, e));
       else out.push(ev);
     }
-    for (let c = b.floor(); c.lt(e) || c.eq(b); c = c.add(ONE))
+    for (let c = b.floor(); c.lt(e) || c.eq(b); c = c.add(ONE)) {
+      meter.spend();
       for (const g of plan(c).add)
         for (const ev of g.from.evs)
           out.push(...clip({ ...ev, v: { ...move(ev.v, g.t, g.e), vel: (ev.v.vel ?? 1) * g.vel } }, g.t, g.e, b, e));
+    }
     return out;
   }, p.steps);
 }
@@ -342,6 +356,7 @@ export const ply = <T>(times: number, p: Pattern<T>): Pattern<T> => {
         const { w } = ev;
         if (!w) return [];
         const d = w.e.sub(w.b).div(F(n));
+        meter.spend(n);
         return Array.from({ length: n }, (_, i) => w.b.add(d.mul(F(i)))).flatMap(s =>
           clip(ev, s, s.add(d), ev.b, ev.e),
         );
@@ -377,8 +392,14 @@ export function chop<T>(pieces: number, order: Pattern<unknown>, p: Pattern<T>, 
     return list;
   };
   const joins = (x: Slot, y: Slot) => x.e.eq(y.b) && x.len.eq(y.len) && x.s.add(size).eq(y.s);
-  const next = (x: Slot) => slots(x.e.floor()).find(y => joins(x, y));
-  const prev = (x: Slot) => slots(x.b.sub(size.div(F(64))).floor()).find(y => joins(y, x));
+  /** 小節 c の枠から、ok に合うものを探す */
+  const find = (c: Fraction, ok: (y: Slot) => boolean) => {
+    const list = slots(c);
+    meter.spend(1 + list.length / 8);
+    return list.find(ok);
+  };
+  const next = (x: Slot) => find(x.e.floor(), y => joins(x, y));
+  const prev = (x: Slot) => find(x.b.sub(size.div(F(64))).floor(), y => joins(y, x));
   /** o から、more の間だけ隣へたどった先 */
   const reach = (o: Slot, step: typeof next, more: (x: Slot) => boolean): Slot => {
     const path = [o];
@@ -463,6 +484,7 @@ export function arp<T>(mode: string, rate: number, p: Pattern<T>, pitch: (v: T) 
         mode === 'down' ? evs.toReversed() : mode === 'updown' ? [...evs, ...evs.slice(1, -1).reverse()] : evs;
       const d = rate > 0 ? ONE.div(F(rate)) : t.sub(s).div(F(order.length));
       const n = Math.ceil(t.sub(s).div(d).valueOf() - 1e-9);
+      meter.spend(n);
       for (let i = 0; i < n; i++) {
         const from = s.add(d.mul(F(i)));
         const j = mode === 'random' ? Math.floor(hash(from.valueOf(), 77) * order.length) : i % order.length;
@@ -473,9 +495,12 @@ export function arp<T>(mode: string, rate: number, p: Pattern<T>, pitch: (v: T) 
   }, p.steps);
 }
 
+/** euclid の歩数の上限 */
+export const LONGEST = 4096;
 /** Bjorklund のアルゴリズム。steps 歩に hits 個をできるだけ均等に置く */
 export function euclid(hits: number, steps: number, rot = 0): number[] {
-  const n = Math.max(1, Math.round(steps));
+  const n = Math.max(1, Math.min(LONGEST, Math.round(steps)));
+  meter.spend(n);
   const k = Math.max(0, Math.min(n, Math.round(hits)));
   /** a の一つずつに z を配り、余りをまた配る。a と z の中身は、それぞれどれも同じ */
   const deal = (a: number[][], z: number[][]): number[][] => {
@@ -528,6 +553,7 @@ export function curve(p: Pattern<number>, b: Fraction, e: Fraction): number | nu
   if (one && one.w && one.b.le(b) && e.le(one.e)) return one.v;
   const len = e.sub(b);
   const n = Math.min(128, Math.max(2, Math.ceil(len.valueOf() * 64)));
+  meter.spend(n);
   const out: number[] = [];
   for (let i = 0; i < n; i++) out.push(p.at(b.add(len.mul(F(i, n))))[0]?.v ?? out.at(-1) ?? evs[0].v);
   return out.every(v => v === out[0]) ? out[0] : out;

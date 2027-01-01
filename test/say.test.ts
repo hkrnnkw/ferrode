@@ -40,6 +40,9 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
     'a: x | send b 0.3',
     'song a@4',
     'a: 0\na: 1',
+    'a: x*5000',
+    'a: x(1,5000)',
+    'a: [x!256]!256',
   ])
     for (const m of said(src)) assert.match(m, kana, src);
   assert.equal(toJa('my own comment'), 'my own comment');

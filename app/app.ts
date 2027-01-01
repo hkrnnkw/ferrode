@@ -9,7 +9,7 @@
 //   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
 //   menu      書き出しと読み込み、早見表、曲例
 
-import { brokenNotice } from '../src/runtime/notice.ts';
+import { brokenNotice, fullNotice } from '../src/runtime/notice.ts';
 import { F } from '../src/core/fraction.ts';
 import { origin } from '../src/lang/assist.ts';
 import { parse } from '../src/lang/parser.ts';
@@ -39,7 +39,7 @@ import { Player } from './player.ts';
 import { tr } from './say.ts';
 import { type Act, Score } from './score.ts';
 import { Split } from './split.ts';
-import { loadFiles, recall, remember, Vault } from './storage.ts';
+import { loadFiles, Opening, recall, remember, Vault } from './storage.ts';
 import { Tree } from './tree.ts';
 import { Work } from './work.ts';
 
@@ -69,7 +69,12 @@ const message = new Message($('msg'), editor, {
 });
 const { say } = message;
 
-const player = new Player({ hurry: () => magnet.touched, onBroken: broken, onDead: () => flow.died() });
+const player = new Player({
+  hurry: () => magnet.touched,
+  onBroken: broken,
+  onFull: full,
+  onDead: () => flow.died(),
+});
 const audition = new Audition({
   applied: () => work.applied,
   program: () => flow.program,
@@ -184,7 +189,10 @@ const diagnosis = new Diagnosis(editor, work, message, { hinting: () => hints.op
 const flow = new Flow(
   { editor, work, player, glow, diagnosis },
   {
-    stage,
+    stage: next => {
+      stage(next);
+      setTimeout(() => opening.done(), 500); // 譜面を描き終えるのを待つ
+    },
     rebase: () => {
       audition.end();
       magnet.settle(); // 円を中央に戻す
@@ -246,6 +254,10 @@ function rewrite(from: number, to: number, s: string): void {
 /** 発散した音を止めた知らせ */
 function broken(track: string, fx?: string): void {
   message.seldom(brokenNotice(track, fx));
+}
+/** 音が多すぎて、鳴らさない小節に来た知らせ */
+function full(track: string): void {
+  message.seldom(fullNotice(track));
 }
 
 function frame(): void {
@@ -479,7 +491,7 @@ function insert(s: string): void {
 }
 const menu = new Menu({
   song: () => {
-    const { program, errors, warnings } = work.whole;
+    const { program, errors, warnings } = work.held ? work.study() : work.whole;
     if (errors.length) diagnosis.report(errors, warnings, '');
     return errors.length ? null : program;
   },
@@ -493,6 +505,7 @@ const menu = new Menu({
     message.idle();
   },
   onBroken: broken,
+  onFull: full,
   say,
 });
 
@@ -505,9 +518,18 @@ tree.folders = new Set(kept?.folders);
 tree.shut = new Set(kept?.shut);
 tree.opened = kept?.tabs ?? [];
 const vault = new Vault(state());
+const opening = new Opening();
+addEventListener('pagehide', () => {
+  if (!work.held) opening.done();
+});
 $('code').setSelectionRange(0, 0);
-flow.evaluate();
+if (opening.stuck) {
+  work.held = true;
+  due(true);
+} else flow.evaluate();
 tree.show(!narrow.matches && recall(TREE) !== 'shut');
 if (kept?.at && kept.at !== 'main') open(kept.at);
+if (opening.stuck)
+  say('Ferrode did not finish opening last time, so your code is shown but not applied. Check it, then press Apply');
 void document.fonts?.ready.then(() => editor.sync());
 requestAnimationFrame(frame);

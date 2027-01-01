@@ -7,6 +7,7 @@
 //   同じ名前を自分でも定義していれば、自分のものを使う
 
 import { counter } from '../core/counter.ts';
+import { meter } from '../core/meter.ts';
 import { parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
 import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
@@ -135,12 +136,21 @@ export function define({ statements, errors, prev, get, files }: Source): Define
   const lost = (kind: Kind) => [...failed].filter(f => f.startsWith(`${kind} `)).map(f => f.slice(kind.length + 1));
 
   const brought: Brought = new Map();
-  const linked = statements.map((st): Statement => {
-    if (st.type !== 'import') return st;
-    const gives: Given[] = []; // 途中で誤りがあっても、そこまでに取り込んだものは使う
-    const paths: string[] = [];
-    attempt(null, () => bring(st, { files, get, scope, brought, gives, paths }));
-    return { ...st, gives, paths };
+  const linked: Statement[] = [];
+  meter.within(ROOM, () => {
+    for (const st of statements) {
+      if (st.type !== 'import') {
+        linked.push(st);
+        continue;
+      }
+      const gives: Given[] = []; // 途中で誤りがあっても、そこまでに取り込んだものは使う
+      const paths: string[] = [];
+      attempt(null, () => {
+        if (!meter.within(ROOM, () => bring(st, { files, get, scope, brought, gives, paths })))
+          throw new LangError('The files import too many names in all', st.pathFrom, st.pathTo);
+      });
+      linked.push({ ...st, gives, paths });
+    }
   });
 
   // fn は順番に関係なく呼び合えるので、先に全部を登録してから中身を調べる
@@ -208,6 +218,9 @@ export const filesAt = (files: Files, path: string): string[] =>
 
 const TABLE = { fn: 'fns', synth: 'synths', fx: 'fx' } as const;
 
+const ROOM = 1 << 20; // import で取り込む名前の数。同じフォルダを何度も取り込めば、その分も数える
+const DEEP = 100; // import の先でまた import する段数
+
 interface Bringing {
   files: Files;
   get: Getter;
@@ -221,6 +234,7 @@ function bring(st: ImportSt, { files, get, scope, brought, gives, paths }: Bring
   const { path, pathFrom, pathTo } = st;
   if (path === 'main') throw new LangError('main is the file that plays, so it cannot be imported', pathFrom, pathTo);
   const found = filesAt(files, path);
+  meter.spend(files.size / 8 + found.length);
   if (!found.length) throw new LangError(`There is no file "${path}"${suggest(path, files.keys())}`, pathFrom, pathTo);
   const mods = found.flatMap(p => {
     try {
@@ -237,6 +251,7 @@ function bring(st: ImportSt, { files, get, scope, brought, gives, paths }: Bring
   const add = (m: Module, kind: Kind, name: string, at: At) => {
     const def = m.own[kind].get(name);
     if (!def) return;
+    meter.spend();
     const key = `${kind} ${name}`;
     const was = brought.get(key);
     if (was && was.def !== def)
@@ -292,6 +307,7 @@ export function link(files: Files, prev: Modules | null = null): Modules {
         `The files import each other in a circle: ${[...open.slice(open.indexOf(path)), path].join(' → ')}`,
         0,
       );
+    if (open.length >= DEEP) throw new LangError(`Files import each other more than ${DEEP} deep`, 0);
     open.push(path);
     const { statements, errors } = parse(src);
     const mine: Statement[] = [];
@@ -317,7 +333,9 @@ export function link(files: Files, prev: Modules | null = null): Modules {
     made.set(path, m);
     return m;
   };
-  for (const path of files.keys()) get(path);
+  meter.within(ROOM, () => {
+    for (const path of files.keys()) get(path);
+  });
   for (const m of made.values()) pointOut(m.errors, made, m.path);
   made.id = nextId();
   made.after = prev?.id;
@@ -328,15 +346,11 @@ export function link(files: Files, prev: Modules | null = null): Modules {
 export const NONE: Files = new Map();
 
 /** main から import をたどって届くファイル */
-export function reached(statements: Statement[], modules: Modules, out = new Set<string>()): Set<string> {
-  for (const s of ofType(statements, 'import'))
-    for (const p of s.paths ?? []) {
-      const m = modules.get(p);
-      if (m && !out.has(p)) {
-        out.add(p);
-        reached(m.statements, modules, out);
-      }
-    }
+export function reached(statements: Statement[], modules: Modules): Set<string> {
+  const pathsOf = (list: Statement[]) =>
+    new Set(ofType(list, 'import').flatMap(s => s.paths?.filter(p => modules.has(p)) ?? []));
+  const out = pathsOf(statements);
+  for (const p of out) for (const q of pathsOf(modules.get(p)?.statements ?? [])) out.add(q); // 足したものも、この後で回ってくる
   return out;
 }
 

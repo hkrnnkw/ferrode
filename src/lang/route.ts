@@ -110,38 +110,60 @@ export function applyRoute(st: Stage, cx: TrackCx, top: boolean): boolean {
 /** 送り元が送り先より前に来るよう並べる。輪になっていたら、その送りを外して知らせる */
 export function sortRoutes(pg: Program): void {
   const done = new Set<string>();
-  const path: string[] = [];
   const order: string[] = [];
   const errors: LangError[] = [];
-  const visit = (t: Track) => {
-    if (done.has(t.name)) return;
-    path.push(t.name);
-    const go = (link: Link | null, drop: () => void) => {
-      const next = link && pg.tracks.get(link.to);
-      if (!link || !next) return;
-      if (path.includes(link.to)) {
-        drop();
-        errors.push(
-          new LangError(
-            `The buses feed each other in a loop: ${[...path.slice(path.indexOf(link.to)), link.to].join(' → ')}`,
-            link.at.from,
-            link.at.to,
-          ),
-        );
-      } else visit(next);
-    };
-    go(t.route.to, () => {
-      t.route = { ...t.route, to: null };
-    });
+  /** t の送りを順に返す。drop は、その送りを外す */
+  const linksOf = function* (t: Track): Generator<{ link: Link; drop: () => void }> {
+    const { to } = t.route;
+    if (to)
+      yield {
+        link: to,
+        drop: () => {
+          t.route = { ...t.route, to: null };
+        },
+      };
     for (const s of t.route.sends)
-      go(s, () => {
-        t.route = { ...t.route, sends: t.route.sends.filter(x => x !== s) };
-      });
-    path.pop();
-    done.add(t.name);
-    order.push(t.name);
+      yield {
+        link: s,
+        drop: () => {
+          t.route = { ...t.route, sends: t.route.sends.filter(x => x !== s) };
+        },
+      };
   };
-  for (const t of pg.tracks.values()) visit(t);
+  // バスは何千本でもつなげられるので、再帰ではなく、たどっている途中のものを path に積む
+  const path: { name: string; links: ReturnType<typeof linksOf> }[] = [];
+  const enter = (t: Track) => {
+    if (!done.has(t.name)) path.push({ name: t.name, links: linksOf(t) });
+  };
+  for (const t of pg.tracks.values()) {
+    enter(t);
+    while (path.length) {
+      const { name, links } = path[path.length - 1];
+      const step = links.next();
+      if (step.done) {
+        path.pop();
+        done.add(name);
+        order.push(name);
+        continue;
+      }
+      const { link, drop } = step.value;
+      const next = pg.tracks.get(link.to);
+      if (!next) continue;
+      const loop = path.findIndex(p => p.name === link.to);
+      if (loop < 0) {
+        enter(next);
+        continue;
+      }
+      drop();
+      errors.push(
+        new LangError(
+          `The buses feed each other in a loop: ${[...path.slice(loop).map(p => p.name), link.to].join(' → ')}`,
+          link.at.from,
+          link.at.to,
+        ),
+      );
+    }
+  }
   pg.order = order.reverse();
   if (errors.length) throw errors[0];
 }

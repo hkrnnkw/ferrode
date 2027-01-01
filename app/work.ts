@@ -15,6 +15,8 @@ export interface Marks {
   about?: string;
 }
 
+const NOTHING = analyze('');
+
 export class Work {
   private readonly editor: Editor;
   private readonly program: () => Program;
@@ -25,6 +27,8 @@ export class Work {
   private view: { of: Analysis; path: string; seen: Analysis } | null = null;
   /** 反映した main の文字 */
   applied = '';
+  /** 反映を頼まれるまで、何も調べない。調べると画面が固まる曲かもしれないとき */
+  held = false;
   appliedFiles: Files = new Map();
   /** 反映した曲が使っているファイル */
   private reach = new Set<string>();
@@ -43,6 +47,7 @@ export class Work {
   /** いまの文字すべてを調べた結果。演奏中の Program は変えない */
   get whole(): Analysis {
     const { draft, editor } = this;
+    if (this.held) return NOTHING;
     if (draft?.src === editor.read('main') && draft.files === editor.files) return draft;
     return this.study();
   }
@@ -51,6 +56,7 @@ export class Work {
     const a = analyze(this.editor.read('main'), this.program(), this.editor.files);
     this.draft = a;
     this.view = null;
+    this.held = false;
     this.live = reached(a.statements, a.modules);
     return a;
   }

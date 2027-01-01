@@ -1,8 +1,11 @@
 // 構文木を、時間について問い合わせのできる Program に変える。
 
 import { counter } from '../core/counter.ts';
+import { F } from '../core/fraction.ts';
+import { guesses, meter, parts } from '../core/meter.ts';
 import * as P from '../core/pattern.ts';
 import { build } from './build.ts';
+import { MOST, WHOLE, count } from './load.ts';
 import { type Files, type Modules, BUILTIN, define, link, NONE, pointOut, reached } from './modules.ts';
 import { parse, LangError, suggest } from './parser.ts';
 import { Program } from './program.ts';
@@ -32,6 +35,8 @@ export interface Compiled {
  * files は main のほかのファイル(場所 → 文字)。import されているものの誤りも errors に入り、file に場所が付く
  */
 export function compile(src: string, prev: Program | null = null, files: Files = NONE): Compiled {
+  guesses.fill(GUESS);
+  parts.fill(PARTS);
   const { statements: written, errors } = parse(src);
   const of = <T extends Statement['type']>(type: T) => ofType(written, type);
   const modules = link(files, prev?.modules);
@@ -49,16 +54,18 @@ export function compile(src: string, prev: Program | null = null, files: Files =
     ...[...failed].filter(n => prev?.tracks.get(n)?.bus),
   ]);
   const cx: SharedCx = { broken, synths, params, fx, trackNames, buses };
-  for (const st of tracks)
-    attempt(st.name, () => {
-      if (pg.tracks.has(st.name))
-        throw new LangError(
-          `There are two tracks named "${st.name}". Rename one of them`,
-          st.nameFrom,
-          st.nameFrom + st.name.length,
-        );
-      pg.tracks.set(st.name, makeTrack(st, cx));
-    });
+  meter.within(WHOLE, () => {
+    for (const st of tracks)
+      attempt(st.name, () => {
+        if (pg.tracks.has(st.name))
+          throw new LangError(
+            `There are two tracks named "${st.name}". Rename one of them`,
+            st.nameFrom,
+            st.nameFrom + st.name.length,
+          );
+        pg.tracks.set(st.name, playable(st, cx));
+      });
+  });
   for (const name of failed) {
     const old = prev?.tracks.get(name);
     if (old && !pg.tracks.has(name)) pg.tracks.set(name, { ...old, stale: true });
@@ -86,6 +93,28 @@ export function compile(src: string, prev: Program | null = null, files: Files =
 /** 「名前: in」で始まる行か */
 const isBus = ({ head }: TrackSt) =>
   head.k === 'seq' && head.items.length === 1 && head.items[0].node.k === 'word' && head.items[0].node.v === 'in';
+
+const GUESS = 1 << 24; // 打ち間違いの候補を探す手間。数千か所の打ち間違いまで候補を出せる
+const PARTS = 1 << 19; // 音色・fx・fn を広げた部品の、全部での数。一つあたりの上限(1500)まで使ったものを、350 個ほど書ける
+const AHEAD = 4; // 音が多すぎないか、先に調べておく小節数。この先は、鳴らすときに見分ける
+
+/** トラックを作る。音が多すぎて鳴らせなければ、誤りにする */
+function playable(st: TrackSt, shared: SharedCx): Track {
+  const made: Track[] = [];
+  /** 音が多すぎる小節 */
+  const full: number[] = [];
+  meter.within(WHOLE, () => {
+    const track = makeTrack(st, shared);
+    for (let c = 0; c < AHEAD && !full.length; c++) if (count(track.pattern, F(c)) > MOST) full.push(c + 1);
+    made.push(track);
+  });
+  const [track] = made;
+  const fail = (message: string) => new LangError(message, st.nameFrom, st.nameFrom + st.name.length);
+  if (meter.dry || !track) throw fail('This tune has too many notes to play together');
+  if (full.length)
+    throw fail(`${st.name} has too many notes in bar ${full[0]}. A track can play up to ${MOST} in one bar`);
+  return track;
+}
 
 function makeTrack(st: TrackSt, shared: SharedCx): Track {
   const { name, mute, solo } = st;

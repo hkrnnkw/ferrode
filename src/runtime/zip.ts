@@ -8,6 +8,7 @@ const crc32 = (data: Uint8Array): number =>
 
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type Entry = [name: string, data: Bytes];
+const size = (list: Bytes[]): number => list.reduce((n, x) => n + x.length, 0);
 type Field = [size: 2 | 4, value: number];
 
 const LOCAL = 0x04034b50;
@@ -31,7 +32,6 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
   const date = ((when.getFullYear() - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
   const bodies: Bytes[] = [];
   const index: Bytes[] = [];
-  const size = (list: Bytes[]) => list.reduce((n, x) => n + x.length, 0);
   for (const [name, data] of entries) {
     const at = size(bodies);
     const label = new TextEncoder().encode(name);
@@ -64,12 +64,30 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
   return [...bodies, ...index, end];
 }
 
-const inflate = async (data: Bytes): Promise<Bytes> => {
-  const s = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(s).arrayBuffer());
-};
+const ROOM = 16 * 1024 * 1024; // 取り出す中身の合計の上限。小さな ZIP でも、広げると何 GB にもなることがある
+const MANY = 2000; // 取り出すものの数の上限
+class TooLarge extends Error {
+  constructor() {
+    super('There is too much in the ZIP file to open it');
+  }
+}
 
-/** want に合う名前のものだけを取り出す。読めなければ投げる */
+/** 圧縮を解く。most を超えたら、解き終える前に止める */
+async function inflate(data: Bytes, most: number): Promise<Bytes> {
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts: Bytes[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return new Uint8Array(await new Blob(parts).arrayBuffer());
+    parts.push(value);
+    if (size(parts) > most) {
+      void reader.cancel().catch(() => {}); // 残りは要らない
+      throw new TooLarge();
+    }
+  }
+}
+
+/** want に合う名前のものだけを取り出す。読めないか、多すぎれば投げる */
 export async function unzip(bytes: Bytes, want: (name: string) => boolean): Promise<Entry[]> {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const u16 = (o: number) => v.getUint16(o, true);
@@ -90,13 +108,16 @@ export async function unzip(bytes: Bytes, want: (name: string) => boolean): Prom
       at.push(nameEnd + u16(o + 30) + u16(o + 32));
       if (!want(name)) continue;
       const from = local + 30 + u16(local + 26) + u16(local + 28);
-      const raw = bytes.slice(from, from + packed);
+      const raw = bytes.subarray(from, from + packed);
       if (method !== 0 && method !== 8) throw new Error('unknown method');
-      const data = method === 8 ? await inflate(raw) : raw;
+      const room = ROOM - size(out.map(([, x]) => x));
+      if (out.length >= MANY || raw.length > room) throw new TooLarge();
+      const data = method === 8 ? await inflate(raw, room) : raw.slice();
       if (crc32(data) !== crc) throw new Error('bad checksum');
       out.push([name, data]);
     }
   } catch (e) {
+    if (e instanceof TooLarge) throw e;
     throw new Error('The ZIP file is damaged or uses a format that cannot be read', { cause: e });
   }
   return out;

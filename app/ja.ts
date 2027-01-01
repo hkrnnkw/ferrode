@@ -220,6 +220,15 @@ export const JA: Record<string, string> = {
   'This is nested more than {0} deep': '入れ子は {0} 段までです',
   'Nesting and chaining go up to {0} steps in all': '入れ子とつなげる数は、合わせて {0} 段までです',
   '"{0}" needs a positive number after it': '「{0}」の後には正の数が必要です',
+  'A line goes up to {0} steps, counting every repeat': '1 行に並べられるのは、繰り返しの分も数えて {0} 個までです',
+  '(hits, steps) goes up to {0} steps': '均等割り (打数, 歩数) の歩数は {0} までです',
+  '{0} has too many notes in bar {1}. A track can play up to {2} in one bar':
+    '{0} は、{1} 小節目の音が多すぎます。1 トラックが 1 小節に鳴らせるのは {2} 音までです',
+  'Functions call each other more than {0} deep': 'fn が fn を呼ぶのは {0} 段までです',
+  'Files import each other more than {0} deep': 'import の先でまた import するのは {0} 段までです',
+  'The sounds, fx and functions are too large in all': '音色・fx・fn が、全部で大きすぎます',
+  'The files import too many names in all': 'import で取り込む名前が、全部で多すぎます',
+  'This tune has too many notes to play together': '曲全体で音が多すぎて、このトラックまでは鳴らせません',
   'A number goes here': 'ここには数が必要です',
   '"{0}" is not closed. Add "{1}"': '「{0}」が閉じられていません。「{1}」が必要です',
   'A range a..b takes whole numbers, up to 256 of them': '範囲 a..b は整数で、256 個までです',
@@ -386,6 +395,10 @@ export const JA: Record<string, string> = {
     '{1} の fx「{0}」が発散したので外しました。self に掛ける値を 1 より小さくしてください',
   'The sound of {0} blew up and was stopped. Multiply self by something smaller than 1':
     '{0} の音色が発散したので、その音を止めました。self に掛ける値を 1 より小さくしてください',
+  '{0} has bars with too many notes to play, so it is silent there':
+    '{0} は、音が多すぎて鳴らせない小節があります。その小節は休みになります',
+  'Ferrode did not finish opening last time, so your code is shown but not applied. Check it, then press Apply':
+    '前に開いたとき、曲を反映し終える前に止まりました。今回は、まだ反映していません。直前に書いた所を確かめてから、Apply を押してください',
   'Press Play to hear it': '再生すると鳴ります',
   Applied: '反映しました',
   'Applies from bar {0}': '{0} 小節目から反映します',
@@ -620,6 +633,7 @@ export const JA: Record<string, string> = {
   'Left out, because the names cannot be used: {0}': '名前に使えない文字があるため、読みませんでした: {0}',
   'Could not open the files: {0}': 'ファイルを開けませんでした: {0}',
   'This is not a ZIP file': 'ZIP ファイルではありません',
+  'There is too much in the ZIP file to open it': 'ZIP の中身が多すぎて開けません',
   'There are no .ferrode files in it': '中に .ferrode ファイルがありません',
   'The ZIP file is damaged or uses a format that cannot be read': 'ZIP が壊れているか、読めない形式です',
   'Another tab saved different files, so this tab is no longer being saved':

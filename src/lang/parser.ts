@@ -1,5 +1,6 @@
 // Ferrode の構文解析。文(行)ごとに独立して読むので、1 行の誤りが他の行を止めない。
 
+import { guesses } from '../core/meter.ts';
 import type {
   Arg,
   ImportSt,
@@ -97,6 +98,8 @@ export const noteToMidi = (l: string, acc: string, o: string) =>
 // 読んだ木が高すぎると、後の計算でスタックがあふれるので、読む段階で止める
 const DEEP = 100; // 括弧の入れ子
 const TALL = 256; // 入れ子と、音に付けた修飾と、つなげた変換や計算を、合わせた高さ
+// [[x!256]!256]!256 のように入れ子にすると、短い文字でも写しが掛け算で増えるので、これも読む段階で止める
+const LONG = 16384; // 一つの文に並ぶ音や数。! で並べた写しも一つずつ数える
 
 class Reader {
   readonly src: string;
@@ -109,6 +112,8 @@ class Reader {
   private depth = 0;
   /** ここまでに読んだ木の高さ。並んだものは、いちばん高いものだけを数える */
   private height = 0;
+  /** ここまでに並んだ数 */
+  private count = 0;
   constructor(src: string, pos: number, end: number) {
     this.src = src;
     this.pos = pos;
@@ -169,6 +174,16 @@ class Reader {
     this.height = Math.max(before, this.height);
     return made;
   }
+  /** 並びの一つを読む。写しを並べたら、中身もその数だけ増える */
+  line(read: () => Item[]): Item[] {
+    const from = this.pos;
+    const before = this.count;
+    this.count = 0;
+    const made = this.beside(read);
+    this.count = before + made.length * Math.max(1, this.count);
+    if (this.count > LONG) this.fail(`A line goes up to ${LONG} steps, counting every repeat`, from, this.pos);
+    return made;
+  }
   /** 読んだものを、もう一段包む */
   wrap(from: number): void {
     if (++this.height > TALL) this.fail(`Nesting and chaining go up to ${TALL} steps in all`, from, this.pos);
@@ -208,18 +223,17 @@ function readSeq(r: Reader, stop?: string): Seq {
     const from = r.pos;
     const grid = r.re(GRID);
     if (grid) {
-      [...grid[0]].forEach((g, i) =>
-        items.push({
-          node: g === '.' ? { k: 'rest' } : { k: 'hit', v: g === 'X' ? 1.3 : 1, from: from + i, to: from + i + 1 },
-          w: 1,
-        }),
-      );
+      const steps = [...grid[0]].map((g, i): Item => ({
+        node: g === '.' ? { k: 'rest' } : { k: 'hit', v: g === 'X' ? 1.3 : 1, from: from + i, to: from + i + 1 },
+        w: 1,
+      }));
+      for (const step of r.line(() => steps)) items.push(step);
       if ('*/!@?('.includes(r.ch) && r.ch) r.fail('To repeat a run of x and ., wrap it in [ ]: [x..x]*2');
       continue;
     }
     if ((c === '.' && !/\d/.test(r.src[r.pos + 1] ?? '')) || c === '~') {
       r.pos++;
-      items.push(...r.beside(() => weigh(r, { k: 'rest' })));
+      items.push(...r.line(() => weigh(r, { k: 'rest' })));
       continue;
     }
     if (c === '_') {
@@ -229,7 +243,7 @@ function readSeq(r: Reader, stop?: string): Seq {
       continue;
     }
     items.push(
-      ...r.beside(() => {
+      ...r.line(() => {
         const n0 = readAtom(r);
         return n0.k === 'range'
           ? n0.list.map((v): Item => ({ node: { k: 'num', v, from: n0.from, to: n0.to }, w: 1 }))
@@ -592,8 +606,10 @@ function readParams(r: Reader, needDefault: boolean): Param[] {
   return params;
 }
 
+const WORDY = 64; // これより長い名前には、打ち間違いの候補を探さない
 /** 打ち間違いの候補 */
 export function suggest(word: string, names: Iterable<string>): string {
+  if (word.length > WORDY || guesses.dry) return '';
   const dist = (a: string, b: string) =>
     a.split('').reduce(
       (row, c, i) => {
@@ -604,8 +620,11 @@ export function suggest(word: string, names: Iterable<string>): string {
       },
       Array.from({ length: b.length + 1 }, (_, i) => i),
     )[b.length];
-  const best = [...names].map((n): [number, string] => [dist(word, n), n]).sort((a, b) => a[0] - b[0])[0];
-  return best && best[0] <= Math.max(1, Math.floor(word.length / 3)) ? `. Did you mean "${best[1]}"?` : '';
+  const near = Math.max(1, Math.floor(word.length / 3));
+  const close = [...names].filter(n => Math.abs(n.length - word.length) <= near);
+  if (!guesses.within(Infinity, () => guesses.spend(close.length * word.length ** 2))) return '';
+  const best = close.map((n): [number, string] => [dist(word, n), n]).sort((a, b) => a[0] - b[0])[0];
+  return best && best[0] <= near ? `. Did you mean "${best[1]}"?` : '';
 }
 
 /* ---------- 文 ---------- */

@@ -6,6 +6,7 @@
 //   再帰 … 禁止。記憶の大きさが、音を鳴らす前に決まらなくなるため
 
 import { counter } from '../core/counter.ts';
+import { parts } from '../core/meter.ts';
 import { type Part, isPart, PART_NAMES, PARTS } from '../dsp/parts.ts';
 import type { Body, Expr } from '../dsp/protocol.ts';
 import { LangError, suggest } from './parser.ts';
@@ -35,6 +36,7 @@ export const digest = (s: string): string =>
 /** どこでも使える名前。freq と vel は発音ごとに決まるので fx にはなく、in は fx にしかない */
 const AMBIENT = ['freq', 'vel', 't', 'sr', 'pi', 'bar', 'beat', 'pos'];
 const MAX_NODES = 1500;
+const DEEP = 100; // fn が fn を呼ぶ段数
 
 /** いま見えている名前。own はそのうち、自分で付けた名前 */
 type Scope = Set<string> & { own: Set<string> };
@@ -66,6 +68,8 @@ export function resolveBody(
         from,
         to,
       );
+    if (parts.dry) throw new LangError('The sounds, fx and functions are too large in all', from, to);
+    parts.spend();
   };
 
   const body = (raw: RawExpr, params: Param[], stack: FnDef[], fns: Fns): Body => {
@@ -136,6 +140,7 @@ export function resolveBody(
           e.from,
           e.to,
         );
+      if (stack.length > DEEP) throw new LangError(`Functions call each other more than ${DEEP} deep`, e.from, e.to);
       const list: Part['params'] = fn ? fn.params.map(p => [p.name, p.value] as const) : name ? PARTS[name].params : [];
       const sig = `${e.v}(${list.map(([n, d]) => (d === undefined ? n : `${n}=${d}`)).join(', ')})`;
       if (e.args.length > list.length)

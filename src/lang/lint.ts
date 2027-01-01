@@ -4,6 +4,8 @@
 import { F } from '../core/fraction.ts';
 import type { Def, Expr } from '../dsp/protocol.ts';
 import type { Compiled } from './compile.ts';
+import { meter } from '../core/meter.ts';
+import { WHOLE, count } from './load.ts';
 import { type Module, PARAMS } from './modules.ts';
 import { STAGES } from './parser.ts';
 import type { Program, Track } from './program.ts';
@@ -253,7 +255,9 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
   const tracks = of('track').filter(t => pg.tracks.get(t.name)?.stale === false);
   const used = new Set<string>();
 
-  for (const st of tracks) lintTrack(st, pg, warn, used);
+  meter.within(WHOLE, () => {
+    for (const st of tracks) lintTrack(st, pg, warn, used);
+  });
 
   lintTwice(statements, warn);
   lintDefs(statements, warn, used);
@@ -475,7 +479,7 @@ function lintSilent(st: TrackSt, all: Nested[], { pattern }: Track, warn: Warn):
   if (!leaves(st.head).length)
     return warn('No pattern, so nothing plays. Write x..x or 0 2 4 after the ":"', st.nameFrom, nameTo);
   if (chance(st.head) || all.some(([s]) => s.name === 'prob')) return; // たまにしか鳴らないのは意図どおり
-  for (let c = 0; c < BARS; c++) if (pattern.onsets(F(c), F(c + 1)).length) return;
+  for (let c = 0; c < BARS; c++) if (count(pattern, F(c))) return;
   warn(`Never plays once in ${BARS} bars`, st.nameFrom, nameTo);
 }
 

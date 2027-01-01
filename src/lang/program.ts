@@ -1,9 +1,11 @@
 // 演奏できる曲。時間の範囲を渡すと、その間に鳴る音と、動く値を返す
 
-import { type Fraction, F } from '../core/fraction.ts';
+import { type Fraction, F, max, min, ONE } from '../core/fraction.ts';
+import { meter } from '../core/meter.ts';
 import * as P from '../core/pattern.ts';
 import type { ChannelSpec, Config, Curve, Def, DuckSpec } from '../dsp/protocol.ts';
 import type { Tone } from './build.ts';
+import { MOST, WHOLE, WORK, count } from './load.ts';
 import { type Own, type Scope, BUILTIN, Modules } from './modules.ts';
 import { TILT } from './route.ts';
 import { type Scale, degreeToMidi, SCALES } from './scales.ts';
@@ -60,6 +62,9 @@ export interface Sounding {
 type Control = [track: string, slot: string, name: string | null, value: P.Amount];
 type Moving = [track: string, slot: string, name: string | null, value: P.Pattern<number>];
 
+/** 音が多すぎて鳴らせない所に来たときに、トラックの名前を渡す */
+export type OnFull = (track: string) => void;
+
 const CONTROL_GRID = 96; // 動く fx の値を調べる細かさ(1 小節あたり)
 
 export class Program {
@@ -84,6 +89,8 @@ export class Program {
   own: Own | null = null;
   anySolo = false;
   private moving?: Moving[];
+  /** 計算しきれなかった所。「トラック名 小節」と、動く値そのもの。もう一度は試さない */
+  private over = { bars: new Set<string>(), controls: new Set<Moving>() };
 
   /** 1 小節の秒数 */
   get barSec(): number {
@@ -95,6 +102,7 @@ export class Program {
     const track = this.tracks.get(name);
     const copy: Program = Object.assign(new Program(), this);
     copy.moving = undefined;
+    copy.over = { bars: new Set(), controls: new Set() };
     copy.song = null;
     copy.anySolo = false;
     copy.order = [name];
@@ -118,15 +126,53 @@ export class Program {
   }
 
   /** 範囲 [b,e) で始まる音を、鳴らせる形で返す */
-  events(b: Fraction, e: Fraction, { all = false, curves = true } = {}): Sounding[] {
+  events(
+    b: Fraction,
+    e: Fraction,
+    { all = false, curves = true, onFull = null }: { all?: boolean; curves?: boolean; onFull?: OnFull | null } = {},
+  ): Sounding[] {
     const out: Sounding[] = [];
-    for (const tr of this.tracks.values()) {
-      for (const ev of tr.pattern.onsets(b, e)) {
-        const on = this.audible(tr, ev.w.b);
-        if (!on && !all) continue;
-        const x = this.finish(tr, ev, on, curves);
-        if (curves) this.lift(tr, x);
-        out.push(x);
+    const bars = Math.ceil(e.sub(b.floor()).valueOf());
+    meter.within(WHOLE * bars, () => {
+      for (const tr of this.tracks.values()) {
+        const made = this.starts(
+          tr,
+          b,
+          e,
+          ev => {
+            const on = this.audible(tr, ev.w.b);
+            if (!on && !all) return null;
+            const x = this.finish(tr, ev, on, curves);
+            if (curves) this.lift(tr, x);
+            return x;
+          },
+          onFull,
+        );
+        for (const x of made) out.push(x);
+      }
+    });
+    return out;
+  }
+
+  /** トラックの範囲 [b,e) で始まる音に f をかける。null は除く。音が多すぎる小節は、丸ごと休みにする */
+  starts<T>(tr: Track, b: Fraction, e: Fraction, f: (ev: P.Note<Tone>) => T | null, onFull: OnFull | null = null): T[] {
+    const out: T[] = [];
+    for (let c = b.floor(); c.lt(e); c = c.add(ONE)) {
+      const spot = `${tr.name} ${c}`;
+      const made: T[] = [];
+      const ok =
+        !this.over.bars.has(spot) &&
+        count(tr.pattern, c) <= MOST &&
+        meter.within(WHOLE, () => {
+          for (const ev of tr.pattern.onsets(max(b, c), min(c.add(ONE), e))) {
+            const x = f(ev);
+            if (x !== null) made.push(x);
+          }
+        });
+      if (ok) for (const x of made) out.push(x);
+      else {
+        this.over.bars.add(spot);
+        if (this.audible(tr, c)) onFull?.(tr.name);
       }
     }
     return out;
@@ -191,27 +237,40 @@ export class Program {
       .filter((c): c is Moving => typeof c[3] !== 'number'));
   }
 
-  /** 範囲 [b,e) で fx などの値が変わる時刻と値 */
+  /** 範囲 [b,e) で fx などの値が変わる時刻と値。計算しきれない値は、そこから動かさない */
   automation(
     b: Fraction,
     e: Fraction,
   ): { cycle: Fraction; track: string; slot: string; name: string | null; v: number }[] {
     const out: ReturnType<Program['automation']> = [];
-    if (!this.controls.length) return out;
-    for (let k = Math.ceil(b.valueOf() * CONTROL_GRID - 1e-9); k < e.valueOf() * CONTROL_GRID - 1e-9; k++) {
-      const c = F(k, CONTROL_GRID);
-      const was = F(k - 1, CONTROL_GRID);
-      for (const [track, slot, name, p] of this.controls) {
-        const v = p.at(c)[0]?.v;
-        if (v !== undefined && (k === 0 || v !== p.at(was)[0]?.v)) out.push({ cycle: c, track, slot, name, v });
+    const first = Math.ceil(b.valueOf() * CONTROL_GRID - 1e-9);
+    const end = e.valueOf() * CONTROL_GRID - 1e-9;
+    meter.within(WHOLE, () => {
+      for (const control of this.controls) {
+        const [track, slot, name, p] = control;
+        if (this.over.controls.has(control)) continue;
+        const ok = meter.within(WORK, () => {
+          for (let k = first; k < end; k++) {
+            const cycle = F(k, CONTROL_GRID);
+            const v = p.at(cycle)[0]?.v;
+            if (v !== undefined && (k === 0 || v !== p.at(F(k - 1, CONTROL_GRID))[0]?.v))
+              out.push({ cycle, track, slot, name, v });
+          }
+        });
+        if (!ok) this.over.controls.add(control);
       }
-    }
-    return out;
+    });
+    return out.sort((x, y) => x.cycle.valueOf() - y.cycle.valueOf());
   }
 
   /** 小節 c から始めるときの、エンジンの設定一式 */
   config(c = F(0)): Config {
-    const now = (v: P.Amount, d: number) => (typeof v === 'number' ? v : (v.at(c)[0]?.v ?? d));
+    const now = (v: P.Amount, d: number) => {
+      if (typeof v === 'number') return v;
+      const found: number[] = [];
+      meter.within(WORK, () => found.push(v.at(c)[0]?.v ?? d));
+      return found[0] ?? d;
+    };
     const channels = this.order
       .flatMap(n => this.tracks.get(n) ?? [])
       .map(({ name, route, mute, solo, bus }): ChannelSpec => ({
