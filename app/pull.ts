@@ -31,6 +31,9 @@ export interface Song {
   draw: () => { program: Program; pos: number; live: boolean };
 }
 
+/** 円の中心がここまで近づけば、案に重なったとみなす距離 */
+const snapOf = (frame: Frame) => frame.r * 0.55;
+
 export class Pull {
   private readonly song: Song;
   /** 変奏するトラック。新しいパートなら null */
@@ -107,7 +110,7 @@ export class Pull {
     const mx = frame.w / 2 - 40;
     const my = frame.h / 2 - 40;
     this.p = [Math.max(-mx, Math.min(mx, x)), Math.max(-my, Math.min(my, y))];
-    const snap = frame.r * 0.55;
+    const snap = snapOf(frame);
     const gap = (t: Placed) => Math.hypot(this.p[0] - t.x, this.p[1] - t.y);
     const hit = this.takes.findIndex(t => gap(t) < snap);
     const here = Math.hypot(...this.p) < snap * 0.7;
@@ -194,7 +197,10 @@ export class Pull {
       t.y = y;
       done.push(box);
     });
-    if (on) this.p = [on.x + dx, on.y + dy];
+    if (on) {
+      const k = Math.min(1, (snapOf(frame) * 0.9) / (Math.hypot(dx, dy) || 1)); // 案が小さくなっても、重なったままにする
+      this.p = [on.x + dx * k, on.y + dy * k];
+    }
     this.near = this.takes.map((_, i) => this.near[i] ?? 0);
   }
 

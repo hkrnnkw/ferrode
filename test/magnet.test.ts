@@ -127,4 +127,12 @@ test('舞台の大きさが変わって案が動けば、重ねた円も付い�
   pull.arrange(small);
   assert.notEqual(pull.p[0], x);
   assert.deepEqual([pull.top, gap()], [1, [6, 0]]);
+
+  // 端に重ねた円は、舞台と一緒に案が小さくなっても、外れない
+  pull.arrange(frame);
+  pull.move(frame, pull.takes[1].x + frame.r * 0.5, pull.takes[1].y);
+  assert.equal(pull.top, 1);
+  pull.arrange(small);
+  pull.move(small, pull.p[0] + 0.5, pull.p[1]);
+  assert.equal(pull.top, 1);
 });
