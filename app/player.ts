@@ -25,6 +25,8 @@ interface Hooks {
 export class Player {
   private readonly hooks: Hooks;
   private audio: Audio | null = null;
+  /** 音声の出口を作っている途中か、作り終えたもの。何度呼ばれても一つだけ作る */
+  private making: Promise<Audio> | null = null;
   transport: Transport | null = null;
   private timer = 0;
   private shown: Shown[] = [];
@@ -51,7 +53,11 @@ export class Player {
   /* ---------- 始める・止める ---------- */
 
   async open(): Promise<void> {
-    this.audio ??= await openAudio(this.hooks.onBroken);
+    this.making ??= openAudio(this.hooks.onBroken).catch(e => {
+      this.making = null; // 次に押したときに、作り直す
+      throw e;
+    });
+    this.audio = await this.making;
     this.audio.hush(this.quiet);
     await this.audio.ctx.resume();
   }

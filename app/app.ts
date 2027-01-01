@@ -229,7 +229,7 @@ function evaluate(when: When = 'bar', quiet = false): void {
   const at = follows(program, when);
   let note = '';
   if (!quiet) {
-    if (at === null) note = 'Press Play to hear it';
+    if (at === null) note = opening ? '' : 'Press Play to hear it';
     else note = when === 'now' ? 'Applied' : `Applies from bar ${at.valueOf() + 1}`;
   }
   diagnosis.report(made.errors, made.warnings, note);
@@ -295,18 +295,15 @@ function undo(): void {
 
 /* ---------- 演奏 ---------- */
 
+/** 音声の準備を待っている再生。待っていなければ null */
+let opening: symbol | null = null;
 /** text を渡すと、エディタの文字の代わりにそれを鳴らす(試聴) */
 async function play(text: string | null = null): Promise<void> {
   if (player.playing) {
     stop();
     return;
   }
-  try {
-    await player.open();
-  } catch (e) {
-    say(`Could not start audio: ${messageOf(e)}`);
-    return;
-  }
+  // 鳴らすのは、押したときの文字。準備を待つ間に打った文字は、ふだんどおり Apply を待つ
   const made = text === null ? work.study() : analyze(text, program, work.appliedFiles);
   program = made.program;
   edits.clear();
@@ -315,12 +312,24 @@ async function play(text: string | null = null): Promise<void> {
     work.take(made);
     due();
     rebase();
+    diagnosis.report(made.errors, made.warnings, '');
   }
   stage(program);
+  // 準備は終わらないこともあるので、もう一度押されたら頼み直す。始めるのは、先に終わった一つだけ
+  const mine = (opening ??= Symbol());
+  try {
+    await player.open();
+  } catch (e) {
+    if (opening !== mine) return;
+    opening = null;
+    say(`Could not start audio: ${messageOf(e)}`);
+    return;
+  }
+  if (opening !== mine) return;
+  opening = null;
   score.clear();
-  player.start(program, loop.range);
+  player.start(program, loop.range); // 待つ間に反映していれば、program はもう新しいもの
   showPlaying(true);
-  if (text === null) diagnosis.report(made.errors, made.warnings, '');
 }
 function stop(): void {
   player.stop();
