@@ -21,3 +21,6 @@ declare global {
 /** しくじりの種類。付いていなければ undefined */
 export const codeOf = (e: unknown): string | undefined => (e as { code?: string } | null | undefined)?.code;
 export const messageOf = (e: unknown): string => (e as Error | null | undefined)?.message ?? String(e);
+
+/** 手元ではなく、どこかに置いたものを開いているか */
+export const hosted = (): boolean => !['localhost', '127.0.0.1'].includes(location.hostname);
