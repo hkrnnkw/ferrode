@@ -105,7 +105,7 @@ export class Player {
   }
   /** いま聞こえている位置(小節)。止まっていれば null */
   get position(): number | null {
-    return this.transport && Math.max(0, this.transport.heard(this.out.ctx.currentTime - this.lag).pos);
+    return this.transport && this.transport.heard(this.out.ctx.currentTime - this.lag).pos;
   }
   /** いま聞こえているもの。止まっていれば null */
   hear(): Hearing | null {

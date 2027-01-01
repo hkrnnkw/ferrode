@@ -76,11 +76,11 @@ export class Transport {
     return a.add(d.sub(d.div(n).floor().mul(n)));
   }
 
-  /** 時刻 sec に鳴っている Program と、曲の中の位置 */
+  /** 時刻 sec に鳴っている Program と、曲の中の位置。音がまだ届いていないうちは、始める位置 */
   heard(sec: number): { program: Program; pos: number } {
     let p = this.parts[0];
     for (const q of this.parts) if (q.sec <= sec) p = q;
-    let pos = p.from.valueOf() + (sec - p.sec) / p.program.barSec;
+    let pos = p.from.valueOf() + Math.max(0, sec - p.sec) / p.program.barSec;
     if (p.loop && pos >= p.loop[1]) pos = p.loop[0] + ((pos - p.loop[0]) % (p.loop[1] - p.loop[0]));
     return { program: p.program, pos };
   }
