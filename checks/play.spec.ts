@@ -127,8 +127,9 @@ test('音声エンジンが止まったら知らせ、もう一度押せば新�
   const count = () => p.evaluate(() => (window as unknown as { outputs: { count: number } }).outputs.count);
   await p.click('#play');
   await check.poll(() => clocks(p)).toBe(1);
+  // 壊れた設定を送り、エンジンの中で本当に例外を起こす。偽の processorerror は、届かないブラウザがある
   await p.evaluate(() =>
-    (window as unknown as { engine: AudioWorkletNode }).engine.dispatchEvent(new Event('processorerror')),
+    (window as unknown as { engine: AudioWorkletNode }).engine.port.postMessage({ events: [{ at: 0, cfg: {} }] }),
   );
   await check(msg(p)).toHaveText(/internal error/);
   await check(p.locator('#play')).toHaveAttribute('aria-label', 'Play');
