@@ -1,6 +1,7 @@
 // ファイル一式を ZIP にする・ZIP から戻す。中は main.ferrode と、木と同じ並びの .ferrode なので、
 // 取り出せばそのまま bin/ferrode.ts でも鳴らせる。
 
+import { parse } from '../src/lang/parser.ts';
 import { type Bytes, type Entry, unzip, zip } from '../src/runtime/zip.ts';
 import { type Kept, free, tidy } from './files.ts';
 
@@ -17,6 +18,12 @@ export interface Unbundled {
   /** 場所の名前に使えない文字があって、読まなかったもの */
   skipped: string[];
 }
+/** 定義だけのファイルか。トラックや設定を書けるのは曲の main だけなので、中身で部品と見分けられる */
+function isPart(text: string): boolean {
+  const kinds = parse(text).statements.map(s => s.type);
+  const defines = kinds.some(k => k === 'synth' || k === 'fn' || k === 'fx');
+  return defines && !kinds.some(k => k === 'track' || k === 'set' || k === 'scene' || k === 'song');
+}
 /** 外側のフォルダごと包んだ ZIP も開く */
 export async function unbundle(bytes: Bytes): Promise<Unbundled> {
   // macOS は、本体のほかに __MACOSX/ と ._ で始まるものを入れる
@@ -27,9 +34,9 @@ export async function unbundle(bytes: Bytes): Promise<Unbundled> {
     new TextDecoder().decode(data).replace(/\r\n?/g, '\n'),
   ]);
   if (!list.length) throw new Error('There are no .ferrode files in it');
-  // 外側のフォルダとみなすのは、main があり、ほかもすべてその下にあるときだけ。synths/main は、ただの部品
-  const paths = list.map(([p]) => p);
-  const top = paths.find(p => /(^|\/)main$/.test(p) && paths.every(q => q.startsWith(p.slice(0, -'main'.length))));
+  // 外側のフォルダとみなすのは、曲の main があり、ほかもすべてその下にあるときだけ。synths/main は、ただの部品
+  const wraps = (p: string) => list.every(([q]) => q.startsWith(p.slice(0, -'main'.length)));
+  const top = list.find(([p, text]) => p === 'main' || (p.endsWith('/main') && wraps(p) && !isPart(text)))?.[0];
   const root = top?.slice(0, -'main'.length) ?? '';
   const out: Unbundled = { main: null, files: new Map(), skipped: [] };
   for (const [name, text] of list) {

@@ -55,6 +55,17 @@ test('ほかの道具で包み直した ZIP も開く', async () => {
   assert.deepEqual([...parts.files.keys()], ['synths/main', 'fx/q']);
   assert.deepEqual(parts.skipped, ['main/x']);
 
+  // 一つのフォルダに入った main は、中身で曲か部品かを見分ける
+  const inside = async (main: string) => {
+    const got = await unbundle(pack({ 'synths/main.ferrode': main, 'synths/a.ferrode': 'synth a = sin(freq)' }));
+    return [got.main, [...got.files.keys()]];
+  };
+  const def = 'import fx/q\nsynth m = saw(freq)';
+  assert.deepEqual(await inside(def), [null, ['synths/main', 'synths/a']]);
+  for (const song of [`${def}\nk: 0 | m`, `tempo 90\n${def}`, '# まだ何もない', 'k: [0 1'])
+    assert.deepEqual(await inside(song), [song, ['a']]);
+  assert.equal((await unbundle(pack({ 'main.ferrode': def }))).main, def);
+
   // 圧縮した ZIP。断片の大きさと方式だけを書き換える
   const text = new TextEncoder().encode('kick: x... | bd\n'.repeat(20));
   const small = new Uint8Array(deflateRawSync(text));
