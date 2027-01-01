@@ -77,11 +77,7 @@ function match(items: Item[], q: string, meaning: boolean, say: Say): Item[] {
     if (s.length > 1 && n.includes(s)) return 1;
     if (meaning && s.length > 2 && ` ${it.text ?? ''}`.toLowerCase().includes(` ${s}`)) return 2;
     if (meaning && s.length > 1 && /[^\x00-\x7f]/.test(s) && say(it.text ?? '').includes(s)) return 2;
-    if (s.length > 2) {
-      let i = 0;
-      for (const c of n) if (c === s[i]) i++;
-      if (i === s.length) return 3;
-    }
+    if (s.length > 2 && [...n].reduce((i, c) => (c === s[i] ? i + 1 : i), 0) === s.length) return 3;
     return -1;
   };
   const found = items.map((it, i): [number, number, Item] => [score(it), i, it]).filter(([k]) => k >= 0);

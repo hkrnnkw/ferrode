@@ -120,3 +120,7 @@ test('でたらめな入力でも LangError 以外で落ちない', async () => 
     compile('a:' + body).program.events(F(0), F(1));
   });
 });
+
+test('修飾がとても長く続いても読める', () => {
+  for (const mark of ['@1', '!1']) assert.deepEqual(compile(`a: bd${mark.repeat(20000)}`).errors, []);
+});

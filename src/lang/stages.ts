@@ -1,5 +1,6 @@
 // 「| 名前 引数」の変換を、パターンにかける
 
+import { counter } from '../core/counter.ts';
 import { type Fraction, F } from '../core/fraction.ts';
 import * as P from '../core/pattern.ts';
 import type { Def } from '../dsp/protocol.ts';
@@ -98,18 +99,19 @@ function useSynth(src: Notes, def: Def, { name, args, named }: Stage, cx: TrackC
   const extra = args[0] as Seq | Stack | undefined;
   if (extra?.items.length)
     throw new LangError(`The sound ${name} needs named arguments, like ${name} cut=800`, extra.from, extra.to);
-  let p = src.map((c): Tone => ({ ...c, sound: name }));
-  for (const a of named) {
-    const own = def.params.map(q => q.name);
-    if (!own.includes(a.name))
-      throw new LangError(
-        `Sound "${name}" has no argument ${a.name}${suggest(a.name, own) || `. Available: ${own.join(' ')}`}`,
-        a.from,
-        a.to,
-      );
-    p = withParam(p, a.name, build(a.node, 'num', cx));
-  }
-  return p;
+  const own = def.params.map(q => q.name);
+  return named.reduce<Notes>(
+    (p, a) => {
+      if (!own.includes(a.name))
+        throw new LangError(
+          `Sound "${name}" has no argument ${a.name}${suggest(a.name, own) || `. Available: ${own.join(' ')}`}`,
+          a.from,
+          a.to,
+        );
+      return withParam(p, a.name, build(a.node, 'num', cx));
+    },
+    src.map((c): Tone => ({ ...c, sound: name })),
+  );
 }
 
 /** fast や every のように、並びを変えるもの。乱数の種は cx.seed() を呼んだ順に決まるので、呼ぶ順を変えると音が変わる */
@@ -184,8 +186,7 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
     case 'toward': {
       // 中の並びの乱数は、その行だけを書いたときと同じになるように、始めから数える
       const other = args[1] as OtherPart;
-      let k = seedOf(cx.name);
-      const own = { ...cx, seed: () => k++ };
+      const own = { ...cx, seed: counter(seedOf(cx.name)) };
       return P.toward(n(0), src, applyStages(build(other.head, 'head', own), other.stages, own, false));
     }
     case 'density':

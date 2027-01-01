@@ -109,11 +109,10 @@ function reads(e: Expr, name: string): boolean {
 const pitched = new WeakMap<Def, boolean>();
 /** 音の高さを使う音色か(bd や hh は使わない) */
 export function usesPitch(def: Def): boolean {
-  let uses = pitched.get(def);
-  if (uses === undefined) {
-    uses = !def.params.some(p => p.name === 'freq') && reads(def.body.body, 'freq');
-    pitched.set(def, uses);
-  }
+  const known = pitched.get(def);
+  if (known !== undefined) return known;
+  const uses = !def.params.some(p => p.name === 'freq') && reads(def.body.body, 'freq');
+  pitched.set(def, uses);
   return uses;
 }
 
@@ -303,6 +302,11 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
   return out.sort((a, b) => a.from - b.from);
 }
 
+/** 決まった値のせいで、効かないか鳴らない変換なら、その説明 */
+function pointless(s: Stage): string | false {
+  const value = fixed(s.args[0]);
+  return value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
+}
 function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): void {
   const track = pg.tracks.get(st.name);
   if (!track) return;
@@ -311,7 +315,6 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
   const words = leaves(st.head).filter((l): l is Word => l.k === 'word');
   for (const w of words) used.add(`synth ${w.v}`);
   for (const [s] of all) used.add(`${kindOf(s.name, pg)} ${s.name}`);
-  let silent = false;
   /* toward の中の、もう一つの並びが使うもの */
   const inside = (stages: Stage[]) => {
     for (const [s] of flat(stages))
@@ -327,11 +330,8 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
   for (const [s] of all) {
     const value = fixed(s.args[0]);
     const inner = s.args[1];
-    const said = value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
-    if (said) {
-      warn(said, s.from, s.to);
-      silent ||= /makes no sound/.test(said);
-    }
+    const said = pointless(s);
+    if (said) warn(said, s.from, s.to);
     if (kindOf(s.name, pg) === 'fx' && value === 0) warn('The mix is 0, so the fx cannot be heard', s.from, s.to);
     if (s.name === 'send' && fixed(inner) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
     if (s.name === 'duck' && fixed(inner) === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
@@ -456,7 +456,7 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
   }
 
   /* 一度も鳴らないトラック */
-  if (silent) return;
+  if (all.some(([s]) => /makes no sound/.test(pointless(s) || ''))) return;
   const chance = (n: Node): boolean =>
     n.k === 'prob' ||
     n.k === 'pick' ||

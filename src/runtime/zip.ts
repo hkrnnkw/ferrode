@@ -1,14 +1,10 @@
 // ZIP に包む・取り出す。包むときは圧縮しない。取り出すときは、ほかの道具で作った、圧縮した ZIP も読む。
 
-const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
-  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
-  return n;
-});
-function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < data.length; i++) c = TABLE[(c ^ data[i]) & 255] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
+const TABLE = Uint32Array.from({ length: 256 }, (_, n) =>
+  Array.from({ length: 8 }).reduce<number>(c => (c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1), n),
+);
+const crc32 = (data: Uint8Array): number =>
+  (data.reduce((c, x) => TABLE[(c ^ x) & 255] ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0;
 
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type Entry = [name: string, data: Bytes];
@@ -21,12 +17,11 @@ const UTF8 = 0x0800; // 名前が UTF-8 だという印
 
 function pack(fields: Field[]): Bytes {
   const v = new DataView(new ArrayBuffer(fields.reduce((n, [size]) => n + size, 0)));
-  let o = 0;
-  for (const [size, x] of fields) {
+  fields.reduce((o, [size, x]) => {
     if (size === 2) v.setUint16(o, x, true);
     else v.setUint32(o, x, true);
-    o += size;
-  }
+    return o + size;
+  }, 0);
   return new Uint8Array(v.buffer);
 }
 
@@ -37,8 +32,8 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
   const bodies: Bytes[] = [];
   const index: Bytes[] = [];
   const size = (list: Bytes[]) => list.reduce((n, x) => n + x.length, 0);
-  let at = 0;
   for (const [name, data] of entries) {
+    const at = size(bodies);
     const label = new TextEncoder().encode(name);
     const about: Field[] = [
       [2, 20],
@@ -55,7 +50,6 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
     const body = [pack([[4, LOCAL], ...about]), label, data];
     bodies.push(...body);
     index.push(pack([[4, CENTRAL], [2, 20], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), label);
-    at += size(body);
   }
   const end = pack([
     [4, END],
@@ -64,7 +58,7 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
     [2, entries.length],
     [2, entries.length],
     [4, size(index)],
-    [4, at],
+    [4, size(bodies)],
     [2, 0],
   ]);
   return [...bodies, ...index, end];
@@ -81,19 +75,19 @@ export async function unzip(bytes: Bytes, want: (name: string) => boolean): Prom
   const u16 = (o: number) => v.getUint16(o, true);
   const u32 = (o: number) => v.getUint32(o, true);
   // 終わりの印の後ろには、65535 字までの注釈が付くことがある
-  let end = bytes.length - 22;
-  while (end >= 0 && u32(end) !== END) end--;
+  const end = bytes.findLastIndex((_, i) => i <= bytes.length - 22 && u32(i) === END);
   if (end < 0) throw new Error('This is not a ZIP file');
   const out: Entry[] = [];
   try {
-    let o = u32(end + 16);
-    for (let n = u16(end + 10); n > 0; n--) {
+    const at = [u32(end + 16)]; // 見出しの位置。一つ読むと、次が分かる
+    for (let n = 0; n < u16(end + 10); n++) {
+      const o = at[n];
       if (u32(o) !== CENTRAL) throw new Error('no entry');
       const [method, crc, packed] = [u16(o + 10), u32(o + 16), u32(o + 20)];
       const nameEnd = o + 46 + u16(o + 28);
       const name = new TextDecoder().decode(bytes.subarray(o + 46, nameEnd));
       const local = u32(o + 42);
-      o = nameEnd + u16(o + 30) + u16(o + 32);
+      at.push(nameEnd + u16(o + 30) + u16(o + 32));
       if (!want(name)) continue;
       const from = local + 30 + u16(local + 26) + u16(local + 28);
       const raw = bytes.slice(from, from + packed);

@@ -39,9 +39,7 @@ function glossary(src: string, statements: Statement[], own: boolean, file: stri
   for (const st of statements)
     if (st.type === 'synth' || st.type === 'fn' || st.type === 'fx') {
       const above = src.slice(0, st.from).split('\n').slice(0, -1);
-      const doc: string[] = [];
-      for (let line; (line = above.pop()) !== undefined && /^\s*#/.test(line);)
-        doc.unshift(line.replace(/^\s*#\s?/, ''));
+      const doc = above.slice(above.findLastIndex(l => !/^\s*#/.test(l)) + 1).map(l => l.replace(/^\s*#\s?/, ''));
       out[st.type].set(st.name, {
         params: st.params,
         doc: doc.join(' ').trim(),

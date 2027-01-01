@@ -68,42 +68,37 @@ export interface Spot {
   inside?: boolean;
 }
 
+/** 注釈か、名前(すぐ後ろの = も見る)か、ほかの 1 文字 */
+const PIECE = /(?<=\s)#[^\n]*|(?<name>[\p{L}_][\p{L}\p{N}_]*)(?<eq>=?)|[^]/gu;
+
 /** トラックの行で、pos の手前までを読む */
 export function trackPlace(src: string, from: number, pos: number): Spot {
-  let f: Spot = { place: 'head', words: 0, named: [], chain: false, inside: false };
-  const stack: Spot[] = [];
-  for (let i = from; i < pos;) {
-    const c = src[i];
+  const outer: Spot[] = []; // 開いている括弧の、外側
+  const read = (f: Spot, [c, name, eq]: RegExpExecArray, i: number): Spot => {
     const prev = src[i - 1];
-    if (c === '#' && /\s/.test(prev)) {
-      const n = src.indexOf('\n', i);
-      i = n < 0 ? pos : n;
-      continue;
+    if (name) {
+      if (f.place === 'name') return { ...f, place: 'arg', stage: name, words: 0, named: [], value: null };
+      if (!eq) return { ...f, words: f.words + 1 };
+      f.named.push(name); // 括弧の外側と同じ配列なので、閉じた後にも残る
+      return { ...f, value: name };
     }
-    const w = at(NAME, src, i);
-    if (w) {
-      i += w[0].length;
-      if (i > pos) break;
-      if (f.place === 'name') f = { ...f, place: 'arg', stage: w[0], words: 0, named: [], value: null };
-      else if (src[i] === '=') {
-        f.named.push(w[0]);
-        f.value = w[0];
-        i++;
-      } else f.words++;
-      continue;
+    if (c === '|') return { ...f, place: 'name', stage: null, words: 0, named: [] };
+    if ('([<{'.includes(c)) {
+      outer.push(f);
+      if (c === '(' && f.place === 'arg' && f.stage && CHAIN.includes(f.stage) && /\s/.test(prev))
+        return { place: f.stage === 'toward' ? 'head' : 'name', words: 0, named: [], chain: true, outer: f.stage };
+      return { ...f, inside: true };
     }
-    if (c === '|') f = { ...f, place: 'name', stage: null, words: 0, named: [] };
-    else if (c === '(' && f.place === 'arg' && f.stage && CHAIN.includes(f.stage) && /\s/.test(prev)) {
-      stack.push(f);
-      f = { place: f.stage === 'toward' ? 'head' : 'name', words: 0, named: [], chain: true, outer: f.stage };
-    } else if ('([<{'.includes(c)) {
-      stack.push(f);
-      f = { ...f, inside: true };
-    } else if (')]>}'.includes(c)) f = stack.pop() ?? f;
-    else if (!/\s/.test(c) && (i === from || /[\s|]/.test(prev))) f.words++;
-    i++;
-  }
-  return f;
+    if (')]>}'.includes(c)) return outer.pop() ?? f;
+    if (c[0] === '#' && /\s/.test(prev)) return f; // 注釈
+    return !/\s/.test(c) && (i === from || /[\s|]/.test(prev)) ? { ...f, words: f.words + 1 } : f;
+  };
+  const re = new RegExp(PIECE);
+  re.lastIndex = from;
+  const lineEnd = src.indexOf('\n', pos);
+  return [...src.slice(0, lineEnd < 0 ? undefined : lineEnd).matchAll(re)]
+    .filter(({ index, 1: name }) => index + (name?.length ?? 1) <= pos) // 書きかけの名前は数えない
+    .reduce((f, m) => read(f, m, m.index), { place: 'head', words: 0, named: [], chain: false, inside: false } as Spot);
 }
 
 export type Definition = NonNullable<ReturnType<typeof definition>>;

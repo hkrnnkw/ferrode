@@ -6,6 +6,7 @@
 //   取り込むのは、そのファイルが自分で定義した名前だけ。ほかから取り込んだ名前は、また貸ししない
 //   同じ名前を自分でも定義していれば、自分のものを使う
 
+import { counter } from '../core/counter.ts';
 import { parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
 import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
@@ -264,7 +265,7 @@ function bring(
 }
 
 const MEMO = new WeakMap<Files, Modules>();
-let count = 0;
+const nextId = counter(1);
 /**
  * main 以外のファイルをすべて調べる。files は「場所 → 文字」の Map で、中身を書き換えずに使う(変わったら新しい Map を渡す)。
  * prev は前回の結果。誤りのある定義は、そこから引き継ぐ
@@ -312,7 +313,7 @@ export function link(files: Files, prev: Modules | null = null): Modules {
   };
   for (const path of files.keys()) get(path);
   for (const m of made.values()) pointOut(m.errors, made, m.path);
-  made.id = ++count;
+  made.id = nextId();
   made.after = prev?.id;
   MEMO.set(files, made);
   return made;
