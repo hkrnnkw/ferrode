@@ -1,0 +1,33 @@
+# 型・書き方・テスト・組み立てを調べる。画面の検査(npm run check:ui)は、まだ手元だけで走らせる
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run types
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
