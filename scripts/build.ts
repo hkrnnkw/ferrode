@@ -25,10 +25,10 @@ const lost = files.filter(f => !existsSync(join(dist, f)));
 if (lost.length) throw new Error(`dist/ is missing ${lost.join(', ')}`);
 const version = (process.env.VERSION ?? '').replace(/^([0-9a-f]{7})[0-9a-f]{33}$/, '$1');
 if (version) {
-  // ページにそのまま書き込むので、タグに使えても HTML で意味を持つ字は断る
-  if (!/^[\w.+/-]+$/.test(version)) throw new Error(`Cannot show the version ${version}`);
+  // タグには HTML で意味を持つ字も使える
+  const text = version.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
   const empty = '<p id="version" hidden></p>';
   if (!page.includes(empty)) throw new Error('index.html has no place for the version');
-  await writeFile(home, page.replace(empty, `<p id="version">${version}</p>`));
+  await writeFile(home, page.replace(empty, () => `<p id="version">${text}</p>`));
 }
 console.log(`Built ${dist}`);
