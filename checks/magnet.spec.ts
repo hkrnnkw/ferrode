@@ -161,3 +161,25 @@ test('もう一度押すと止まる', async ({ openMagnet }) => {
   await check(msg(p), 'もう一度で止まる').toHaveText(/止め/);
   await shot(p, 'md');
 });
+
+// 案に近づくと文が長くなって下の帯の高さが変わり、舞台と案の位置も変わる
+for (const reducedMotion of ['no-preference', 'reduce'] as const)
+  test(`狭い画面でも、押した案に重なる(${reducedMotion})`, async ({ openMagnet }) => {
+    const p = await openMagnet(390, 780, 'light');
+    await p.emulateMedia({ reducedMotion });
+    await p.click('#to-magnet');
+    await p.click('#magnet .tabs .part');
+    await p.locator('#magnet .chips button').nth(1).click();
+    await done(p);
+    const height = () => p.locator('#magnet .stage').evaluate(e => e.clientHeight);
+    const before = await height();
+    await tags(p).first().click();
+    await W(p, 1500);
+    check(await height(), '舞台の高さが変わる').not.toBe(before);
+    await check(circle(p), '案そのもの').toHaveText('100');
+    await circle(p).focus();
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowLeft']) {
+      await p.keyboard.press(key);
+      await check(circle(p), `案の真ん中にいるので、${key} で少し動かしても離れない`).toHaveText('100');
+    }
+  });
