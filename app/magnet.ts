@@ -15,6 +15,7 @@ import { type Frame, type Point, frameOf, frameSpan } from './orbit.ts';
 import { type Placed, type Song, Pull } from './pull.ts';
 import { type Gap, type Pole, Sand } from './sand.ts';
 import { lang, join } from './say.ts';
+import { sameHead } from './diff.ts';
 
 type Side = 'left' | 'right' | 'up' | 'down';
 const SIDES: Record<Side, Point> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -301,7 +302,7 @@ export class Magnet implements Frame {
         brief: this.brief,
         scene,
         count: TAKES + 1,
-        notes: lang === 'ja' ? 'Japanese' : 'English',
+        notes: lang() === 'ja' ? 'Japanese' : 'English',
       },
       {
         check: raw => {
@@ -346,14 +347,10 @@ export class Magnet implements Frame {
   /** 新しい磁石が、ゆっくり効き始める */
   private rise(): void {
     const f = () => {
-      let more = false;
-      for (const t of this.pull.takes)
-        if (t.up < 1) {
-          t.up = calm.matches ? 1 : Math.min(1, t.up + 0.045);
-          more = true;
-        }
+      const rising = this.pull.takes.filter(t => t.up < 1);
+      for (const t of rising) t.up = calm.matches ? 1 : Math.min(1, t.up + 0.045);
       this.paint();
-      if (more) requestAnimationFrame(f);
+      if (rising.length) requestAnimationFrame(f);
     };
     requestAnimationFrame(f);
   }
@@ -531,7 +528,7 @@ export class Magnet implements Frame {
     if (!this.moved || name === null) return;
     const before = {
       code: pull.lineNow ?? '',
-      note: lang === 'ja' ? '前の形' : 'Before',
+      note: lang() === 'ja' ? '前の形' : 'Before',
       program: this.hooks.draw().program,
     };
     this.keeping = true;
@@ -609,8 +606,7 @@ export class Magnet implements Frame {
   private write(): void {
     const line = this.pull.lineNow;
     const text = this.moved ? this.pull.text : (line ?? '');
-    let at = this.moved ? 0 : text.length;
-    if (this.moved && line) while (at < line.length && line[at] === text[at]) at++;
+    const at = this.moved ? sameHead(line ?? '', text) : text.length;
     const rest = at < text.length;
     this.code.replaceChildren(text.slice(0, at), ...(rest ? [el('mark', '', text.slice(at))] : []));
     this.code.scrollTop = at && rest ? this.code.scrollHeight : 0;

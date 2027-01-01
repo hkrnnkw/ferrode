@@ -23,28 +23,25 @@ export function shape(program: Program, name: string, bar: number): Dot[] {
   const m = cache.get(program) ?? new Map<string, Dot[]>();
   cache.set(program, m);
   const key = `${name}/${bar}`;
-  let dots = m.get(key);
-  if (!dots) {
-    if (m.size > 12) m.clear();
-    const track = program.tracks.get(name); // 引いている間に何度も呼ぶので、このトラックだけを調べる
-    const evs = track
-      ? track.pattern.onsets(F(bar), F(bar + TURN)).map(ev => program.finish(track, ev, true, true))
-      : [];
-    dots = evs.map(e => {
-      const t = e.cycle.valueOf() - bar;
-      const id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;
-      return {
-        t,
-        d: Math.min(e.dur, TURN - t),
-        midi: e.midi,
-        vel: e.vel,
-        flat: !usesPitch(e.synth),
-        id,
-        full: `${id}/${e.dur.toFixed(3)}/${e.synth.id}/${e.vel}/${JSON.stringify(e.p)}`,
-      };
-    });
-    m.set(key, dots);
-  }
+  const known = m.get(key);
+  if (known) return known;
+  if (m.size > 12) m.clear();
+  const track = program.tracks.get(name); // 引いている間に何度も呼ぶので、このトラックだけを調べる
+  const evs = track ? track.pattern.onsets(F(bar), F(bar + TURN)).map(ev => program.finish(track, ev, true, true)) : [];
+  const dots = evs.map(e => {
+    const t = e.cycle.valueOf() - bar;
+    const id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;
+    return {
+      t,
+      d: Math.min(e.dur, TURN - t),
+      midi: e.midi,
+      vel: e.vel,
+      flat: !usesPitch(e.synth),
+      id,
+      full: `${id}/${e.dur.toFixed(3)}/${e.synth.id}/${e.vel}/${JSON.stringify(e.p)}`,
+    };
+  });
+  m.set(key, dots);
   return dots;
 }
 export interface Difference {

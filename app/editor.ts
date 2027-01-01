@@ -3,6 +3,8 @@
 // 開けるのは一度に 1 ファイル。文字・取り消しの記録・カーソルは、ファイル(page)ごとに持つ。
 // ブラウザの取り消しはページ全体で一つなので、別のファイルの変更まで戻ってしまう。だから使わない。
 
+import { difference } from './diff.ts';
+
 /** 文字の範囲 [始め, 終わり) */
 export type Span = [from: number, to: number];
 /** 書き換えの大きさ。from の所で del 文字が消え、ins 文字が入った */
@@ -85,6 +87,8 @@ export class Editor {
   private composing = false;
   /** 取り消しややり直しの途中 */
   private travel = false;
+  /** つまんで動かしている数字 */
+  private held: Figure | null = null;
   /** 次の Tab で欄の外へ出る */
   private leave = false;
   constructor(area: HTMLTextAreaElement, paint: HTMLElement, hooks: Hooks) {
@@ -260,22 +264,19 @@ export class Editor {
     return true;
   }
 
+  /** old から s への書き換えを記録し、誤りの印をずらす */
+  private note(old: string, s: string, kind: Origin): Edit {
+    const { from, to, put } = difference(old, s);
+    const edit = { from, del: to - from, ins: put.length };
+    for (const k of ISSUES) this.issues[k] = this.issues[k].flatMap(r => asList(follow(r, [edit])));
+    this.log(this.page, { from, out: old.slice(from, to), in: put }, kind);
+    return edit;
+  }
   /** 入力欄の文字に画面を合わせる。変わった所があれば記録して知らせる */
   sync(kind: Origin = 'put'): void {
     const s = this.area.value;
     const old = this.last;
-    let edited: Edit | null = null;
-    if (s !== old) {
-      let a = 0;
-      let z = 0;
-      const n = Math.min(s.length, old.length);
-      while (a < n && s[a] === old[a]) a++;
-      while (z < n - a && s[s.length - 1 - z] === old[old.length - 1 - z]) z++;
-      const edit = { from: a, del: old.length - a - z, ins: s.length - a - z };
-      edited = edit;
-      for (const k of ISSUES) this.issues[k] = this.issues[k].flatMap(r => asList(follow(r, [edit])));
-      this.log(this.page, { from: a, out: old.slice(a, old.length - z), in: s.slice(a, s.length - z) }, kind);
-    }
+    const edited = s === old ? null : this.note(old, s, kind);
     this.last = s;
     this.node.data = s + '\n';
     this.page.text = s;
@@ -409,20 +410,18 @@ export class Editor {
     addEventListener('keydown', e => e.key === 'Alt' && document.body.classList.add('scrub'));
     addEventListener('keyup', e => e.key === 'Alt' && document.body.classList.remove('scrub'));
     addEventListener('blur', () => document.body.classList.remove('scrub'));
-    let active = false;
     area.addEventListener('pointerdown', e => {
       if (!e.altKey || e.button) return;
-      let n = this.numberUnder(e.clientX, e.clientY);
-      if (!n) return;
-      active = true;
-      const base = n.text;
+      this.held = this.numberUnder(e.clientX, e.clientY);
+      if (!this.held) return;
+      const base = this.held.text;
       const x0 = e.clientX;
       area.setPointerCapture(e.pointerId);
       const move = (m: PointerEvent) => {
-        if (n) n = this.nudge(n, base, Math.round((m.clientX - x0) / 6));
+        if (this.held) this.held = this.nudge(this.held, base, Math.round((m.clientX - x0) / 6));
       };
       const stop = () => {
-        active = false;
+        this.held = null;
         area.removeEventListener('pointermove', move);
         area.removeEventListener('pointerup', stop);
         area.removeEventListener('pointercancel', stop);
@@ -432,7 +431,7 @@ export class Editor {
       area.addEventListener('pointercancel', stop);
     });
     // 標準の範囲選択や文字のドラッグ移動が割り込むと、本文が崩れる
-    area.addEventListener('mousedown', e => active && e.preventDefault());
+    area.addEventListener('mousedown', e => this.held && e.preventDefault());
     area.addEventListener('dragstart', e => e.preventDefault());
   }
 
@@ -457,21 +456,19 @@ export class Editor {
 
   /** 画面上の点にある文字の位置。文字がなければ null */
   offsetAt(x: number, y: number): number | null {
-    let lo = 0;
-    let hi = this.text.length - 1;
+    const { data } = this.node;
     const half = parseFloat(getComputedStyle(this.paint).lineHeight) / 2;
-    while (lo <= hi) {
-      // 文字は上から下、左から右に並ぶので、二分探索できる
+    // 文字は上から下、左から右に並ぶので、二分探索できる
+    const find = (lo: number, hi: number): number | null => {
+      if (lo > hi) return null;
       const mid = (lo + hi) >> 1;
       const q = this.charRect(mid);
       const cy = (q.top + q.bottom) / 2;
-      if (y > cy + half) lo = mid + 1;
-      else if (y < cy - half) hi = mid - 1;
-      else if (this.node.data[mid] === '\n' || x < q.left) hi = mid - 1;
-      else if (x >= q.right) lo = mid + 1;
-      else return mid;
-    }
-    return null;
+      if (y > cy + half) return find(mid + 1, hi);
+      if (y < cy - half || data[mid] === '\n' || x < q.left) return find(lo, mid - 1);
+      return x >= q.right ? find(mid + 1, hi) : mid;
+    };
+    return find(0, this.text.length - 1);
   }
 
   /** 画面上の点にある数字。文字の位置は下に敷いた #paint で測る */
@@ -512,22 +509,28 @@ export function changes(a: string, b: string): Edit[] {
     for (let j = m - 1; j >= 0; j--)
       same[i][j] = p[i] === q[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
   const out: Edit[] = [];
-  let i = 0;
-  let j = 0;
-  let at = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && p[i] === q[j]) {
-      at += q[j].length;
-      i++;
-      j++;
-      continue;
-    }
-    const e = { from: at, del: 0, ins: 0 };
-    while ((i < n || j < m) && !(i < n && j < m && p[i] === q[j]))
-      if (j >= m || (i < n && same[i + 1][j] >= same[i][j + 1])) e.del += p[i++].length;
-      else e.ins += q[j++].length;
-    at += e.ins;
+  /** b の各行の始まり */
+  const at = [0];
+  for (const line of q) at.push(at[at.length - 1] + line.length);
+  /** b の j 行目での書き換え。直前の書き換えとつながっていれば、それを広げる */
+  const edit = (j: number): Edit => {
+    const last = out.at(-1);
+    if (last && last.from + last.ins === at[j]) return last;
+    const e = { from: at[j], del: 0, ins: 0 };
     out.push(e);
+    return e;
+  };
+  const path: [i: number, j: number][] = [[0, 0]];
+  for (const [i, j] of path) {
+    if (i >= n && j >= m) break;
+    if (i < n && j < m && p[i] === q[j]) path.push([i + 1, j + 1]);
+    else if (j >= m || (i < n && same[i + 1][j] >= same[i][j + 1])) {
+      edit(j).del += p[i].length;
+      path.push([i + 1, j]);
+    } else {
+      edit(j).ins += q[j].length;
+      path.push([i, j + 1]);
+    }
   }
   return out;
 }

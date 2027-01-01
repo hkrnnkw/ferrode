@@ -194,6 +194,14 @@ export class Channel {
     this.fx = this.fx.filter(e => !e.broken);
   }
 
+  /** s の fx。いまの was をそのまま使えなければ、作って記憶を引き継ぐ */
+  private effect(s: FxSpec, sig: string, was: Effect | undefined): Effect {
+    if (was && was.def.id === s.def.id && !(was.broken && was.sig !== sig)) return was;
+    const e = new Effect(s, this.sr);
+    if (was) e.adopt(was);
+    else if (this.first) e.mix.jump(s.mix);
+    return e;
+  }
   configure(spec: ChannelSpec): void {
     if (spec.hush) this.close();
     else this.open.toward(1, 0.01);
@@ -203,14 +211,8 @@ export class Channel {
     const old = new Map(this.fx.map(e => [e.key, e]));
     const next: Effect[] = [];
     for (const s of spec.fx) {
-      let e = old.get(s.key);
       const sig = JSON.stringify([s.mix, s.params]);
-      if (!e || e.def.id !== s.def.id || (e.broken && e.sig !== sig)) {
-        const was = e;
-        e = new Effect(s, this.sr);
-        if (was) e.adopt(was);
-        else if (this.first) e.mix.jump(s.mix);
-      }
+      const e = this.effect(s, sig, old.get(s.key));
       e.mix.goal = s.mix;
       e.leaving = 0;
       e.sig = sig;

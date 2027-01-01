@@ -141,12 +141,11 @@ class Voice implements Host {
     for (const node of this.nodes) node.run(a, b);
 
     if (this.age === 0) {
-      let end = this.gate;
-      for (const node of this.nodes) {
+      const ends = this.nodes.map(node => {
         const t = node.tail?.(b - 1);
-        if (t) end = max(end, (t.abs ?? 0) * sr, this.gate + (t.gate ?? 0) * sr);
-      }
-      this.endAt = min(end, this.gate + 30 * sr);
+        return t ? max((t.abs ?? 0) * sr, this.gate + (t.gate ?? 0) * sr) : 0;
+      });
+      this.endAt = min(max(this.gate, ...ends), this.gate + 30 * sr);
     }
 
     this.strip(this.strips[0], this.out, this.mix, a, b, x0, x1);

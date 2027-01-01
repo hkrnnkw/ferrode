@@ -89,24 +89,19 @@ export function settleAt(
 ): { x: number; y: number; box: Box } {
   const filled = [...edges(frame), ...taken];
   const lo = frame.R + frame.r + 26;
-  let least = Infinity;
-  let best = { x: 0, y: 0, box: [0, 0, 0, 0] as Box };
-  for (let i = 0; i < 64; i++) {
+  const places = Array.from({ length: 64 }, (_, i) => {
     const turn = Math.ceil(i / 2) * 0.1; // 0, +0.1, -0.1, +0.2 … と、望みの向きから少しずつ離れる
     const angle = want + (i % 2 ? 1 : -1) * turn;
     const hi = Math.max(lo, room(frame, angle));
-    for (const k of [reach, 0.6, 1]) {
+    return [reach, 0.6, 1].map(k => {
       const d = lo + (hi - lo) * k;
       const x = Math.cos(angle) * d;
       const y = Math.sin(angle) * d;
       const box = area(frame, x, y, note);
       const hit = filled.reduce((n, b) => n + overlap(box, b), 0);
-      const cost = (hit > 0 ? 10 : 0) + hit / 500 + turn + (k === 1 || k === 0.6 ? 0.3 : 0);
-      if (cost < least) {
-        least = cost;
-        best = { x, y, box };
-      }
-    }
-  }
-  return best;
+      return { x, y, box, cost: (hit > 0 ? 10 : 0) + hit / 500 + turn + (k === 1 || k === 0.6 ? 0.3 : 0) };
+    });
+  }).flat();
+  const { x, y, box } = places.reduce((best, p) => (p.cost < best.cost ? p : best));
+  return { x, y, box };
 }

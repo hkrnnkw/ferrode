@@ -106,7 +106,7 @@ npm run build      # dist/ に .js の一式を作る。静的なサーバーに
 - `app/magnet` … 磁石の画面。`pull`(案と円の位置と、そこから決まる音)、`errand`(Claude への一度の頼み)、`ear`(案を裏で鳴らして測る)、`orbit`(置き場所の計算)、`dial`(音の形)、`sand`(砂鉄)を使う
 - `app/say` `app/ja` … 説明文の日本語
 - `src/runtime` … 進行、差し替え、音声出力、書き出し
-- `app/app` … 画面の部品をつなぐ所。`flow`(書く・反映する・鳴らすの流れ)、`work`(書いている文字と反映した文字)、`glow`(鳴っている音を文字の上で光らせる)、`player`(演奏)、`diagnosis`(誤りの知らせ)、`message`(知らせの段)、`audition`(試聴)、`filing`(ファイルの操作)、`storage`(保存)、`alarm`(保存できないときの知らせ)、`menu`(メニューの中身)、`bundle`(ファイル一式の ZIP)、`export`(書き出し)
+- `app/app` … 画面の部品をつなぐ所。`flow`(書く・反映する・鳴らすの流れ)、`work`(書いている文字と反映した文字)、`glow`(鳴っている音を文字の上で光らせる)、`player`(演奏)、`diagnosis`(誤りの知らせ)、`message`(知らせの段)、`audition`(試聴)、`filing`(ファイルの操作)、`storage`(保存)、`alarm`(保存できないときの知らせ)、`menu`(メニューの中身)、`bundle`(ファイル一式の ZIP)、`export`(書き出し)、`pace`(長い計算を分けて進める)、`diff`(文字の違い)
 - `app/editor` `app/score` `app/hints` … 入力欄、譜面、説明の札と候補
 - `app/style` … 見た目。書体の読み込みは `fonts`(ファイルは `app/fonts`)、色は `color` だけで決める。`narrow` はほかを上書きするので後ろに置き、`glass` はその上に重ねる層なので最後に読む
 - `checks` … 画面の検査(Playwright Test)。`kit` と `magnet` は共通の道具

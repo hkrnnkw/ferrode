@@ -1,6 +1,7 @@
 // ファイルの集まりに対する操作。文字だけを扱い、画面のことは知らない。
 // 書き換えは、いつも [from, to, 文字] の並びで返す(後ろから順に当てればよい)。
 
+import { difference } from './diff.ts';
 import { namesIn } from '../src/lang/lint.ts';
 import { parse } from '../src/lang/parser.ts';
 import type { Files } from '../src/lang/modules.ts';
@@ -38,12 +39,19 @@ export function tidy(typed: string, folder = ''): string | null {
     .join('/');
   return /^[\p{L}\p{N}_-]+(\/[\p{L}\p{N}_-]+)*$/u.test(path) ? path : null;
 }
-/** まだ使われていない場所。埋まっていれば -2、-3 を付ける */
-export function free(path: string, taken: Taken): string {
-  let p = path;
-  for (let i = 2; taken.has(p); i++) p = `${path}-${i}`;
-  return p;
+/** name(1)、name(2)…のうち、taken でない最初のもの */
+function firstFree(name: (i: number) => string, taken: (path: string) => boolean): string {
+  for (let i = 1; ; i++) {
+    const path = name(i);
+    if (!taken(path)) return path;
+  }
 }
+/** まだ使われていない場所。埋まっていれば -2、-3 を付ける */
+export const free = (path: string, taken: Taken): string =>
+  firstFree(
+    i => (i === 1 ? path : `${path}-${i}`),
+    p => taken.has(p),
+  );
 
 /** 同じ場所か、一方がもう一方のフォルダか。並べて置くと、import がどちらを指すか分からなくなる */
 export const collides = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
@@ -60,10 +68,12 @@ export function makeWay(own: Files, folders: Iterable<string>, incoming: Record<
   for (const [path, text] of own) {
     const stays = Object.hasOwn(incoming, path) ? incoming[path] === text : !names.some(q => collides(path, q));
     if (stays) continue;
-    let to = `kept/${path}`;
     // 途中のフォルダと同じ名前のファイルがあれば、末尾の番号を変えても避けられない
-    for (let i = 2; [...files].some(f => to.startsWith(`${f}/`)); i++) to = `kept-${i}/${path}`;
-    to = free(to, { has });
+    const spot = firstFree(
+      i => `kept${i === 1 ? '' : `-${i}`}/${path}`,
+      p => [...files].some(f => p.startsWith(`${f}/`)),
+    );
+    const to = free(spot, { has });
     files.add(to);
     moves.set(path, to);
   }
@@ -165,15 +175,12 @@ export function moveOut(
   const moved = defs.filter(s => group.has(s));
   const used = new Set(moved.flatMap(s => [...namesIn(s.body)]));
   // 上に付いた注釈も一緒に運ぶ
-  const spans = moved.map((s): [number, number] => {
-    let from = src.lastIndexOf('\n', s.from - 1) + 1;
-    for (;;) {
-      const up = src.lastIndexOf('\n', from - 2) + 1;
-      if (from === 0 || !/^\s*#/.test(src.slice(up, from))) break;
-      from = up;
-    }
-    return [from, eol(src, s.to)];
-  });
+  const withNotes = (from: number): number => {
+    const above = src.slice(0, from).split(/(?<=\n)/);
+    const notes = above.slice(above.findLastIndex(l => !/^\s*#/.test(l)) + 1);
+    return from - notes.join('').length;
+  };
+  const spans = moved.map((s): [number, number] => [withNotes(src.lastIndexOf('\n', s.from - 1) + 1), eol(src, s.to)]);
   const imports = ofType(statements, 'import');
   const needs = imports.flatMap(s => {
     const own = (s.gives ?? []).filter(g => g.kind === 'fn' && used.has(g.name) && !fns.has(g.name));
@@ -188,24 +195,22 @@ export function moveOut(
   const idle = imports
     .filter(s => s.gives?.some(g => used.has(g.name)) && s.gives.every(g => g.kind === 'fn' && !left.has(g.name)))
     .map((s): [number, number] => [s.from, eol(src, s.from)]);
-  let rest = '';
-  let at = 0;
-  for (const [a, b] of [...spans, ...idle].sort((x, y) => x[0] - y[0])) {
-    rest += src.slice(at, a);
-    at = b;
-    if (/(^|\n\s*\n|^\s*)$/.test(rest))
-      while (at < src.length && /\s/.test(src[at]) && /^[ \t]*\n/.test(src.slice(at))) at = eol(src, at) + 1;
-    else at = Math.min(src.length, at + 1);
-  }
-  rest += src.slice(at);
+  /** at から続く、空の行の後 */
+  const skip = (at: number): number => at + (/^(?:[ \t]*\n)*/.exec(src.slice(at))?.[0].length ?? 0);
+  const cut = [...spans, ...idle]
+    .sort((x, y) => x[0] - y[0])
+    .reduce(
+      ({ text, at }, [a, b]) => {
+        const kept = text + src.slice(at, a);
+        return { text: kept, at: /(^|\n\s*\n|^\s*)$/.test(kept) ? skip(b) : Math.min(src.length, b + 1) };
+      },
+      { text: '', at: 0 },
+    );
+  const rest = cut.text + src.slice(cut.at);
   const add = addImport(rest, path);
   const next = add ? rest.slice(0, add[0]) + add[2] + rest.slice(add[1]) : rest;
-  let a = 0;
-  let z = 0;
-  const n = Math.min(src.length, next.length);
-  while (a < n && src[a] === next[a]) a++;
-  while (z < n - a && src[src.length - 1 - z] === next[next.length - 1 - z]) z++;
-  return { path, text, edit: [a, src.length - z, next.slice(a, next.length - z)], names: moved.map(s => s.name) };
+  const { from, to, put } = difference(src, next);
+  return { path, text, edit: [from, to, put], names: moved.map(s => s.name) };
 }
 
 /* ---------- 保存 ---------- */

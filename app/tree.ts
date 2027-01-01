@@ -210,7 +210,8 @@ export class Tree {
     return !this.hooks.paths().includes(path) && path !== 'main';
   }
 
-  private input({ path, kind, fresh }: NonNullable<Tree['edit']>, depth: number): HTMLElement {
+  private input(edit: NonNullable<Tree['edit']>, depth: number): HTMLElement {
+    const { path, kind, fresh } = edit;
     const li = el('li', `edit ${kind}`);
     const box = el('input');
     const i = el('i');
@@ -221,10 +222,9 @@ export class Tree {
     box.setAttribute('aria-label', kind === 'folder' ? 'Folder name' : 'File name');
     li.append(i, box);
     if (!fresh) queueMicrotask(() => box.setSelectionRange(path.lastIndexOf('/') + 1, path.length));
-    let done = false;
     /** keep は、打った名前を使うか。'blur' は、ほかの所へ移ったとき */
     const end = (keep: boolean | 'blur') => {
-      if (done) return;
+      if (this.edit !== edit) return; // もう終わっている
       const typed = box.value.trim();
       const to = keep && typed ? tidy(typed, fresh ? path : '') : null;
       if (keep && typed && to !== path) {
@@ -240,7 +240,6 @@ export class Tree {
           box.classList.add('no');
           if (keep !== 'blur') return;
         }
-        done = true;
         this.edit = null;
         if (no || !to) {
           this.draw();
@@ -253,7 +252,6 @@ export class Tree {
           this.hooks.save();
         } else this.hooks.create(to);
       } else {
-        done = true;
         this.edit = null;
       }
       this.draw();

@@ -30,6 +30,8 @@ export class Work {
   private reach = new Set<string>();
   /** 反映した曲が import と書いた場所。まだ存在しないものも含む */
   private wants: string[] = [];
+  /** 前に remark で見た、反映待ちのファイル */
+  private marked = '';
   /** program() は、書き損じた行の代わりに使う、いまの Program */
   constructor(editor: Editor, program: () => Program) {
     this.editor = editor;
@@ -66,6 +68,14 @@ export class Work {
   }
 
   /* ---------- 反映 ---------- */
+
+  /** 反映待ちのファイルが、前に見たときから変わったか */
+  remark(): boolean {
+    const now = [...this.editor.pages.keys()].filter(p => this.unsaved(p)).join();
+    const changed = now !== this.marked;
+    this.marked = now;
+    return changed;
+  }
 
   /** 調べた結果 a の文字を、反映済みとして覚える */
   take(a: Analysis): void {
