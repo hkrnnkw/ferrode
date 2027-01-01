@@ -362,6 +362,74 @@ function readAtom(r: Reader): Node | Range {
 
 /* ---------- 変換の連なり ---------- */
 
+/** ( ) で囲んだ中を読む */
+function readWrapped<T>(r: Reader, missing: string, read: () => T): T {
+  const from = r.pos;
+  if (!r.eat('(')) r.fail(missing, from);
+  const made = read();
+  if (!r.eat(')')) r.fail('"(" is not closed', from);
+  return made;
+}
+/** 変換 n の引数を一つ読む。kind は STAGES に書いた種類。なくてもよいものがなければ null */
+function readArg(r: Reader, n: Spot, kind: string): Arg | null {
+  const optional = kind.endsWith('?');
+  const from = r.ws().pos;
+  if (!r.ch || r.ch === '|' || r.ch === ')') {
+    if (optional) return null;
+    r.fail(`${n.v} needs an argument (${usage(n.v)})`, n.from, n.to);
+  }
+  switch (kind.replace('?', '')) {
+    case 'chain': {
+      const missing = `Wrap the transform of ${n.v} in ( ) (${usage(n.v)})`;
+      return { k: 'chain', stages: readWrapped(r, missing, () => r.nest(() => readStages(r, ')'))) };
+    }
+    case 'part': // もう一つの並び。トラックの行と同じように、音の並びから始まる
+      return readWrapped(r, `Wrap the other pattern of ${n.v} in ( ) (${usage(n.v)})`, () => {
+        const head = readStack(r, ')');
+        return { k: 'part', head, stages: r.nest(() => readStages(r, ')')) };
+      });
+    case 'one': {
+      // 数か、動く値を一つ
+      const v = readAtom(r);
+      if (v.k === 'range' || v.k === 'note' || v.k === 'word')
+        r.fail(`${n.v} needs an amount from ${n.v === 'toward' ? 0 : -1} to 1 (${usage(n.v)})`, from, r.pos);
+      return v;
+    }
+    case 'word': {
+      const w = r.re(/[\p{L}_][\p{L}\p{N}_#]*/uy);
+      if (w) return { k: 'word', v: w[0], from, to: r.pos };
+      if (optional) return null;
+      r.fail(`${n.v} needs a name (${usage(n.v)})`, from);
+    }
+    case 'num': {
+      const v = readFactor(r);
+      return v.k === 'num' && r.eat('/') ? { ...v, v: v.v / readPositive(r, '/'), to: r.pos } : v;
+    }
+    default: {
+      const p = readStack(r);
+      if (p.items.length) return p;
+      NAMED.lastIndex = r.pos;
+      if (NAMED.test(r.src)) return null; // hall size=0.9 のように名前付きだけ
+      r.fail(`${n.v} needs a value`, n.from, n.to);
+    }
+  }
+}
+/** 名前付きの引数 size=0.9 を、あるだけ読む */
+function readNamed(r: Reader, n: Spot): Named[] {
+  const named: Named[] = [];
+  for (;;) {
+    const from = r.ws().pos;
+    const m = r.re(NAMED);
+    if (!m) return named;
+    const to = r.pos - 1;
+    if (Object.hasOwn(STAGES, n.v)) r.fail(`${n.v} takes no named arguments (${usage(n.v)})`, from, to);
+    if (named.some(a => a.name === m[1])) r.fail(`${m[1]} appears twice`, from, to);
+    const at = r.ws().pos;
+    if (!r.ch || '|)'.includes(r.ch)) r.fail(`${m[1]}= needs a value`, from, to);
+    const [{ node }] = weigh(r, readAtom(r) as Node);
+    named.push({ name: m[1], node, from, to, at });
+  }
+}
 function readStages(r: Reader, stop?: string): Stage[] {
   const out: Stage[] = [];
   for (;;) {
@@ -370,74 +438,8 @@ function readStages(r: Reader, stop?: string): Stage[] {
     if (!r.eat('|') && !(stop && !out.length)) r.fail(`"${r.ch}" does not belong here. Transforms are joined with "|"`);
     const n = r.name('a transform or sound after "|"');
     r.wrap(n.from); // 変換は前の全部を包むので、( ) の中の変換も足していく
-    const kinds = entry(STAGES, n.v) ?? ['pat?'];
-    const args: Arg[] = [];
-    for (const kind of kinds) {
-      r.ws();
-      const optional = kind.endsWith('?');
-      const from = r.pos;
-      const c = r.ch;
-      const none = !c || c === '|' || c === ')';
-      if (none) {
-        if (optional) break;
-        r.fail(`${n.v} needs an argument (${usage(n.v)})`, n.from, n.to);
-      }
-      const base = kind.replace('?', '');
-      if (base === 'chain') {
-        if (!r.eat('(')) r.fail(`Wrap the transform of ${n.v} in ( ) (${usage(n.v)})`, from);
-        const stages = r.nest(() => readStages(r, ')'));
-        if (!r.eat(')')) r.fail('"(" is not closed', from);
-        args.push({ k: 'chain', stages });
-      } else if (base === 'one') {
-        // 数か、動く値を一つ
-        const v = readAtom(r);
-        if (v.k === 'range' || v.k === 'note' || v.k === 'word')
-          r.fail(`${n.v} needs an amount from ${n.v === 'toward' ? 0 : -1} to 1 (${usage(n.v)})`, from, r.pos);
-        args.push(v);
-      } else if (base === 'part') {
-        // もう一つの並び。トラックの行と同じように、音の並びから始まる
-        if (!r.eat('(')) r.fail(`Wrap the other pattern of ${n.v} in ( ) (${usage(n.v)})`, from);
-        const head = readStack(r, ')');
-        const stages = r.nest(() => readStages(r, ')'));
-        if (!r.eat(')')) r.fail('"(" is not closed', from);
-        args.push({ k: 'part', head, stages });
-      } else if (base === 'word') {
-        const w = r.re(/[\p{L}_][\p{L}\p{N}_#]*/uy);
-        if (!w) {
-          if (optional) continue;
-          r.fail(`${n.v} needs a name (${usage(n.v)})`, from);
-        }
-        args.push({ k: 'word', v: w[0], from, to: r.pos });
-      } else if (base === 'num') {
-        const v = readFactor(r);
-        if (v.k === 'num' && r.eat('/')) {
-          v.v /= readPositive(r, '/');
-          v.to = r.pos;
-        }
-        args.push(v);
-      } else {
-        const p = readStack(r);
-        NAMED.lastIndex = r.pos;
-        if (!p.items.length && NAMED.test(r.src)) break; // hall size=0.9 のように名前付きだけ
-        if (!p.items.length) r.fail(`${n.v} needs a value`, n.from, n.to);
-        args.push(p);
-      }
-    }
-    const named: Named[] = [];
-    for (;;) {
-      r.ws();
-      const from = r.pos;
-      const m = r.re(NAMED);
-      if (!m) break;
-      const to = r.pos - 1;
-      if (Object.hasOwn(STAGES, n.v)) r.fail(`${n.v} takes no named arguments (${usage(n.v)})`, from, to);
-      if (named.some(a => a.name === m[1])) r.fail(`${m[1]} appears twice`, from, to);
-      r.ws();
-      const at = r.pos;
-      if (!r.ch || '|)'.includes(r.ch)) r.fail(`${m[1]}= needs a value`, from, to);
-      const [{ node }] = weigh(r, readAtom(r) as Node);
-      named.push({ name: m[1], node, from, to, at });
-    }
+    const args = (entry(STAGES, n.v) ?? ['pat?']).flatMap(kind => readArg(r, n, kind) ?? []);
+    const named = readNamed(r, n);
     out.push({ name: n.v, args, named, from: n.from, to: r.done, nameTo: n.to });
   }
 }

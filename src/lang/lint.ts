@@ -6,7 +6,7 @@ import type { Def, Expr } from '../dsp/protocol.ts';
 import type { Compiled } from './compile.ts';
 import { type Module, PARAMS } from './modules.ts';
 import { STAGES } from './parser.ts';
-import type { Program } from './program.ts';
+import type { Program, Track } from './program.ts';
 import {
   type Arg,
   type DefSt,
@@ -50,7 +50,9 @@ const fixed = (n: Arg | undefined): number | undefined =>
   n?.k === 'num' ? n.v : n?.k === 'seq' && n.items.length === 1 ? fixed(n.items[0].node) : undefined;
 
 /** 入れ子の変換も含めて、書かれた順に [変換, 深さ] を並べる。中の変換は、それを含む変換より先に来る */
-function flat(stages: Stage[], depth = 0, out: [Stage, number][] = []): [Stage, number][] {
+/** 変換と、いくつの ( ) の中にあるか */
+type Nested = [Stage, depth: number];
+function flat(stages: Stage[], depth = 0, out: Nested[] = []): Nested[] {
   for (const s of stages) {
     for (const a of s.args) if (a.k === 'chain') flat(a.stages, depth + 1, out);
     out.push([s, depth]);
@@ -314,94 +316,79 @@ function pointless(s: Stage): Vain | null {
   if (!said) return null;
   return typeof said === 'string' ? { text: said, silent: false } : said;
 }
-function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): void {
-  const track = pg.tracks.get(st.name);
-  if (!track) return;
-  const all = flat(st.stages);
-  const nameTo = st.nameFrom + st.name.length;
-  const words = leaves(st.head).filter((l): l is Word => l.k === 'word');
-  for (const w of words) used.add(`synth ${w.v}`);
-  for (const [s] of all) used.add(`${kindOf(s.name, pg)} ${s.name}`);
-  /* toward の中の、もう一つの並びが使うもの */
-  const inside = (stages: Stage[]) => {
-    for (const [s] of flat(stages))
-      for (const a of s.args)
-        if (a.k === 'part') {
-          for (const l of leaves(a.head)) if (l.k === 'word') used.add(`synth ${l.v}`);
-          for (const [t] of flat(a.stages)) used.add(`${kindOf(t.name, pg)} ${t.name}`);
-          inside(a.stages);
-        }
-  };
-  inside(st.stages);
-
-  for (const [s] of all) {
-    const value = fixed(s.args[0]);
-    const inner = s.args[1];
-    const said = pointless(s);
-    if (said) warn(said.text, s.from, s.to);
-    if (kindOf(s.name, pg) === 'fx' && value === 0) warn('The mix is 0, so the fx cannot be heard', s.from, s.to);
-    if (s.name === 'send' && fixed(inner) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
-    if (s.name === 'duck' && fixed(inner) === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
-    if ((s.name === 'every' || s.name === 'maybe') && inner?.k === 'chain' && inner.stages.length === 0)
-      warn('There is no transform inside ( ), so nothing changes', s.from, s.to);
-    if (Object.hasOwn(RANGE, s.name)) {
-      const [lo, hi] = RANGE[s.name];
-      for (const l of leaves(s.args[0]))
-        if (l.k === 'num' && (l.v < lo || l.v > hi))
-          warn(`${s.name} goes from ${lo} to ${hi}. ${l.v} is the same as ${l.v < lo ? lo : hi}`, l.from, l.to);
-    }
-    if (s.name === 'lpf' || s.name === 'hpf')
-      for (const l of leaves(s.args[0]))
-        if (l.k === 'num' && l.v < 20)
-          warn(
-            `${s.name} is in Hz. At ${l.v} ${s.name === 'lpf' ? 'almost nothing is left' : 'nothing is removed'}`,
-            l.from,
-            l.to,
-          );
-    if (s.name === 'beat')
-      for (const l of leaves(s.args[0]))
-        if (l.k === 'num' && l.v === 0) warn('In beat, 0 is a hit too. Write "." for a rest', l.from, l.to);
-    if (s.name === 'chop' && value !== undefined) {
-      const n = Math.round(value);
-      const order = inner?.k === 'seq' ? inner.items : [];
-      if (order.length === n && order.every((o, i) => o.w === 1 && o.node.k === 'num' && o.node.v === i))
-        warn(`Playing the slices in their own order ${NOTHING}`, s.from, s.to);
-      for (const l of leaves(inner))
-        if (l.k === 'num' && (l.v < 0 || l.v >= n))
-          warn(
-            `chop ${n} has slices 0 to ${n - 1}. ${l.v} wraps around to ${((Math.round(l.v) % n) + n) % n}`,
-            l.from,
-            l.to,
-          );
-    }
-    if (s.name === 'send' || s.name === 'to') {
-      const to = (s.args[0] as Word).v;
-      if (pg.tracks.get(to)?.mute)
-        warn(
-          `The bus ${to} is muted, so ${s.name === 'to' ? 'this track is silent' : 'what you send is silent'}`,
-          s.from,
-          s.to,
-        );
-    }
+/** この行が使っている音色・fx・パラメータを used に加える */
+function markUsed(head: Arg, stages: Stage[], pg: Program, used: Set<string>): void {
+  for (const l of leaves(head)) if (l.k === 'word') used.add(`synth ${l.v}`);
+  for (const [s] of flat(stages)) {
+    used.add(`${kindOf(s.name, pg)} ${s.name}`);
+    for (const a of s.args) if (a.k === 'part') markUsed(a.head, a.stages, pg, used); // toward の、もう一つの並び
   }
-  if (track.bus) return;
+}
 
-  const sounds = soundsOf(st, pg);
-  const defs = [...sounds].flatMap(n => pg.synths.get(n) ?? []);
-  const list = [...sounds].join(', ');
-
-  /* 後ろの指定に置き換えられる音色とパラメータ */
-  const top = all.findLastIndex(([s, d]) => d === 0 && kindOf(s.name, pg) === 'synth');
-  if (top >= 0) {
-    const by = all[top][0].name;
-    for (const w of words) warn(`Replaced by | ${by} later in the line, so ${w.v} never plays`, w.from, w.to);
-    for (const [s] of all.slice(0, top))
-      if (kindOf(s.name, pg) === 'synth')
-        warn(`Replaced by | ${by} later in the line, so ${s.name} never plays`, s.from, s.nameTo);
+/** 変換の最初の引数にある数のうち、効かないもの */
+function lintNumbers(s: Stage, warn: Warn): void {
+  const range = Object.hasOwn(RANGE, s.name) ? RANGE[s.name] : null;
+  for (const l of leaves(s.args[0])) {
+    if (l.k !== 'num') continue;
+    if (range && (l.v < range[0] || l.v > range[1])) {
+      const [lo, hi] = range;
+      warn(`${s.name} goes from ${lo} to ${hi}. ${l.v} is the same as ${l.v < lo ? lo : hi}`, l.from, l.to);
+    }
+    if ((s.name === 'lpf' || s.name === 'hpf') && l.v < 20)
+      warn(
+        `${s.name} is in Hz. At ${l.v} ${s.name === 'lpf' ? 'almost nothing is left' : 'nothing is removed'}`,
+        l.from,
+        l.to,
+      );
+    if (s.name === 'beat' && l.v === 0) warn('In beat, 0 is a hit too. Write "." for a rest', l.from, l.to);
   }
-  /** パラメータを決めている所。書いた場所がなければ、jux が決めている */
-  type Setter = { name: string; d: number; by: string; from?: number; to?: number };
-  const sets = all.flatMap(([s, d], i): Setter[] => {
+}
+/** chop の断片の番号 */
+function lintChop(s: Stage, warn: Warn): void {
+  const value = fixed(s.args[0]);
+  if (value === undefined) return;
+  const inner = s.args[1];
+  const n = Math.round(value);
+  const order = inner?.k === 'seq' ? inner.items : [];
+  if (order.length === n && order.every((o, i) => o.w === 1 && o.node.k === 'num' && o.node.v === i))
+    warn(`Playing the slices in their own order ${NOTHING}`, s.from, s.to);
+  for (const l of leaves(inner))
+    if (l.k === 'num' && (l.v < 0 || l.v >= n))
+      warn(
+        `chop ${n} has slices 0 to ${n - 1}. ${l.v} wraps around to ${((Math.round(l.v) % n) + n) % n}`,
+        l.from,
+        l.to,
+      );
+}
+/** 変換一つだけを見て分かること */
+function lintStage(s: Stage, pg: Program, warn: Warn): void {
+  const inner = s.args[1];
+  const said = pointless(s);
+  if (said) warn(said.text, s.from, s.to);
+  if (kindOf(s.name, pg) === 'fx' && fixed(s.args[0]) === 0)
+    warn('The mix is 0, so the fx cannot be heard', s.from, s.to);
+  if (s.name === 'send' && fixed(inner) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
+  if (s.name === 'duck' && fixed(inner) === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
+  if ((s.name === 'every' || s.name === 'maybe') && inner?.k === 'chain' && inner.stages.length === 0)
+    warn('There is no transform inside ( ), so nothing changes', s.from, s.to);
+  lintNumbers(s, warn);
+  if (s.name === 'chop') lintChop(s, warn);
+  if (s.name === 'send' || s.name === 'to') {
+    const to = (s.args[0] as Word).v;
+    if (pg.tracks.get(to)?.mute)
+      warn(
+        `The bus ${to} is muted, so ${s.name === 'to' ? 'this track is silent' : 'what you send is silent'}`,
+        s.from,
+        s.to,
+      );
+  }
+}
+
+/** パラメータを決めている所。書いた場所がなければ、jux が決めている */
+type Setter = { name: string; d: number; by: string; from?: number; to?: number };
+/** top は、鳴る音色を決めている変換の番号。それより前の音色の引数は数えない */
+const settersOf = (all: Nested[], top: number, pg: Program): Setter[] =>
+  all.flatMap(([s, d], i): Setter[] => {
     const kind = kindOf(s.name, pg);
     if (kind === 'param') return [{ name: s.name, d, by: s.name, from: s.from, to: s.to }];
     if (s.name === 'jux') return [{ name: 'pan', d, by: 'jux' }];
@@ -415,6 +402,19 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
         }))
       : [];
   });
+
+/** 後ろの音色に置き換えられて、鳴らない音色 */
+function lintReplaced(st: TrackSt, all: Nested[], top: number, pg: Program, warn: Warn): void {
+  if (top < 0) return;
+  const by = all[top][0].name;
+  for (const w of leaves(st.head))
+    if (w.k === 'word') warn(`Replaced by | ${by} later in the line, so ${w.v} never plays`, w.from, w.to);
+  for (const [s] of all.slice(0, top))
+    if (kindOf(s.name, pg) === 'synth')
+      warn(`Replaced by | ${by} later in the line, so ${s.name} never plays`, s.from, s.nameTo);
+}
+/** 後ろの指定に上書きされて、効かないパラメータ */
+function lintOverridden(sets: Setter[], warn: Warn): void {
   sets.forEach((s, i) => {
     const next = s.from !== undefined && sets.slice(i + 1).find(n => n.d === 0 && n.name === s.name);
     if (next)
@@ -426,54 +426,70 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
         s.to ?? 0,
       );
   });
-
-  /* 選んだ音色では効かないもの */
+}
+/** 選んだ音色では効かないもの */
+function lintUnheard(st: TrackSt, all: Nested[], sets: Setter[], pg: Program, warn: Warn): void {
+  const sounds = [...soundsOf(st, pg)];
+  const defs = sounds.flatMap(n => pg.synths.get(n) ?? []);
+  const list = sounds.join(', ');
+  const own = [...new Set(defs.flatMap(d => d.params.map(p => p.name)))];
   for (const s of sets)
-    if (
-      s.from !== undefined &&
-      !PARAMS.includes(s.name) &&
-      defs.length &&
-      !defs.some(d => d.params.some(p => p.name === s.name))
-    ) {
-      const own = [...new Set(defs.flatMap(d => d.params.map(p => p.name)))];
+    if (s.from !== undefined && !PARAMS.includes(s.name) && defs.length && !own.includes(s.name))
       warn(
         `${list} has no argument ${s.name}, so this has no effect${own.length ? `. Available: ${own.join(' ')}` : ''}`,
         s.from,
         s.to ?? s.from,
       );
-    }
   const res = all.find(([s]) => s.name === 'res')?.[0];
   if (res && !all.some(([s]) => s.name === 'lpf'))
     warn('res shapes the lpf, so it has no effect without one', res.from, res.to);
-  if (defs.length && !defs.some(usesPitch)) {
-    for (const [s] of all)
-      if (['add', 'oct', 'semi', 'scale', 'glide', 'chord'].includes(s.name))
-        warn(
-          `${list} ignores pitch, so ${s.name === 'chord' ? 'this only stacks the same sound' : `${s.name} has no effect`}`,
-          s.from,
-          s.to,
-        );
-    const pitches = leaves(st.head).flatMap(l => (l.k === 'num' || l.k === 'note' ? l : []));
-    if (new Set(pitches.map(l => `${l.k}${l.v}`)).size > 1)
+  if (!defs.length || defs.some(usesPitch)) return;
+  for (const [s] of all)
+    if (['add', 'oct', 'semi', 'scale', 'glide', 'chord'].includes(s.name))
       warn(
-        `${list} ignores pitch, so every number sounds the same. Write "." for a rest`,
-        pitches[0].from,
-        pitches[pitches.length - 1].to,
+        `${list} ignores pitch, so ${s.name === 'chord' ? 'this only stacks the same sound' : `${s.name} has no effect`}`,
+        s.from,
+        s.to,
       );
-  }
+  const pitches = leaves(st.head).flatMap(l => (l.k === 'num' || l.k === 'note' ? l : []));
+  if (new Set(pitches.map(l => `${l.k}${l.v}`)).size > 1)
+    warn(
+      `${list} ignores pitch, so every number sounds the same. Write "." for a rest`,
+      pitches[0].from,
+      pitches[pitches.length - 1].to,
+    );
+}
 
-  /* 一度も鳴らないトラック */
-  if (all.some(([s]) => pointless(s)?.silent)) return;
-  const chance = (n: Node): boolean =>
-    n.k === 'prob' ||
-    n.k === 'pick' ||
-    ('body' in n && chance(n.body)) ||
-    ('node' in n && chance(n.node)) ||
-    (n.k === 'seq' && n.items.some(i => chance(i.node))) ||
-    (n.k === 'stack' && n.items.some(chance));
+/** 鳴るかどうかが、くり返すたびに変わる並びか */
+const chance = (n: Node): boolean =>
+  n.k === 'prob' ||
+  n.k === 'pick' ||
+  ('body' in n && chance(n.body)) ||
+  ('node' in n && chance(n.node)) ||
+  (n.k === 'seq' && n.items.some(i => chance(i.node))) ||
+  (n.k === 'stack' && n.items.some(chance));
+/** 一度も鳴らないトラック */
+function lintSilent(st: TrackSt, all: Nested[], { pattern }: Track, warn: Warn): void {
+  const nameTo = st.nameFrom + st.name.length;
+  if (all.some(([s]) => pointless(s)?.silent)) return; // もう知らせた
   if (!leaves(st.head).length)
     return warn('No pattern, so nothing plays. Write x..x or 0 2 4 after the ":"', st.nameFrom, nameTo);
   if (chance(st.head) || all.some(([s]) => s.name === 'prob')) return; // たまにしか鳴らないのは意図どおり
-  for (let c = 0; c < BARS; c++) if (track.pattern.onsets(F(c), F(c + 1)).length) return;
+  for (let c = 0; c < BARS; c++) if (pattern.onsets(F(c), F(c + 1)).length) return;
   warn(`Never plays once in ${BARS} bars`, st.nameFrom, nameTo);
+}
+
+function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): void {
+  const track = pg.tracks.get(st.name);
+  if (!track) return;
+  const all = flat(st.stages);
+  markUsed(st.head, st.stages, pg, used);
+  for (const [s] of all) lintStage(s, pg, warn);
+  if (track.bus) return;
+  const top = all.findLastIndex(([s, d]) => d === 0 && kindOf(s.name, pg) === 'synth');
+  const sets = settersOf(all, top, pg);
+  lintReplaced(st, all, top, pg, warn);
+  lintOverridden(sets, warn);
+  lintUnheard(st, all, sets, pg, warn);
+  lintSilent(st, all, track, warn);
 }

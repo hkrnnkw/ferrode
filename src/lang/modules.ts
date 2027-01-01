@@ -10,7 +10,7 @@ import { counter } from '../core/counter.ts';
 import { parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
 import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
-import { type At, type DefSt, type ImportSt, type Kind, type Statement, ofType } from './syntax.ts';
+import { type At, type DefSt, type Given, type ImportSt, type Kind, type Statement, ofType } from './syntax.ts';
 import type { Def } from '../dsp/protocol.ts';
 
 /** 場所 → 文字。main のほかのファイル */
@@ -32,6 +32,8 @@ export interface Scope {
 export type Attempt = (owner: string | null, f: () => void) => void;
 /** 一つのファイルの定義を調べた結果 */
 export interface Defined extends Scope {
+  /** もとの文。import には、取り込んだ名前と読んだファイルが加わる */
+  statements: Statement[];
   /** トラックに書けるパラメータの名前 */
   params: Set<string>;
   own: Own;
@@ -42,7 +44,6 @@ export interface Defined extends Scope {
 export interface Module extends Defined {
   path: string;
   src: string;
-  statements: Statement[];
   errors: LangError[];
 }
 /** 調べ終えたファイルすべて。id と after は、どの結果に続けて作ったか */
@@ -134,10 +135,13 @@ export function define({ statements, errors, prev, get, files }: Source): Define
   const lost = (kind: Kind) => [...failed].filter(f => f.startsWith(`${kind} `)).map(f => f.slice(kind.length + 1));
 
   const brought: Brought = new Map();
-  for (const st of of('import')) {
-    st.gives = [];
-    attempt(null, () => bring(st, { files, get, scope, brought }));
-  }
+  const linked = statements.map((st): Statement => {
+    if (st.type !== 'import') return st;
+    const gives: Given[] = []; // 途中で誤りがあっても、そこまでに取り込んだものは使う
+    const paths: string[] = [];
+    attempt(null, () => bring(st, { files, get, scope, brought, gives, paths }));
+    return { ...st, gives, paths };
+  });
 
   // fn は順番に関係なく呼び合えるので、先に全部を登録してから中身を調べる
   const keep = <D>(name: string, mine: Map<string, D | Broken>, old: Map<string, D | Broken> | undefined) => {
@@ -172,7 +176,7 @@ export function define({ statements, errors, prev, get, files }: Source): Define
   const params = new Set(PARAMS);
   for (const s of scope.synths.values()) for (const p of s.params) params.add(p.name);
 
-  for (const st of of('import'))
+  for (const st of ofType(linked, 'import'))
     attempt(null, () => {
       for (const g of st.gives ?? [])
         if (g.kind === 'fx' && !own.fx.has(g.name))
@@ -195,7 +199,7 @@ export function define({ statements, errors, prev, get, files }: Source): Define
       const hit = names.find(([n]) => BUILTIN.fx.has(n) && !of('fx').some(f => f.name === n));
       if (hit) throw new LangError(`"${hit[0]}" is already a built-in fx`, hit[1], hit[2]);
     });
-  return { ...scope, params, own, failed, attempt };
+  return { ...scope, statements: linked, params, own, failed, attempt };
 }
 
 /** import が指すファイル。フォルダなら、中のファイルすべて */
@@ -204,14 +208,17 @@ export const filesAt = (files: Files, path: string): string[] =>
 
 const TABLE = { fn: 'fns', synth: 'synths', fx: 'fx' } as const;
 
-/** import 一つを実行し、名前を scope に加える */
-function bring(
-  st: ImportSt,
-  { files, get, scope, brought }: { files: Files; get: Getter; scope: Scope; brought: Brought },
-): void {
+interface Bringing {
+  files: Files;
+  get: Getter;
+  scope: Scope;
+  brought: Brought;
+  gives: Given[];
+  paths: string[];
+}
+/** import 一つを実行し、名前を scope に加える。取り込んだ名前は gives に、読んだファイルは paths に足す */
+function bring(st: ImportSt, { files, get, scope, brought, gives, paths }: Bringing): void {
   const { path, pathFrom, pathTo } = st;
-  const gives = (st.gives ??= []);
-  st.paths = [];
   if (path === 'main') throw new LangError('main is the file that plays, so it cannot be imported', pathFrom, pathTo);
   const found = filesAt(files, path);
   if (!found.length) throw new LangError(`There is no file "${path}"${suggest(path, files.keys())}`, pathFrom, pathTo);
@@ -226,7 +233,7 @@ function bring(
       throw e;
     }
   });
-  st.paths = found;
+  paths.push(...found);
   const add = (m: Module, kind: Kind, name: string, at: At) => {
     const def = m.own[kind].get(name);
     if (!def) return;
@@ -301,7 +308,6 @@ export function link(files: Files, prev: Modules | null = null): Modules {
     const m: Module = {
       path,
       src,
-      statements: mine,
       errors,
       ...define({ statements: mine, errors, prev: prev?.get(path), get, files }),
     };

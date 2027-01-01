@@ -156,7 +156,7 @@ export const definitionAt = (statements: Statement[], pos: number): DefSt | null
 
 /**
  * 定義を一つ、別のファイルへ移す。その定義が使っている同じファイルの fn も一緒に移す。
- * statements は調べ終わったもの(import の gives が入っている)
+ * statements は define が返したもの(import に gives がある)
  */
 export function moveOut(
   src: string,

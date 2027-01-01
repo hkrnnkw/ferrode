@@ -32,12 +32,12 @@ export interface Compiled {
  * files は main のほかのファイル(場所 → 文字)。import されているものの誤りも errors に入り、file に場所が付く
  */
 export function compile(src: string, prev: Program | null = null, files: Files = NONE): Compiled {
-  const { statements, errors } = parse(src);
-  const of = <T extends Statement['type']>(type: T) => ofType(statements, type);
+  const { statements: written, errors } = parse(src);
+  const of = <T extends Statement['type']>(type: T) => ofType(written, type);
   const modules = link(files, prev?.modules);
   const pg = new Program();
-  const defined = define({ statements, errors, prev, get: p => modules.get(p), files });
-  const { failed, attempt, broken, params, own, fns, synths, fx } = defined; // attempt は、投げられた誤りを errors と failed に入れる
+  const defined = define({ statements: written, errors, prev, get: p => modules.get(p), files });
+  const { statements, failed, attempt, broken, params, own, fns, synths, fx } = defined; // attempt は、投げられた誤りを errors と failed に入れる
   Object.assign(pg, { fns, synths, fx, params, own, modules });
 
   for (const st of of('set')) attempt(null, () => applySetting(pg, st));
