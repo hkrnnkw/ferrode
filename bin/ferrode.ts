@@ -4,7 +4,7 @@
 //   ferrode render 曲.ferrode [-o 曲.wav] [--bars 16]   音声ファイルに書き出す
 //   ferrode check 曲.ferrode                            誤りと、効かない書き方を調べる
 
-import { brokenNotice } from '../src/runtime/notice.ts';
+import { brokenNotice, fullNotice } from '../src/runtime/notice.ts';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,9 @@ const opt = (...names: string[]) => {
   const i = rest.findIndex(a => names.includes(a));
   return i < 0 ? undefined : rest.splice(i, 2)[1];
 };
+
+/** 曲やファイルの名前に紛れた制御文字を、端末が命令として読まないように置き換える */
+const plain = (s: string) => s.replace(/(?!\t)\p{Cc}|[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '\ufffd');
 
 const EXT = '.ferrode';
 /** import をたどって、曲のあるフォルダから読み集める。見つからないものは、後で誤りとして知らせる */
@@ -55,15 +58,15 @@ async function load(path: string) {
     const col = before[before.length - 1].length + 1;
     return {
       at: `${file ? join(dir, file + EXT) : path}:${before.length}:${col}`,
-      line: text.split('\n')[before.length - 1],
+      line: text.split(/\r?\n/)[before.length - 1],
     };
   };
   for (const e of a.errors) {
     const s = spot(e, e.file);
-    console.error(`${s.at}: ${e.message}\n  ${s.line}`);
+    console.error(`${plain(`${s.at}: ${e.message}`)}\n  ${plain(s.line)}`);
   }
   const warnings = [null, ...files.keys()].flatMap(f =>
-    look(a, f).warnings.map(w => `${spot(w, f).at}: warning: ${w.message}`),
+    look(a, f).warnings.map(w => plain(`${spot(w, f).at}: warning: ${w.message}`)),
   );
   return { program: a.program, errors: a.errors, warnings };
 }
@@ -77,10 +80,15 @@ if (cmd === 'render') {
   if (errors.length) process.exit(1);
   const n = bars > 0 ? bars : program.songBars || 8;
   const file = out ?? path.replace(/\.[^.]+$/, '') + '.wav';
-  const broken = new Set<string>();
-  await writeFile(file, encodeWav(render(program, { bars: n, onBroken: (t, fx) => broken.add(brokenNotice(t, fx)) })));
-  for (const t of broken) console.error(`warning: ${t}`);
-  console.log(`Wrote ${n} bars (${(n * program.barSec).toFixed(1)} s) to ${file}`);
+  const notices = new Set<string>();
+  const sound = render(program, {
+    bars: n,
+    onBroken: (t, fx) => notices.add(brokenNotice(t, fx)),
+    onFull: t => notices.add(fullNotice(t)),
+  });
+  await writeFile(file, encodeWav(sound));
+  for (const t of notices) console.error(plain(`warning: ${t}`));
+  console.log(plain(`Wrote ${n} bars (${(n * program.barSec).toFixed(1)} s) to ${file}`));
 } else if (cmd === 'check') {
   if (!rest[0]) fail('Name the file to check');
   const { errors, warnings } = await load(rest[0]);
