@@ -22,7 +22,13 @@ const make = (main = SRC) => {
     undo: () => false,
     mark: (_: string, spans: Span[]) => void (page.marks = spans),
   };
-  const log = { said: [] as string[], started: [] as Program[], opened: 0, open: () => Promise.resolve() };
+  const log = {
+    said: [] as string[],
+    started: [] as Program[],
+    swapped: [] as string[],
+    opened: 0,
+    open: () => Promise.resolve(),
+  };
   const player = {
     playing: false,
     programs: [] as Program[],
@@ -36,7 +42,8 @@ const make = (main = SRC) => {
       player.playing = false;
       player.programs = [];
     },
-    swap: (p: Program) => {
+    swap: (p: Program, when: string) => {
+      log.swapped.push(when);
       if (player.playing) player.programs = [p];
       return player.playing ? F(4) : null;
     },
@@ -53,10 +60,10 @@ const make = (main = SRC) => {
     { editor, work, player, glow, diagnosis: { cancel() {}, catchUp() {}, report: (_e, _w, note) => say(note) } },
     { stage() {}, rebase() {}, due() {}, rewrite: write, playing() {}, loop: () => null, say },
   );
-  /** トラック a の最初の数字が、鳴っているときに光る文字 */
-  const lit = () => {
-    const at = page.main.length ? SRC.indexOf('0') : 0;
-    glow.show([{ program: flow.program, loc: [[at, at + 1]] } as unknown as Shown]);
+  /** program のトラック a の最初の数字が鳴っているときに、光る文字 */
+  const lit = (program = flow.program) => {
+    const at = SRC.indexOf('0');
+    glow.show([{ program, loc: [[at, at + 1]] } as unknown as Shown]);
     return page.marks.map(([a, b]) => page.main.slice(a, b));
   };
   return { flow, work, log, player, write, lit, page };
@@ -75,6 +82,7 @@ test('反映すると、切り替わる小節を知らせる', async () => {
   flow.evaluate('now');
   flow.evaluate('now', true);
   assert.deepEqual(log.said, ['Press Play to hear it', '', 'Applies from bar 5', 'Applied', '']);
+  assert.deepEqual(log.swapped, ['bar', 'bar', 'now', 'now']);
 });
 
 test('画面の操作は、書きかけを待たせたまま、その分だけを鳴らす', () => {
@@ -117,7 +125,7 @@ test('試聴している間も、光る場所は今の文字に合う', () => {
   assert.deepEqual(lit(), ['0']);
 });
 
-test('準備を待つ間に何度押しても始まるのは一度で、もう鳴らない曲は追わない', async () => {
+test('準備を待つ間に何度押しても始まるのは一度', async () => {
   const { flow, log, player } = make();
   flow.evaluate();
   const old = flow.program;
@@ -129,6 +137,20 @@ test('準備を待つ間に何度押しても始まるのは一度で、もう�
   assert.notEqual(flow.program, old);
   await flow.play();
   assert.equal(player.playing, false);
+});
+
+test('もう鳴らない曲の、光る場所は追わない', async () => {
+  const { flow, write, lit } = make();
+  flow.evaluate();
+  const first = flow.program;
+  flow.evaluate();
+  const second = flow.program;
+  write(0, 0, '# head\n');
+  assert.notDeepEqual(lit(first), ['0']);
+  assert.deepEqual(lit(second), ['0']);
+  await flow.play();
+  write(0, 0, '# more\n');
+  assert.notDeepEqual(lit(second), ['0']);
 });
 
 test('音声を用意できなければ知らせ、もう一度押せば鳴る', async () => {
