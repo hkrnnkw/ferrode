@@ -31,7 +31,7 @@ footer {
   background: var(--soft);
 }
 /* claude.ai のページで、保存先をもらえないとき */
-.no-save #save,
+.no-save #menu :is(#wav, #save),
 .no-save #alarm .backup {
   display: none;
 }

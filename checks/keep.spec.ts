@@ -149,3 +149,30 @@ test('main のない ZIP は、いまの main を変えない', async ({ open })
   await check(p.locator('#tree li[data-path="synths/main"]')).toBeVisible();
   await check(code(p)).toHaveValue('a: 0');
 });
+
+// 保存先を尋ねたときの、claude.ai の返事。null は、ふつうのサーバーに置いたページ
+for (const [name, answer, shown] of [
+  ['ふつうのサーバーに置いたページ', null, true],
+  ['claude.ai で、保存先をもらえたとき', 'yes', true],
+  ['claude.ai で、保存先をもらえないとき', 'no', false],
+  ['claude.ai で、返事を待つ間', 'wait', false],
+] as const)
+  test(`保存のボタンは、保存できるときだけ出る: ${name}`, async ({ open }) => {
+    const p = await open(1280, 860, 'light', {
+      lang: 'en',
+      host: 'ferrode.localhost',
+      before: async q => {
+        await q.addInitScript(a => {
+          if (!a) return;
+          const use = (k: string) =>
+            a === 'wait'
+              ? new Promise(() => {})
+              : Promise.resolve(a === 'yes' && k === 'downloads' ? { save: async () => {} } : null);
+          Object.assign(window, { claude: { use } });
+        }, answer);
+      },
+    });
+    await p.click('#more');
+    await check(p.locator('#load')).toBeVisible();
+    for (const id of ['#wav', '#save']) await check(p.locator(id), id).toBeVisible({ visible: shown });
+  });
