@@ -10,6 +10,7 @@ export interface Frame {
   R: number;
   r: number;
 }
+export type Point = [x: number, y: number];
 /** [左, 上, 右, 下] */
 export type Box = [left: number, top: number, right: number, bottom: number];
 
@@ -26,6 +27,12 @@ export function frameOf(w: number, h: number): Frame {
     r: small ? 29 : clamp(h * 0.105, 36, 58),
   };
 }
+
+/** 円を動かせる幅と高さの半分。ここまで引くと、明るさや音の数が最大になる */
+export const frameSpan = ({ w, h, R, small }: Frame): Point => [
+  Math.max(40, w / 2 - R - (small ? 18 : 50)),
+  Math.max(40, h / 2 - R - 34),
+];
 
 /** 測った明るさと音の数から、案を置きたい向き。測れないか、いまの音とほぼ同じなら、順に散らす */
 export function wanted(own: Heard | null | undefined, heard: Heard | null | undefined, index: number): number {
