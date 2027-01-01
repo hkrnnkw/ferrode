@@ -80,6 +80,7 @@ function applyStage(src: Notes, st: Stage, cx: TrackCx): Notes {
     `No transform, sound, fx or parameter named "${name}"${suggest(name, [...Object.keys(STAGES), ...cx.params, ...cx.synths.keys(), ...cx.fx.keys()])}`,
     st.from,
     st.nameTo,
+    { name, kinds: ['synth', 'fx'] },
   );
 }
 

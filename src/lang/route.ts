@@ -5,7 +5,7 @@ import { type BuildCx, build } from './build.ts';
 import { type Scope, BUILTIN, defineSynth } from './modules.ts';
 import type { Def } from '../dsp/protocol.ts';
 import type { Broken } from './resolve.ts';
-import { LangError, parse, STAGES, suggest } from './parser.ts';
+import { LangError, parse, ROUTES, STAGES, suggest } from './parser.ts';
 import type { Fx, Link, Program, Route, Track } from './program.ts';
 import type { DefSt, Node, Seq, Stack, Stage, Word } from './syntax.ts';
 
@@ -61,7 +61,7 @@ export function applyRoute(st: Stage, cx: TrackCx, top: boolean): boolean {
   const args = st.args as Node[]; // どれも ( ) の中に変換を書かない
   const { route } = cx;
   const fx = !Object.hasOwn(STAGES, name) && !cx.params.has(name) ? cx.fx.get(name) : undefined;
-  if (!fx && !['send', 'to', 'level', 'duck', 'tilt'].includes(name)) return false;
+  if (!fx && !ROUTES.includes(name)) return false;
   if (!top) throw new LangError(`${name} only works directly on a track`, st.from, st.to);
   const target = (a: Word) => {
     if (!cx.trackNames.has(a.v))

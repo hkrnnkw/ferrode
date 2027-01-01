@@ -338,12 +338,10 @@ export function reached(statements: Statement[], modules: Modules, out = new Set
 export function pointOut(errors: LangError[], modules: Modules, self: string | null = null): void {
   if (modules.size)
     for (const e of errors) {
-      const name = /^(?:No (?:transform, sound, fx or parameter|sound|function) named )?"(.+?)"/.exec(e.message)?.[1];
-      if (!name || !/^No |is not defined/.test(e.message)) continue;
-      const fns = /function|not defined/.test(e.message);
-      const m = [...modules.values()].find(
-        x => x.path !== self && (fns ? (['fn'] as const) : (['synth', 'fx'] as const)).some(k => x.own[k].has(name)),
-      );
+      const { missing } = e;
+      if (!missing) continue;
+      const { name, kinds } = missing;
+      const m = [...modules.values()].find(x => x.path !== self && kinds.some(k => x.own[k].has(name)));
       if (m) e.message = `"${name}" is in ${m.path}. To use it here, add the line: import ${m.path}`;
     }
 }

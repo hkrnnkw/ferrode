@@ -66,6 +66,21 @@ test('取り込んでいない名前は使えず、どこにあるかを教え�
   );
   assert.match(said('import fx/dirt\nsynth s = third(saw(freq))\na: 0 | s')[0], /"third" is in fn\/math/);
 });
+test('どこにあるかは、書いた場所で使える種類からだけ探す', () => {
+  const at = (src: string, files: Record<string, string>) => said(src, files)[0];
+  const lib = {
+    f: 'fn function(x) = x',
+    s: 'synth function = saw(freq)',
+    x: 'fx wet = in | drive(2)',
+    u: 'fn up(x) = x*2',
+  };
+  assert.match(at('a: 0 | function', lib), /"function" is in s\./, '変換の所');
+  assert.match(at('a: function', lib), /"function" is in s\./, '並びの中');
+  assert.match(at('a: 0 | wet', lib), /"wet" is in x\./, 'fx');
+  assert.match(at('synth z = function(freq)', lib), /"function" is in f\./, '式で呼ぶ');
+  assert.match(at('synth z = saw(freq) * up', lib), /"up" is in u\./, '式の中の名前だけ');
+  assert.match(at('a: 0 | up', lib), /^main: No transform/, '式でしか使えないもの');
+});
 test('import の誤り', () => {
   for (const [src, files, re] of [
     ['import synths/led', LIB, /no file "synths\/led"\. Did you mean "synths\/lead"/],

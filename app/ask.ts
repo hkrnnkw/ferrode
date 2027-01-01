@@ -1,6 +1,6 @@
 // Claude に頼む文面を作り、返ってきたテイクを確かめる。画面のことは知らない。
 
-import { parse, STAGES } from '../src/lang/parser.ts';
+import { parse, ROUTES, STAGES } from '../src/lang/parser.ts';
 import { analyze } from '../src/lang/assist.ts';
 import { PRELUDE } from '../src/lang/prelude.ts';
 import { SHEET } from './reference.ts';
@@ -187,7 +187,7 @@ export function placeTake(
 
 /** トラックの通り道を変えるもの(fx や send)か。toward の中には書けない */
 const routes = (s: Stage, pg: Program) =>
-  ['send', 'to', 'level', 'duck', 'tilt'].includes(s.name) ||
+  ROUTES.includes(s.name) ||
   (!Object.hasOwn(STAGES, s.name) && !pg.params.has(s.name) && !pg.synths.has(s.name) && pg.fx.has(s.name));
 /** 注釈と改行を除いて、一行にする */
 const flatten = (s: string) =>
