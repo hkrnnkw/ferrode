@@ -57,4 +57,3 @@
 - `@playwright/test` の版は、クラウドの開発環境に入っているブラウザに合わせて固定してある。上げると、そこで画面の検査が動かなくなる
 - `playwright.config.ts` の `--disable-gpu-compositing` を外すと、GitHub Actions が時間切れになることがある
 - 速さのテスト(`test/alone`)は、ほかの重い処理と同時に走らせると落ちる
-- 公開から 14 日たっていない版は、`pnpm-workspace.yaml` の `minimumReleaseAge` で入らないようにしてある。拒まれたら、例外にせず、古い版を選ぶ。`packageManager` に書く pnpm の版は調べられないので、上げるときに自分で公開日を見る

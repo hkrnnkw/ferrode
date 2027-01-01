@@ -5,9 +5,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
-    # 出たばかりの版は、問題が見つかることがあるので少し待つ
-    cooldown:
-      default-days: 14
     groups:
       npm:
         patterns: ['*']
@@ -21,6 +18,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # 出たばかりの版を待つ日数。npm の分は、Dependabot も pnpm-workspace.yaml の minimumReleaseAge に従う
     cooldown:
       default-days: 14
     groups:
