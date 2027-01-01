@@ -1,0 +1,161 @@
+/* 知らせの段と、入力欄に重ねる説明の札・候補 */
+footer {
+  flex: none;
+  background: var(--field);
+  border-top: var(--w) solid var(--line);
+  padding: 9px 20px;
+  min-height: 48px;
+  max-height: 26vh;
+  overflow: auto;
+  font-size: 15px;
+}
+#msg button {
+  display: block;
+  white-space: normal;
+  width: 100%;
+  text-align: left;
+  color: var(--bad);
+  min-height: 32px;
+  padding: 4px 0;
+  font: 500 15px/1.5 var(--ui);
+}
+#msg button b {
+  margin-right: 0.9em;
+}
+#msg button.warn {
+  color: var(--warn);
+}
+#msg button:hover {
+  background: var(--press);
+  color: var(--ink);
+}
+.gloss b {
+  font: 600 15px/1.5 var(--code);
+  margin-right: 0.9em;
+}
+
+.card,
+.offers {
+  position: fixed;
+  z-index: 10;
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  border: var(--w) solid var(--line);
+  overflow: auto;
+}
+.card {
+  width: max-content;
+  max-width: min(430px, calc(100vw - 16px));
+  font-size: 15px;
+  line-height: 1.65;
+  pointer-events: none;
+}
+.card[hidden],
+.offers[hidden] {
+  display: none;
+}
+.card > * {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--hair);
+}
+.card > :first-child {
+  border: 0;
+}
+.card .what {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 18px;
+  background: var(--band);
+}
+.card .what b {
+  font: 600 16px/1.5 var(--code);
+  overflow-wrap: anywhere;
+}
+.card mark {
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: 0 3px;
+}
+.card i,
+.offers i {
+  font-style: normal;
+  color: var(--soft);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.card .what i {
+  color: var(--ink);
+}
+.card p.bad {
+  color: var(--bad);
+}
+.card p.warn {
+  color: var(--warn);
+}
+.card dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1px 14px;
+  font-size: 14px;
+}
+.card dt {
+  font: 600 13px/1.75 var(--code);
+}
+.card dd {
+  margin: 0;
+}
+.card code {
+  display: block;
+  font: 400 14px/1.6 var(--code);
+  overflow-wrap: anywhere;
+}
+.card small {
+  display: block;
+  font-size: 13px;
+  color: var(--soft);
+}
+
+.offers {
+  list-style: none;
+  padding: 0;
+  width: min(480px, calc(100vw - 16px));
+  max-height: 268px;
+}
+.offers li {
+  display: grid;
+  grid-template-columns: minmax(6.5em, max-content) minmax(5.5em, max-content) minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 12px;
+  border-top: 1px solid var(--hair);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.offers li:first-child {
+  border: 0;
+}
+.offers b {
+  font: 600 15px/1.5 var(--code);
+}
+.offers span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.offers li[aria-selected='true'] span {
+  white-space: normal;
+}
+.offers li:hover {
+  background: var(--band);
+}
+.offers li[aria-selected='true'] {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+.offers li[aria-selected='true'] i {
+  color: var(--on-hot);
+}

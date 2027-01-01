@@ -8,7 +8,10 @@ import { F, min } from '../core/fraction.js';
 
 const GRID = 960; // 予定を区切る細かさ(1 小節あたり)
 const inside = (loop, m) => !loop || (F(loop[0]).le(m) && m.lt(F(loop[1])));
-const ceil = c => { const f = c.floor(); return f.eq(c) ? c : f.add(F(1)); };
+const ceil = c => {
+  const f = c.floor();
+  return f.eq(c) ? c : f.add(F(1));
+};
 
 export class Transport {
   /** loop は繰り返す小節 [始め, 終わり)。null なら先へ進み続ける */
@@ -20,15 +23,24 @@ export class Transport {
     this.sent = new Set();
   }
 
-  get current() { return this.parts[this.parts.length - 1]; }
+  get current() {
+    return this.parts[this.parts.length - 1];
+  }
 
-  secAt(c, part = this.partAt(c)) { return part.sec + c.sub(part.cycle).valueOf() * part.program.barSec; }
-  partAt(c) { for (let i = this.parts.length - 1; i > 0; i--) if (this.parts[i].cycle.le(c)) return this.parts[i]; return this.parts[0]; }
+  secAt(c, part = this.partAt(c)) {
+    return part.sec + c.sub(part.cycle).valueOf() * part.program.barSec;
+  }
+  partAt(c) {
+    for (let i = this.parts.length - 1; i > 0; i--) if (this.parts[i].cycle.le(c)) return this.parts[i];
+    return this.parts[0];
+  }
   /** cycle が曲の何小節目にあたるか */
   pos(c, part = this.partAt(c)) {
     const m = part.from.add(c.sub(part.cycle));
     if (!part.loop || m.lt(F(part.loop[1]))) return m;
-    const a = F(part.loop[0]), n = F(part.loop[1] - part.loop[0]), d = m.sub(a);
+    const a = F(part.loop[0]);
+    const n = F(part.loop[1] - part.loop[0]);
+    const d = m.sub(a);
     return a.add(d.sub(d.div(n).floor().mul(n)));
   }
 
@@ -37,7 +49,7 @@ export class Transport {
     let p = this.parts[0];
     for (const q of this.parts) if (q.sec <= sec) p = q;
     let pos = p.from.valueOf() + (sec - p.sec) / p.program.barSec;
-    if (p.loop && pos >= p.loop[1]) pos = p.loop[0] + (pos - p.loop[0]) % (p.loop[1] - p.loop[0]);
+    if (p.loop && pos >= p.loop[1]) pos = p.loop[0] + ((pos - p.loop[0]) % (p.loop[1] - p.loop[0]));
     return { program: p.program, pos };
   }
 
@@ -51,9 +63,20 @@ export class Transport {
 
   /** at から program を鳴らす。繰り返しの外にいれば、次の小節の頭で繰り返しの頭へ移る */
   place(program, at) {
-    const part = { program, cycle: at, from: this.pos(at, this.current), loop: this.loop, sec: this.secAt(at, this.current), fresh: true };
-    const ok = inside(this.loop, part.from), head = at.floor().eq(at);
-    if (!ok) { if (head) part.from = F(this.loop[0]); else part.loop = this.current.loop; }
+    const part = {
+      program,
+      cycle: at,
+      from: this.pos(at, this.current),
+      loop: this.loop,
+      sec: this.secAt(at, this.current),
+      fresh: true,
+    };
+    const ok = inside(this.loop, part.from);
+    const head = at.floor().eq(at);
+    if (!ok) {
+      if (head) part.from = F(this.loop[0]);
+      else part.loop = this.current.loop;
+    }
     this.parts.push(part);
     if (!ok && !head) this.place(program, ceil(at));
     if (this.parts.length > 16) this.parts.shift();
@@ -71,8 +94,13 @@ export class Transport {
   /** 演奏したまま、繰り返しを変える。いまの小節が範囲の中なら、音はそのまま続く */
   setLoop(loop) {
     this.loop = loop;
-    const old = this.recall(), here = this.current, at = this.cursor;
-    if (!inside(loop, this.pos(at, here))) { this.place(old.at ? old.program : here.program, ceil(at)); return; }
+    const old = this.recall();
+    const here = this.current;
+    const at = this.cursor;
+    if (!inside(loop, this.pos(at, here))) {
+      this.place(old.at ? old.program : here.program, ceil(at));
+      return;
+    }
     const { fresh } = here;
     this.place(here.program, at).fresh = fresh;
     if (old.at) this.place(old.program, old.at);
@@ -80,28 +108,51 @@ export class Transport {
 
   /** 時刻 until(秒)までの予定を作る。戻り値は音声エンジンへ渡すメッセージと、表示用の出来事 */
   schedule(until) {
-    const msg = { defs: [], events: [] }, shown = [];
+    const msg = { defs: [], events: [] };
+    const shown = [];
     for (;;) {
-      const i = this.parts.indexOf(this.partAt(this.cursor)), part = this.parts[i], next = this.parts[i + 1];
+      const i = this.parts.indexOf(this.partAt(this.cursor));
+      const part = this.parts[i];
+      const next = this.parts[i + 1];
       const { program, loop } = part;
       let to = F(Math.floor((part.cycle.valueOf() + (until - part.sec) / program.barSec) * GRID), GRID);
       if (next) to = min(to, next.cycle);
       do {
-        const m = this.pos(this.cursor, part), at = c => this.cursor.add(c.sub(m)); // 曲の中の位置から cycle へ
+        const m = this.pos(this.cursor, part);
+        const at = c => this.cursor.add(c.sub(m)); // 曲の中の位置から cycle へ
         const wrapped = loop && this.cursor.lt(to) && part.cycle.lt(this.cursor) && m.eq(F(loop[0]));
-        if (part.fresh || wrapped) { // 頭へ戻る所では、動く値と小節の位置も頭のものに戻す
+        if (part.fresh || wrapped) {
+          // 頭へ戻る所では、動く値と小節の位置も頭のものに戻す
           part.fresh = false;
           msg.events.push({ at: Math.round(this.secAt(this.cursor, part) * this.sr), cfg: program.config(m) });
         }
         if (!this.cursor.lt(to)) break;
-        const end = loop ? min(to, at(F(loop[1]))) : to, stop = m.add(end.sub(this.cursor));
+        const end = loop ? min(to, at(F(loop[1]))) : to;
+        const stop = m.add(end.sub(this.cursor));
         for (const ev of program.events(m, stop)) {
-          if (!this.sent.has(ev.synth.id)) { this.sent.add(ev.synth.id); msg.defs.push(ev.synth); }
-          const sec = this.secAt(at(ev.cycle), part), dur = ev.dur * program.barSec;
-          msg.events.push({ at: Math.round(sec * this.sr), dur, track: ev.track, synth: ev.synth.id, freq: ev.freq, vel: ev.vel, p: ev.p });
+          if (!this.sent.has(ev.synth.id)) {
+            this.sent.add(ev.synth.id);
+            msg.defs.push(ev.synth);
+          }
+          const sec = this.secAt(at(ev.cycle), part);
+          const dur = ev.dur * program.barSec;
+          msg.events.push({
+            at: Math.round(sec * this.sr),
+            dur,
+            track: ev.track,
+            synth: ev.synth.id,
+            freq: ev.freq,
+            vel: ev.vel,
+            p: ev.p,
+          });
           shown.push({ sec, dur, track: ev.track, loc: ev.loc, program });
         }
-        for (const a of program.automation(m, stop)) msg.events.push({ at: Math.round(this.secAt(at(a.cycle), part) * this.sr), track: a.track, auto: { slot: a.slot, name: a.name, v: a.v } });
+        for (const a of program.automation(m, stop))
+          msg.events.push({
+            at: Math.round(this.secAt(at(a.cycle), part) * this.sr),
+            track: a.track,
+            auto: { slot: a.slot, name: a.name, v: a.v },
+          });
         this.cursor = end;
       } while (this.cursor.lt(to));
       if (!(next && this.cursor.eq(next.cycle))) return { msg, shown };

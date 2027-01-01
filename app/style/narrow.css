@@ -1,0 +1,207 @@
+/* 狭い画面と、指で触る画面。ほかを上書きするので、最後に読む */
+/* 狭い画面では、題字と位置を上の段に、ボタンを下の段に置く */
+@media (max-width: 860px) {
+  #views {
+    flex-direction: row;
+    width: 104px;
+    border-left: 0;
+    border-top: var(--w) solid var(--line);
+  }
+  #views button + button {
+    border-top: 0;
+    border-left: 1px solid var(--hair);
+  }
+  #play {
+    border-left: var(--w) solid var(--line);
+  }
+  body:not(.claude) #play {
+    border-left: 0;
+  }
+  .claude header {
+    grid-template-columns: auto 1fr 1fr auto;
+  }
+  header {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    height: auto;
+  }
+  h1 {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  #pos {
+    grid-area: 1 / 2 / 2 / -1;
+    justify-self: end;
+    width: 176px;
+    font-size: 46px;
+  }
+  .go {
+    width: auto;
+    height: 60px;
+    border-top: var(--w) solid var(--line);
+  }
+  #more {
+    height: 60px;
+    border-top: var(--w) solid var(--line);
+  }
+}
+@media (max-width: 560px) {
+  #pos {
+    width: 104px;
+    font-size: 30px;
+    padding-left: 12px;
+  }
+  #pos small {
+    font-size: 16px;
+  }
+  .go,
+  #more {
+    height: 54px;
+  }
+  .go {
+    font-size: 20px;
+    gap: 9px;
+  }
+  .go svg {
+    height: 24px;
+  }
+  #more {
+    width: 66px;
+  }
+  :root {
+    --lanes: 164px;
+  }
+  #loop .again {
+    flex-basis: 35px;
+  }
+  #loop button {
+    font-size: 12px;
+  }
+  #lanes .mute,
+  #lanes .out .spark {
+    padding-left: 12px;
+  }
+  #lanes .hush {
+    width: 62px;
+  }
+  #lanes .mute {
+    font-size: 13px;
+  }
+  #lanes .solo:is(button),
+  #lanes .chop,
+  #lanes .spark {
+    width: 31px;
+  }
+  #score {
+    max-height: 50vh;
+  }
+  #slices.tight button {
+    padding-left: 2px;
+    font-size: 10px;
+    letter-spacing: -0.04em;
+  }
+  #slices .moved b {
+    margin-left: -2px;
+    padding: 1px 2px;
+  }
+  #magnet .rail {
+    flex-direction: column;
+  }
+  #magnet .tabs {
+    flex: none;
+  }
+  #magnet .wish {
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+  }
+  #magnet .chips {
+    flex: 1 1 0;
+  }
+  #magnet .odd {
+    flex: 1;
+    padding: 0 14px;
+  }
+  #magnet .chips:not(:empty) + .odd {
+    flex: none;
+  }
+  #magnet .slope {
+    flex: 1;
+    width: 60px;
+  }
+  #magnet .rail button {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  #magnet .tag {
+    max-width: 132px;
+    font-size: 13px;
+    line-height: 1.3;
+    padding: 4px 0;
+  }
+  #pull .line {
+    margin-inline: 14px;
+    font-size: 14px;
+  }
+  #pull .drop {
+    width: 50px;
+  }
+  #pull .keep {
+    padding: 0 14px;
+  }
+  #views {
+    width: 84px;
+  }
+  .sheet > * {
+    padding-inline: 14px;
+    font-size: 16px;
+  }
+  footer {
+    padding-inline: 14px;
+  }
+  .offers li {
+    grid-template-columns: minmax(5.5em, max-content) minmax(0, 1fr);
+    min-height: 42px;
+  }
+  .offers i {
+    display: none;
+  }
+}
+/* 指で触る画面と狭い画面。木はコードの上に重ね、ファイルを選ぶと閉じる */
+@media (pointer: coarse) {
+  #tree li {
+    height: 44px;
+  }
+  #tree li button {
+    width: 38px;
+  }
+  #tree .bar,
+  #tabs {
+    height: 44px;
+  }
+}
+@media (max-width: 860px) {
+  main {
+    position: relative;
+  }
+  #tree {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 4;
+    width: min(300px, 84vw);
+    background: var(--page);
+  }
+  .files #tabs .fold {
+    display: block;
+    visibility: hidden;
+  }
+}
+@media (max-width: 760px) {
+  main {
+    position: relative;
+  }
+  #ref {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+  }
+}

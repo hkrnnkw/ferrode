@@ -1,0 +1,321 @@
+/* 磁石。いまの音を真ん中に置き、Claude の案へ引き寄せる */
+#magnet {
+  flex: 1;
+  display: none;
+  flex-direction: column;
+}
+.field #magnet {
+  display: flex;
+}
+.field #score {
+  display: none;
+}
+.field #desk,
+.field.field #tree {
+  display: none;
+}
+#magnet .rail {
+  flex: none;
+  display: flex;
+  border-bottom: var(--w) solid var(--line);
+}
+#magnet .tabs,
+#magnet .chips {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#magnet .chips {
+  flex: 0 1 auto;
+}
+#magnet .chips:empty {
+  display: none;
+}
+#magnet .tabs {
+  flex: 1;
+}
+#magnet .wish {
+  flex: none;
+  display: flex;
+  max-width: 100%;
+  border-left: var(--w) solid var(--line);
+}
+#magnet .chips:not(:empty) + .odd {
+  border-left: var(--w) solid var(--line);
+}
+#magnet .odd {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  font: 800 expanded 14px/1 var(--slab);
+}
+/* 右へ行くほど高いと分かるように、軌道そのものを右へ太らせる */
+#magnet .slope {
+  position: relative;
+  display: block;
+  width: 132px;
+  height: 44px;
+}
+#magnet .slope::before {
+  content: '';
+  position: absolute;
+  inset: 12px 0;
+  background: linear-gradient(90deg, var(--ink) var(--v), var(--hair) var(--v));
+  clip-path: polygon(0 100%, 100% 0, 100% 100%);
+}
+@media (max-width: 1100px) {
+  #magnet .slope {
+    width: 84px;
+  }
+  #magnet .odd {
+    gap: 10px;
+    padding: 0 14px;
+  }
+}
+#magnet .odd output {
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#magnet input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  left: -4px;
+  width: calc(100% + 8px);
+  height: 44px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+#magnet input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 8px;
+  height: 30px;
+  background: var(--ink);
+}
+#magnet input::-moz-range-thumb {
+  width: 8px;
+  height: 30px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+}
+#magnet input::-moz-range-track {
+  background: none;
+}
+#magnet .rail .seek {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 126px;
+  gap: 9px;
+  border: 0;
+  border-left: var(--w) solid var(--line);
+  background: var(--ai);
+  color: var(--on-ai);
+  font-size: 15px;
+}
+#magnet .rail .seek:hover {
+  background: var(--glow);
+}
+#magnet .seek[hidden] {
+  display: none;
+}
+#magnet .seek .icon {
+  margin: 0;
+}
+#magnet .rail button {
+  flex: none;
+  padding: 0 18px;
+  min-height: 48px;
+  border-right: 1px solid var(--hair);
+}
+#magnet .chips button:last-child {
+  border-right: 0;
+}
+#magnet .tabs button {
+  font: 600 15px/1 var(--code);
+}
+#magnet .tabs .part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 800 expanded 14px/1 var(--slab);
+}
+#magnet .chips button {
+  font-size: 14px;
+}
+#magnet .tabs [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#magnet .chips [aria-pressed='true'],
+#magnet .seek[aria-pressed='true'] {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+#magnet .stage {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+#magnet canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#magnet .dials {
+  pointer-events: none;
+}
+#magnet .me {
+  position: absolute;
+  padding: 0;
+  min-height: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--on-ink);
+  font-weight: 900;
+  font-stretch: 125%;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  cursor: grab;
+  touch-action: none;
+  z-index: 2;
+}
+#magnet .me:active {
+  cursor: grabbing;
+}
+#magnet .me:focus-visible {
+  outline-offset: 5px;
+}
+#magnet .side {
+  position: absolute;
+  font-size: 14px;
+  padding: 0 16px;
+}
+#magnet .side[hidden] {
+  display: none;
+}
+#magnet .side[data-n] {
+  color: var(--mine);
+}
+#magnet .side[data-n]::after {
+  content: attr(data-n);
+  margin: 0.55em 0 0 0.55em;
+  font-variant-numeric: tabular-nums;
+}
+#magnet .left[data-n]::after,
+#magnet .right[data-n]::after {
+  margin: 0.55em 0 0;
+}
+#magnet .up {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#magnet .down {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#magnet .left,
+#magnet .right {
+  top: 50%;
+  writing-mode: vertical-rl;
+  padding: 16px 0;
+  width: 44px;
+}
+#magnet .left {
+  left: 0;
+  transform: translateY(-50%) rotate(180deg);
+}
+#magnet .right {
+  right: 0;
+  transform: translateY(-50%);
+}
+#magnet .tag {
+  position: absolute;
+  min-height: 0;
+  padding: 6px 4px;
+  max-width: 190px;
+  white-space: normal;
+  font: 500 15px/1.4 var(--ui);
+}
+#magnet .tag:hover {
+  background: none;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+#magnet .tag.near {
+  color: var(--mine);
+}
+:root {
+  --mine: #1020c4;
+  --spark: #93a4ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --mine: #9cadff;
+    --spark: #2036e0;
+  }
+}
+:root[data-theme='dark'] {
+  --mine: #9cadff;
+  --spark: #2036e0;
+}
+
+/* いまの混ざり方を文字にした帯。寄せている間だけ、譜面の側にも出る */
+#pull {
+  flex: none;
+  display: none;
+  align-items: stretch;
+  border-top: var(--w) solid var(--line);
+  background: var(--page);
+}
+.field #pull,
+#pull.on {
+  display: flex;
+}
+#pull .line {
+  flex: 1;
+  height: 52px;
+  margin: 10px 20px;
+  overflow: auto;
+  font: 400 15px/26px var(--code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#pull mark {
+  background: none;
+  color: var(--mine);
+}
+#pull button {
+  flex: none;
+}
+#pull .drop {
+  width: 64px;
+  padding: 0;
+  border-left: var(--w) solid var(--line);
+}
+#pull .keep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-left: var(--w) solid var(--line);
+  font-size: 17px;
+  background: var(--ai);
+  color: var(--on-ai);
+}
+#pull .keep:hover:not(:disabled) {
+  background: var(--glow);
+}
+#pull button:disabled {
+  background: none;
+  color: var(--soft);
+  opacity: 0.55;
+  cursor: default;
+}

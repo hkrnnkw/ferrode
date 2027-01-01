@@ -1,22 +1,137 @@
-/* style.css に重ねる層。ブルータリズムの枠に、磨りガラスの升をはめる。罫線は不透明のまま、升の中だけがガラス。
+/* style/ に重ねる層。ブルータリズムの枠に、磨りガラスの升をはめる。罫線は不透明のまま、升の中だけがガラス。
    コードを書く面は透かさない */
-:root { --deep: #3a3a37; --milk: #e2e2e0; --tint: .64; --tint-score: .68; --tint-ref: .84; --sand: .1; --lit: #ffffff80; --plate: #e2e2e0cc; --hi: #ffffffb8; --lo: #1d1d1b2e; --pane: #e2e2e0b0; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --deep: #5b5b56; --milk: #161615; --tint: .52; --tint-score: .62; --tint-ref: .7; --sand: .11; --lit: #ffffff14; --plate: #21211fd9; --hi: #ffffff2e; --lo: #00000059; --pane: #21211fb8; } }
-:root[data-theme=dark] { --deep: #5b5b56; --milk: #161615; --tint: .52; --tint-score: .62; --tint-ref: .7; --sand: .11; --lit: #ffffff14; --plate: #21211fd9; --hi: #ffffff2e; --lo: #00000059; --pane: #21211fb8; }
-#behind { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
-header, #score, #ref, main { background: none; }
-#editor { background: var(--page); }
-header { height: 118px; }
-h1 { background: none; } #logo { visibility: hidden; }
-#pos { padding-top: 34px; }
+:root {
+  --deep: #3a3a37;
+  --milk: #e2e2e0;
+  --tint: 0.64;
+  --tint-score: 0.68;
+  --tint-ref: 0.84;
+  --sand: 0.1;
+  --lit: #ffffff80;
+  --plate: #e2e2e0cc;
+  --hi: #ffffffb8;
+  --lo: #1d1d1b2e;
+  --pane: #e2e2e0b0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --deep: #5b5b56;
+    --milk: #161615;
+    --tint: 0.52;
+    --tint-score: 0.62;
+    --tint-ref: 0.7;
+    --sand: 0.11;
+    --lit: #ffffff14;
+    --plate: #21211fd9;
+    --hi: #ffffff2e;
+    --lo: #00000059;
+    --pane: #21211fb8;
+  }
+}
+:root[data-theme='dark'] {
+  --deep: #5b5b56;
+  --milk: #161615;
+  --tint: 0.52;
+  --tint-score: 0.62;
+  --tint-ref: 0.7;
+  --sand: 0.11;
+  --lit: #ffffff14;
+  --plate: #21211fd9;
+  --hi: #ffffff2e;
+  --lo: #00000059;
+  --pane: #21211fb8;
+}
+#behind {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+header,
+#score,
+#ref,
+main {
+  background: none;
+}
+#editor {
+  background: var(--page);
+}
+header {
+  height: 118px;
+}
+h1 {
+  background: none;
+}
+#logo {
+  visibility: hidden;
+}
+#pos {
+  padding-top: 34px;
+}
 /* ガラスの厚み。ぼかさない二本の線で、削り出したように見せる */
-#pos, #views, #more, #ref { box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo); }
-#more:hover, #views button:not([aria-pressed=true]):hover { background: var(--hi); }
-.card, .offers, #menu { background: var(--pane); -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7); box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo); }
-.card .what { background: none; }
-.offers li:hover, #menu button:hover { background: var(--hi); }
-@media (max-width: 860px) { header { height: auto; } h1, #pos { height: 84px; } #pos { padding-top: 24px; } }
-@media (max-width: 560px) { h1, #pos { height: 66px; } #pos { padding-top: 20px; } }
+#pos,
+#views,
+#more,
+#ref {
+  box-shadow:
+    inset 3px 3px 0 var(--hi),
+    inset -3px -3px 0 var(--lo);
+}
+#more:hover,
+#views button:not([aria-pressed='true']):hover {
+  background: var(--hi);
+}
+.card,
+.offers,
+#menu {
+  background: var(--pane);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7);
+  backdrop-filter: blur(14px) saturate(1.7);
+  box-shadow:
+    inset 3px 3px 0 var(--hi),
+    inset -3px -3px 0 var(--lo);
+}
+.card .what {
+  background: none;
+}
+.offers li:hover,
+#menu button:hover {
+  background: var(--hi);
+}
+@media (max-width: 860px) {
+  header {
+    height: auto;
+  }
+  h1,
+  #pos {
+    height: 84px;
+  }
+  #pos {
+    padding-top: 24px;
+  }
+}
+@media (max-width: 560px) {
+  h1,
+  #pos {
+    height: 66px;
+  }
+  #pos {
+    padding-top: 20px;
+  }
+}
 /* 狭い画面の早見表はコードの上に開くので、透けて重ならないように下を隠す */
-@media (max-width: 760px) { main:has(#ref:not([hidden])) #desk { visibility: hidden; } }
-@media (prefers-reduced-transparency: reduce) { .card, .offers, #menu { background: var(--page); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (max-width: 760px) {
+  main:has(#ref:not([hidden])) #desk {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .card,
+  .offers,
+  #menu {
+    background: var(--page);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

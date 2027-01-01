@@ -4,7 +4,8 @@ import { compile } from '../src/lang/compile.js';
 import { Transport } from '../src/runtime/transport.js';
 import { block } from '../app/loop.js';
 
-const SR = 48000, pg = src => compile(src).program;
+const SR = 48000;
+const pg = src => compile(src).program;
 const SONG = 'tempo 240\na: <0 1 2 3 4 5 6 7> | pluck\n'; // 1 小節 1 秒。何小節目が鳴ったかが高さで分かる
 /** 0.05 秒ずつ予定しながら sec 秒まで進める。plan: [[秒, する事], ...] */
 function run(t, sec, plan = []) {
@@ -17,44 +18,136 @@ function run(t, sec, plan = []) {
   return out;
 }
 const scale = [0, 2, 4, 5, 7, 9, 11, 12];
-const bars = evs => evs.filter(e => e.freq).map(e => [Math.round(e.at / SR * 1000) / 1000, scale.indexOf(Math.round(12 * Math.log2(e.freq / 261.6256)))]);
+const bars = evs =>
+  evs
+    .filter(e => e.freq)
+    .map(e => [Math.round((e.at / SR) * 1000) / 1000, scale.indexOf(Math.round(12 * Math.log2(e.freq / 261.6256)))]);
 
 test('繰り返しは、始めから範囲の頭で鳴り、隙間なく戻る', () => {
   const t = new Transport(pg(SONG), SR, 0, [2, 4]);
-  assert.deepEqual(bars(run(t, 4.5)), [[0, 2], [1, 3], [2, 2], [3, 3], [4, 2]]);
-  assert.equal(t.heard(3.25).pos, 3.25); assert.equal(t.heard(4.25).pos, 2.25);
+  assert.deepEqual(bars(run(t, 4.5)), [
+    [0, 2],
+    [1, 3],
+    [2, 2],
+    [3, 3],
+    [4, 2],
+  ]);
+  assert.equal(t.heard(3.25).pos, 3.25);
+  assert.equal(t.heard(4.25).pos, 2.25);
 });
 
 test('範囲の中で繰り返しを始めると、音を切らずに続く', () => {
-  const t = new Transport(pg(SONG), SR), evs = run(t, 6.5, [[1.5, t => t.setLoop([1, 3])], [5.5, t => t.setLoop(null)]]);
-  assert.deepEqual(bars(evs), [[0, 0], [1, 1], [2, 2], [3, 1], [4, 2], [5, 1], [6, 2]]);
+  const t = new Transport(pg(SONG), SR);
+  const evs = run(t, 6.5, [
+    [1.5, t => t.setLoop([1, 3])],
+    [5.5, t => t.setLoop(null)],
+  ]);
+  assert.deepEqual(bars(evs), [
+    [0, 0],
+    [1, 1],
+    [2, 2],
+    [3, 1],
+    [4, 2],
+    [5, 1],
+    [6, 2],
+  ]);
   assert.equal(evs.filter(e => e.cfg).length, 3); // 始めの 1 回と、頭へ戻った 2 回だけ
 });
 
 test('範囲の外からは、次の小節の頭で移る。外すと、いる所から先へ進む', () => {
   const t = new Transport(pg(SONG), SR);
-  assert.deepEqual(bars(run(t, 6.5, [[0.5, t => t.setLoop([4, 5])], [3.5, t => t.setLoop(null)]])), [[0, 0], [1, 4], [2, 4], [3, 4], [4, 5], [5, 6], [6, 7]]);
+  assert.deepEqual(
+    bars(
+      run(t, 6.5, [
+        [0.5, t => t.setLoop([4, 5])],
+        [3.5, t => t.setLoop(null)],
+      ]),
+    ),
+    [
+      [0, 0],
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+    ],
+  );
 });
 
 test('待っている間に取り消した移動は起こらない', () => {
   const t = new Transport(pg(SONG), SR);
-  assert.deepEqual(bars(run(t, 2.5, [[0.5, t => t.setLoop([4, 5])], [0.7, t => t.setLoop(null)]])), [[0, 0], [1, 1], [2, 2]]);
+  assert.deepEqual(
+    bars(
+      run(t, 2.5, [
+        [0.5, t => t.setLoop([4, 5])],
+        [0.7, t => t.setLoop(null)],
+      ]),
+    ),
+    [
+      [0, 0],
+      [1, 1],
+      [2, 2],
+    ],
+  );
 });
 
 test('繰り返しながら差し替えられ、差し替えを待つ間に繰り返しを変えても失われない', () => {
   const other = pg('tempo 240\nb: <7 6 5 4 3 2 1 0> | pluck\n');
   const t = new Transport(pg(SONG), SR, 0, [0, 2]);
-  assert.deepEqual(bars(run(t, 4.5, [[1.5, t => assert.equal(t.swap(other).valueOf(), 0)]])), [[0, 0], [1, 1], [2, 7], [3, 6], [4, 7]]);
+  assert.deepEqual(bars(run(t, 4.5, [[1.5, t => assert.equal(t.swap(other).valueOf(), 0)]])), [
+    [0, 0],
+    [1, 1],
+    [2, 7],
+    [3, 6],
+    [4, 7],
+  ]);
   const u = new Transport(pg(SONG), SR);
-  assert.deepEqual(bars(run(u, 3.5, [[0.3, t => t.swap(other)], [0.6, t => t.setLoop([5, 6])]])), [[0, 0], [1, 2], [2, 2], [3, 2]]);
+  assert.deepEqual(
+    bars(
+      run(u, 3.5, [
+        [0.3, t => t.swap(other)],
+        [0.6, t => t.setLoop([5, 6])],
+      ]),
+    ),
+    [
+      [0, 0],
+      [1, 2],
+      [2, 2],
+      [3, 2],
+    ],
+  );
   const v = new Transport(pg(SONG), SR); // 小節の途中の差し替えは、移る前にも効く
-  assert.deepEqual(bars(run(v, 2.5, [[0.3, t => t.setLoop([5, 6])], [0.6, t => t.swap(other, 'now')]])), [[0, 0], [1, 2], [2, 2]]);
+  assert.deepEqual(
+    bars(
+      run(v, 2.5, [
+        [0.3, t => t.setLoop([5, 6])],
+        [0.6, t => t.swap(other, 'now')],
+      ]),
+    ),
+    [
+      [0, 0],
+      [1, 2],
+      [2, 2],
+    ],
+  );
 });
 
 test('頭へ戻ると、動く値も頭の値に戻る', () => {
   const t = new Transport(pg('tempo 240\na: 0 | pluck | level <0.1 0.2 0.3 0.4>\n'), SR, 0, [0, 2]);
-  const lv = run(t, 3.5).filter(e => e.cfg || e.auto).map(e => [e.at / SR, e.cfg ? e.cfg.channels[0].level : e.auto.v]);
+  const lv = run(t, 3.5)
+    .filter(e => e.cfg || e.auto)
+    .map(e => [e.at / SR, e.cfg ? e.cfg.channels[0].level : e.auto.v]);
   assert.deepEqual([...new Set(lv.map(String))], ['0,0.1', '1,0.2', '2,0.1', '3,0.2']);
 });
 
-test('長さのボタンは、曲の区切りにそろえる', () => assert.deepEqual([block(6, 4), block(6, 1), block(9, 8), block(0, 2)], [[4, 8], [6, 7], [8, 16], [0, 2]]));
+test('長さのボタンは、曲の区切りにそろえる', () =>
+  assert.deepEqual(
+    [block(6, 4), block(6, 1), block(9, 8), block(0, 2)],
+    [
+      [4, 8],
+      [6, 7],
+      [8, 16],
+      [0, 2],
+    ],
+  ));

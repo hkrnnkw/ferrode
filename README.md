@@ -83,17 +83,31 @@ mimium-rs(4.2.0)のソースとテスト、SuperCollider の公式ヘルプの�
 ```
 
 - `src/core` … 有理数とパターンの演算。音のことは知らない
-- `src/lang` … 構文解析、名前解決(`fn` の展開)、組み立て、標準音色。`assist`(説明と候補)、`lint`(効かない書き方)、`words`(言葉の辞書)
+- `src/lang` … 言語。`compile` が全体の順番を持ち、`parser`(構文解析)、`resolve`(`fn` の展開)、`build`(並び)、`stages`(`|` の変換)、`route`(fx と送り)、`program`(鳴る音の問い合わせ)、`scales`、`prelude`(標準音色)に分かれる
+- `src/lang/assist` … 書く人への手助け。`analyze`(下調べ)、`place`(カーソルの場所)、`describe`(説明)、`complete`(候補)、`lint`(効かない書き方)、`words`(言葉の辞書)
 - `src/lang/modules` … ファイルごとの名前の範囲と `import`
 - `src/dsp` … 音声エンジン。言語のことは知らない。ブラウザと Node で同じものが動く
 - `app/ask` … Claude に頼む文面と、返ってきたテイクの検査。誤りのある案や鳴らない案は、ここで捨てる
 - `app/files` `app/tree` … ファイルの移動・名前の変更・保存と、その一覧
-- `app/magnet` … 磁石の画面。`dial`(音の形)と `sand`(砂鉄)を使う
+- `app/magnet` … 磁石の画面。`ear`(案を裏で鳴らして測る)、`orbit`(置き場所の計算)、`dial`(音の形)、`sand`(砂鉄)を使う
 - `app/say` `app/ja` … 説明文の日本語
 - `src/runtime` … 進行、差し替え、音声出力、書き出し
-- `app` … エディタと譜面
+- `app/app` … 画面の部品をつなぐ所。`work`(書いている文字と反映した文字)、`player`(演奏)、`diagnosis`(誤りの知らせ)、`message`(知らせの段)、`audition`(試聴)、`filing`(ファイルの操作)、`storage`(保存)、`export`(書き出し)
+- `app/editor` `app/score` `app/hints` … 入力欄、譜面、説明の札と候補
+- `app/style` … 見た目。`narrow` はほかを上書きするので最後に読む。`app/glass.css` はその上に重ねる層
+- `checks` … 画面の検査。`kit` と `magnet` は共通の道具
 
 演奏も WAV 書き出しも同じ Transport と Engine を通るので、聞こえたものがそのまま書き出されます。乱数も小節の位置から決まるため、何度書き出しても同じ音になります。
+
+## 参考にしたものと権利の表示
+
+- 言語の設計: [TidalCycles](https://tidalcycles.org)(GPL-3.0)、[SuperCollider](https://supercollider.github.io)(GPL-3.0)、[mimium](https://github.com/mimium-org/mimium-rs)(MPL-2.0)
+- フィルター: Andrew Simper(Cytomic)が公開した、台形積分の状態変数フィルターの式
+- `super` の音程のずれ: Adam Szabo "How to Emulate the Super Saw" の測定値を丸めたもの
+- 乱数: 混ぜ合わせの定数は Chris Wellons の [hash-prospector](https://github.com/skeeto/hash-prospector)(Unlicense)、雑音は George Marsaglia の xorshift
+- 書体: [Archivo](https://github.com/Omnibus-Type/Archivo)、Noto Sans JP、[M PLUS 1 Code](https://github.com/coz-m/MPLUS_FONTS)。どれも SIL Open Font License 1.1 で、Google Fonts から読み込む。題字は Archivo の輪郭
+
+TB-303 と TR-808 は Roland の製品です。名前は音の傾向を伝えるために使っていて、Ferrode は Roland とは関係がありません。
 
 ## まだないもの
 
