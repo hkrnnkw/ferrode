@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Checked, checkTake } from '../app/ask.ts';
-import type { Sample } from '../app/claude.ts';
+import { type Sample, Fault } from '../app/service.ts';
 import { Errand } from '../app/errand.ts';
 
 const SRC = 'a: 0 3 | acid';
 const row = (code: string) => `${JSON.stringify({ note: code, code })}\n`;
-/** 一行ずつ返す Claude */
+/** 一行ずつ返す AI */
 const says =
   (...rows: string[]): Sample =>
   async (_, { onText }) => {
@@ -19,9 +19,9 @@ const says =
     return { text };
   };
 const fails =
-  (code?: string): Sample =>
+  (e: unknown): Sample =>
   async () => {
-    throw Object.assign(new Error('x'), { code });
+    throw e;
   };
 const run = async (sample: Sample, place: (t: Checked, e: Errand) => void | Promise<void> = () => {}, room = 9) => {
   const errand = new Errand();
@@ -69,10 +69,9 @@ test('一つの案を置けなくても、次へ進む', async t => {
   assert.deepEqual([end, got], [{ kind: 'done' }, [B]]);
 });
 test('終わり方を見分ける', async () => {
-  const kind = async (code?: string) => (await run(fails(code))).end;
-  assert.equal((await kind('not_granted'))?.kind, 'lost');
-  assert.equal((await kind('cancelled'))?.kind, 'cancelled');
-  const other = { kind: 'failed', why: 'Claude could not finish. Try again' };
-  for (const code of [undefined, 'unknown', 'constructor']) assert.deepEqual(await kind(code), other);
-  assert.notDeepEqual(await kind('rate_limited'), other);
+  const end = async (e: unknown) => (await run(fails(e))).end;
+  assert.deepEqual(await end(new Fault('rejected')), { kind: 'lost', why: 'The API key was not accepted' });
+  assert.deepEqual(await end(new Fault('busy')), { kind: 'failed', why: new Fault('busy').message });
+  for (const e of [new TypeError('x'), 'x', undefined])
+    assert.deepEqual(await end(e), { kind: 'failed', why: 'The AI could not finish. Try again' });
 });

@@ -231,6 +231,56 @@ h1 {
   display: block;
   font: 800 expanded 16px/1.35 var(--slab);
 }
+#ai form {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px 18px;
+  border-bottom: 1px solid var(--hair);
+}
+#ai [hidden] {
+  display: none;
+}
+#ai label {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  align-items: center;
+  font: 800 expanded 13px/1 var(--slab);
+}
+#ai :is(input, select) {
+  height: 40px;
+  padding: 0 10px;
+  border: 2px solid var(--line);
+  background: var(--page);
+  color: var(--ink);
+  font: 500 15px/1 var(--code);
+}
+#ai .do {
+  display: flex;
+  gap: 12px;
+}
+#ai .do button {
+  flex: 1;
+  border: 2px solid var(--line);
+  text-align: center;
+  font: 800 expanded 15px/1 var(--slab);
+}
+#ai .do .go-ai {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+#ai .do .go-ai:hover {
+  background: var(--hot-over);
+}
+#ai .do .go-ai:disabled {
+  background: var(--press);
+  color: var(--soft);
+}
+#ai output {
+  font: 500 14px/1.5 var(--ui);
+}
+#ai .bad {
+  color: var(--bad);
+}
 #menu button[aria-pressed='true'],
 #menu .pick.pick button[aria-pressed='true'] {
   background: var(--ink);

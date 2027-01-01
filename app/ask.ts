@@ -1,4 +1,4 @@
-// Claude に頼む文面を作り、返ってきたテイクを確かめる。画面のことは知らない。
+// AI に頼む文面を作り、返ってきたテイクを確かめる。画面のことは知らない。
 
 import { parse, ROUTES, STAGES } from '../src/lang/parser.ts';
 import { analyze } from '../src/lang/assist.ts';

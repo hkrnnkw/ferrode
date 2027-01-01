@@ -14,10 +14,10 @@
   #play {
     border-left: var(--w) solid var(--line);
   }
-  body:not(.claude) #play {
+  body:not(.ai) #play {
     border-left: 0;
   }
-  .claude header {
+  .ai header {
     grid-template-columns: auto 1fr 1fr auto;
   }
   header {

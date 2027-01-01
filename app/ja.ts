@@ -602,8 +602,6 @@ export const JA: Record<string, string> = {
   '{0} is silent in this mix, so you will not hear it here':
     '{0} は消音または独奏のために鳴らないので、ここでは聞こえません',
   'Written into the code. Ctrl+Z takes it back': 'コードに入れました。Ctrl+Z で元に戻せます',
-  'Claude is only available when this page is open in Claude':
-    'Claude のテイクは、claude.ai でこのページを開いているときに使えます',
   'Applied. Your other edits still wait for Apply': '反映しました。ほかの書きかけは Apply 待ちです',
   'The sound stopped because of an internal error. Press Play to start again':
     '内部の誤りで音が止まりました。再生を押すと、もう一度鳴らせます',
@@ -653,38 +651,58 @@ export const JA: Record<string, string> = {
   'Click a bar to loop it, or drag across several': '小節を押すと繰り返す。横に引くと何小節か選べる',
   'Follow this device': '端末の設定に合わせる',
   Light: '明るい外観',
-  'Choose a direction, and Claude plays four takes of this track':
-    '方向を選ぶと、Claude がこのトラックのテイクを 4 つ出します',
-  'Choose a role, and Claude plays four takes of a new part':
-    '役割を選ぶと、Claude が新しいパートのテイクを 4 つ出します',
+  'Choose a direction, and the AI plays four takes of this track':
+    '方向を選ぶと、AI がこのトラックのテイクを 4 つ出します',
+  'Choose a role, and the AI plays four takes of a new part': '役割を選ぶと、AI が新しいパートのテイクを 4 つ出します',
   Stopped: '止めました',
-  'Claude is listening to the tune. This can take up to a minute':
-    'Claude が曲を読んでいます。1 分ほどかかることがあります',
+  'The AI is listening to the tune. This can take up to a minute':
+    'AI が曲を読んでいます。1 分ほどかかることがあります',
   'Click a take to hear it from the next bar. Nothing is written until you press Keep':
     'テイクを押すと、次の小節から試聴できます。Keep を押すまでコードは変わりません',
   'None of the takes would play in this tune. Try again':
     'この曲で鳴らせるテイクがありませんでした。もう一度試してください',
-  'Claude is not available on this page': 'このページでは Claude を使えません',
-  'Claude is busy or your usage limit is reached. Try again later':
-    'Claude が混み合っているか、使用量の上限に達しています。時間をおいて試してください',
-  'Sign in to Claude again, then retry': 'Claude にログインし直してから、もう一度試してください',
-  'Claude could not finish. Try again': 'Claude が最後まで答えられませんでした。もう一度試してください',
+  'The AI is busy or your usage limit is reached. Try again later':
+    'AI が混み合っているか、使用量の上限に達しています。時間をおいて試してください',
+  'Off. Connect with your own API key and model to get takes':
+    '未設定。自分の API キーとモデルをつなぐと、AI に案を頼めます',
+  'Connect with your own API key and model first': '先に、自分の API キーとモデルをつないでください',
+  'The key stays in this browser. The key and the tune are sent only to the service you choose':
+    'キーはこのブラウザに保存します。キーと曲の文字を送る先は、ここで選んだサービスだけです',
+  'A server that speaks the same way as OpenAI': 'OpenAI と同じ形式で話せるサーバー',
+  'Checking the key and the model': 'キーとモデルを確かめています',
+  Connected: 'つながりました',
+  'Connected, but this browser cannot save the key':
+    'つながりました。ただし、このブラウザには保存できないので、次に開いたときは設定し直してください',
+  'The API key was not accepted': 'API キーが通りませんでした',
+  'The account of this API key has a payment problem': 'この API キーのアカウントは、支払いに問題があります',
+  'The model was not found. Check its name': 'モデルが見つかりません。名前を確かめてください',
+  'The service refused this request. Check the limits and permissions of your account':
+    'サービスに断られました。アカウントの使用の上限や権限を確かめてください',
+  'The address or the model was not found. Check both': 'アドレスかモデルが見つかりません。両方を確かめてください',
+  'The answer reached the length limit. Try again, or choose another model':
+    '答えが長さの上限に達しました。もう一度試すか、ほかのモデルを選んでください',
+  'Could not reach the service': 'サービスにつながりませんでした',
+  'The address must start with https://, or be on this computer':
+    'アドレスは https:// で始まるものか、このパソコンの中のものにしてください',
+  'The AI declined to answer. Try again': 'AI が答えを断りました。もう一度試してください',
+  'The answer was cut off. Try again': '答えが途中で切れました。もう一度試してください',
+  'The AI could not finish. Try again': 'AI が最後まで答えられませんでした。もう一度試してください',
   'Close takes': 'テイクを閉じる',
   Unmute: '鳴らす',
   Mute: '消音',
   Solo: 'このトラックだけ鳴らす',
   Chop: '1 小節を切り分けて並べ替える',
   'Chop {0}': '{0} を切り分けて並べ替える',
-  'Takes from Claude': 'Claude の案へ引き寄せる',
-  'Takes of {0}': '{0} を Claude の案へ引き寄せる',
+  'Takes from the AI': 'AI の案へ引き寄せる',
+  'Takes of {0}': '{0} を AI の案へ引き寄せる',
   'Cut the bar into {0}': '1 小節を {0} つに切る',
   'Put every slice back': '切れ端をすべて元に戻す',
   'Reset the slices': '切れ端をすべて元に戻す',
-  'A new part from Claude': '新しいパートを Claude に頼む',
+  'A new part from the AI': '新しいパートを AI に頼む',
   'Loop on / off. Click or drag the bar numbers to choose the bars':
     'ループの入 / 切。小節番号を押すか横に引くと、範囲を選べる',
-  'Ask Claude for takes. On a track: variations. On a comment: a new part that fits it':
-    'Claude にテイクを頼む。トラックの上では変奏、注釈の上ではその内容に合う新しいパート',
+  'Ask the AI for takes. On a track: variations. On a comment: a new part that fits it':
+    'AI にテイクを頼む。トラックの上では変奏、注釈の上ではその内容に合う新しいパート',
   'Cut the bar in 8 and play the slices in this order': '1 小節を 8 つに切り、この順に鳴らす',
   'Sounds:  {0}': '音色:  {0}',
   'Effects:  {0}': 'エフェクト:  {0}',
@@ -766,32 +784,32 @@ export const JA: Record<string, string> = {
   'An amount of 0 changes nothing': '割合が 0 なので、何も変わりません',
   'An amount of 1 or more plays only the other pattern': '割合が 1 以上なので、相手の並びだけが鳴ります',
   'Score and code': '譜面とコード',
-  'Pull the sound toward takes from Claude (Ctrl+K)': '磁石。いまの音を、Claude の案へ引き寄せる (Ctrl+K)',
+  'Pull the sound toward takes from the AI (Ctrl+K)': '磁石。いまの音を、AI の案へ引き寄せる (Ctrl+K)',
   'Back to the current sound (Esc)': 'いまの音に戻す (Esc)',
   'Current sound': 'いまの音',
   'Current mix': 'いまの混ざり方',
   View: '画面の切り替え',
   Track: 'トラック',
-  'Press a direction on the edge, and Claude places four takes around this sound':
-    '端の方向を押すと、Claude の案が4つ、この音の周りに並びます',
-  'Choose a role, and Claude places four takes of a new part': '右上から役割を選ぶと、新しいパートの案が4つ並びます',
+  'Press a direction on the edge, and the AI places four takes around this sound':
+    '端の方向を押すと、AI の案が4つ、この音の周りに並びます',
+  'Choose a role, and the AI places four takes of a new part': '右上から役割を選ぶと、新しいパートの案が4つ並びます',
   'Drag the disc toward a take. Notes swap one by one as it gets closer':
     '円を案へ引き寄せてください。近づくほど、音が1つずつ入れ替わります',
   'Take {0} at {1}%. {2} in, {3} out': '案 {0} へ {1}%。入った音 {2}、抜けた音 {3}',
   'Before at {0}%. {1} in, {2} out': '前の形へ {0}%。入った音 {1}、抜けた音 {2}',
-  'Pull the disc to an edge, or press a word there. Claude places four takes around this sound':
-    '円を端へ引いて離すか、端の言葉を押すと、Claude の案が4つ、この音の周りに並びます',
-  'Pull to an edge and let go. Claude places four takes in that direction':
-    '端まで引いて離すと、その方向の案を Claude に頼みます',
-  'Let go, and Claude makes it darker': '離すと、もっと暗い案を Claude に頼みます',
-  'Let go, and Claude makes it brighter': '離すと、もっと明るい案を Claude に頼みます',
-  'Let go, and Claude makes it busier': '離すと、音の多い案を Claude に頼みます',
-  'Let go, and Claude makes it simpler': '離すと、音の少ない案を Claude に頼みます',
-  'Pull the disc and the sound changes at once. Takes asks Claude to go further in that direction':
-    '円を引くと、その場で音が変わります。Takes を押すと、その方向の案を Claude に頼みます',
+  'Pull the disc to an edge, or press a word there. The AI places four takes around this sound':
+    '円を端へ引いて離すか、端の言葉を押すと、AI の案が4つ、この音の周りに並びます',
+  'Pull to an edge and let go. The AI places four takes in that direction':
+    '端まで引いて離すと、その方向の案を AI に頼みます',
+  'Let go, and the AI makes it darker': '離すと、もっと暗い案を AI に頼みます',
+  'Let go, and the AI makes it brighter': '離すと、もっと明るい案を AI に頼みます',
+  'Let go, and the AI makes it busier': '離すと、音の多い案を AI に頼みます',
+  'Let go, and the AI makes it simpler': '離すと、音の少ない案を AI に頼みます',
+  'Pull the disc and the sound changes at once. Takes asks the AI to go further in that direction':
+    '円を引くと、その場で音が変わります。Takes を押すと、その方向の案を AI に頼みます',
   'Strange {0}. The higher it is, the further the takes go from the current sound':
     'Strange {0}。大きいほど、いまの音から遠い案になります',
-  'Ask Claude for four takes in the direction of the disc (Enter)': '円の方向の案を、Claude に4つ頼む(Enter)',
+  'Ask the AI for four takes in the direction of the disc (Enter)': '円の方向の案を、AI に4つ頼む(Enter)',
   'Stop asking': '頼むのをやめる',
   'Darker {0}%': '暗く {0}%',
   'Brighter {0}%': '明るく {0}%',
