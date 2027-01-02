@@ -1,6 +1,6 @@
 // メニュー。外観と言語、書き出しと読み込み、早見表、曲例。
 
-import { type Example, EXAMPLE_LESSONS, EXAMPLE_TRACKS } from '../examples/index.ts';
+import { type Example, EXAMPLE_LESSONS, EXAMPLE_SONGS } from '../examples/index.ts';
 import type { OnBroken } from '../src/dsp/protocol.ts';
 import type { OnFull, Program } from '../src/lang/program.ts';
 import { bundle, unbundle } from './bundle.ts';
@@ -37,7 +37,7 @@ export class Menu {
     this.buttons();
     if (hosted()) this.borrow();
     for (const [title, list] of [
-      ['Example songs', EXAMPLE_TRACKS],
+      ['Example songs', EXAMPLE_SONGS],
       ['Lessons', EXAMPLE_LESSONS],
     ] satisfies [string, Example[]][])
       $('examples').append(el('h2', '', title), ...list.map(x => this.example(x)));
