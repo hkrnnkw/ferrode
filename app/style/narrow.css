@@ -50,8 +50,8 @@
     font-size: 13px;
   }
   #lanes .solo:is(button),
-  #lanes .chop,
-  #lanes .magnet {
+  #lanes .magnet,
+  #lanes .more {
     width: 31px;
   }
   #slices.tight button {

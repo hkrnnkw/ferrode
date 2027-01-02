@@ -4,6 +4,8 @@ const svg = (body: string) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden
 export const ICONS = {
   solo: svg('<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><path class="f" d="M2.5 13h5.5v8H2.5zM16 13h5.5v8H16z"/>'),
   chop: svg('<circle cx="5.5" cy="6" r="3"/><circle cx="5.5" cy="18" r="3"/><path d="M8 8l14 11M8 16L22 5"/>'),
+  more: svg('<path class="f" d="M2 10h4.5v4.5H2zM9.75 10h4.5v4.5h-4.5zM17.5 10H22v4.5h-4.5z"/>'),
+  copy: svg('<path d="M8.5 8.5h12v12h-12z"/><path d="M15.5 5V3.5h-12v12H5"/>'),
   spark: svg(
     '<path class="f" d="M10 1.5l2.8 7.7L20.5 12l-7.7 2.8L10 22.5l-2.8-7.7L0 12l7.2-2.8zM20 1l1.2 3 2.8 1.2-2.8 1.2L20 9.4l-1.2-3L16 5.2 18.8 4z"/>',
   ),

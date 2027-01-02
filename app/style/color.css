@@ -70,7 +70,7 @@
   --verb: var(--green-40); /* 音色と部品の名前 */
   --key: var(--orange-40); /* tempo や synth などの決まった語 */
   --warn: var(--yellow-40); /* 注意 */
-  --bad: var(--red-40); /* 誤り */
+  --bad: var(--red-40); /* 誤り。トラックを消すような、失う操作の文字にも使う */
   /* ガラス */
   --milk: var(--iron-93); /* にじみの上にかける乳色 */
   --deep: var(--iron-35); /* 早見表の奥の題字 */

@@ -1,5 +1,5 @@
 // 磁石の画面: ほかのファイルを開いたまま使う
-import { check, code, example, msg, note, shot, W } from './kit.ts';
+import { deed, check, code, example, msg, note, shot, W } from './kit.ts';
 import { calls, done, keep, line, seek, side, lift, tags, test } from './magnet.ts';
 
 test('ほかのファイルを開いたまま、磁石で直す', async ({ openMagnet }) => {
@@ -35,7 +35,7 @@ test('ほかのファイルを開いたまま、磁石で直す', async ({ openM
   await p.keyboard.press('Control+z');
   await check(code(p), '取り消せる').not.toHaveValue(/tilt/);
   await p.keyboard.press('Control+Enter');
-  await p.click('li[data-name="kick"] .chop');
+  await deed(p, 'kick', 'chop');
   await W(p, 200);
   await shot(p, 'k2');
 });

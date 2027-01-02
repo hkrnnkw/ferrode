@@ -65,7 +65,7 @@ interface Cell {
   dim: number;
 }
 /** 左の列のボタンがすること。見た目の class も同じ名前にする */
-export type Act = 'mute' | 'solo' | 'chop' | 'magnet' | 'part' | 'grid' | 'clear' | 'hush';
+export type Act = 'mute' | 'solo' | 'magnet' | 'more' | 'part' | 'grid' | 'clear' | 'hush';
 type Press = (name: string | undefined, act: Act, value: string) => void;
 
 interface Face {
@@ -94,16 +94,19 @@ function trackRow(t: Track, chop: Chop): HTMLElement {
   li.dataset.name = t.name;
   li.className = [t.mute && 'off', t.solo && 'solo', t.stale && 'stale', t.bus && 'bus'].filter(Boolean).join(' ');
   li.append(button('mute', { text: t.name, title: t.mute ? 'Unmute' : 'Mute', pressed: t.mute }));
-  if (t.bus) return li; // バスは音を鳴らさないので、独奏も切り分けもできない
+  if (t.bus) return li; // バスは音を鳴らさないので、独奏も切り分けもできず、メニューも出さない
   const open = t.name === chop.name;
+  const more = button('more', { icon: ICONS.more, title: 'Menu', label: `Menu of ${t.name}`, expanded: false });
+  more.setAttribute('popovertarget', 'deeds'); // 押したときに、外を押したとみなされて先に閉じるのを防ぐ。開け閉めは lane.ts
+  more.setAttribute('aria-haspopup', 'menu');
   li.append(
     button('solo', { icon: ICONS.solo, title: 'Solo', label: `Solo ${t.name}`, pressed: t.solo }),
-    button('chop', { icon: ICONS.chop, title: 'Chop', label: `Chop ${t.name}`, expanded: open }),
     button('magnet', {
       icon: ICONS.magnet,
       title: 'Pull the disc to change the sound',
       label: `Pull the sound of ${t.name}`,
     }),
+    more,
   );
   if (open) {
     li.append(chopTools(chop));

@@ -1,6 +1,6 @@
 // 譜面のまま新しいパートを足す: 役割を選ぶ、聴き比べる、残す、やめる、磁石へ移る
 import { type Page } from '@playwright/test';
-import { check, code, fits, msg, shot, W } from './kit.ts';
+import { check, code, deed, fits, msg, shot, W } from './kit.ts';
 import { calls, circle, keep, lift, line, seek, side, test } from './magnet.ts';
 
 const button = (p: Page) => p.locator('#lanes .out .part');
@@ -354,7 +354,7 @@ test('試聴が遅れて譜面を描き直しても、焦点は Part に残る',
 
 test('譜面のボタンに焦点を置いて反映しても、同じボタンに残る', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'light');
-  await p.locator('#lanes .chop').first().click(); // 刻みの道具も並べる
+  await deed(p, 'kick', 'chop'); // 刻みの道具も並べる
   await check(p.locator('#lanes .grid').first()).toBeVisible();
   const lost = await p.evaluate(() => {
     const all = () => [...document.querySelectorAll<HTMLButtonElement>('#lanes button')];

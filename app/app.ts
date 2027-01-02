@@ -8,6 +8,7 @@
 //   filing    ファイルの操作          tree     その一覧
 //   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
 //   find      コードの中の検索と置換
+//   lane      トラックのメニュー(切り分け・複製・削除)
 //   parts     譜面の下の、新しいパートの帯
 //   draft     磁石で寄せている文の下書き
 //   menu      書き出しと読み込み、早見表、曲例
@@ -24,6 +25,7 @@ import { Audition } from './audition.ts';
 import { hosted } from './claude.ts';
 import { Connect } from './connect.ts';
 import { asking } from './errand.ts';
+import { type Deed, LaneMenu, copyName, duplicate, remove, tracksIn } from './lane.ts';
 import { lent, offered } from './lent.ts';
 import { sampler } from './service.ts';
 import { Chop, readChop, editChop } from './chop.ts';
@@ -102,7 +104,8 @@ const chop = new Chop($('slices'), {
   say,
   onOpen: () => stage(flow.program),
 });
-chop.onClose = name => lane(name, 'chop')?.focus();
+chop.onClose = name => lane(name, 'more')?.focus();
+new LaneMenu(deed, () => chop.name);
 const loop = new Loop($('loop'), $('ruler'), {
   here: () => Math.floor(position()),
   barAt: x => score.barAt(x),
@@ -343,12 +346,33 @@ function press(name: string | undefined, act: Act, value: string): void {
   else if (act === 'part') parts.toggle();
   else if (name === undefined) return;
   else if (act === 'magnet') askFor({ name });
-  else if (act === 'chop') chop.toggle(name);
+  else if (act === 'more')
+    return; // 開け閉めは LaneMenu が受け持つ
   else if (act === 'grid') {
     chop.setGrid(Number(value));
     lane(name, act, value)?.focus(quietly);
   } else if (act === 'clear') chop.clear();
   else toggle(name, act);
+}
+/** トラックのメニューで選んだこと */
+function deed(name: string, what: Deed): void {
+  if (what === 'chop') {
+    chop.toggle(name);
+    lane(name, 'more')?.focus(quietly);
+  } else if (what === 'duplicate') {
+    // 反映待ちの文字と鳴っている文字の両方に書くので、どちらでも空いている名前にする
+    const taken = [editor.read('main'), work.applied].flatMap(tracksIn);
+    const copy = copyName(name, new Set([...taken, ...flow.program.tracks.keys()]));
+    flow.amend(src => duplicate(src, name, copy));
+  } else {
+    const row = lane(name, 'more')?.closest('li');
+    const near = [row?.nextElementSibling, row?.previousElementSibling].map(
+      x => (x as HTMLElement | null)?.dataset.name,
+    );
+    flow.amend(src => remove(src, name));
+    const next = near.map(n => n && lane(n, 'more')).find(Boolean);
+    (next || $('lanes').querySelector<HTMLElement>('.hush'))?.focus(quietly);
+  }
 }
 function hush(): void {
   player.hush();

@@ -40,15 +40,14 @@
   white-space: nowrap;
 }
 #lanes .solo:is(button),
-#lanes .chop,
-#lanes .magnet {
+#lanes .magnet,
+#lanes .more {
   width: 36px;
   flex: none;
   font-size: 14px;
   border-left: 1px solid var(--hair);
 }
-
-#lanes .chop[aria-expanded='true'] {
+#lanes .more[aria-expanded='true'] {
   background: var(--ink);
   color: var(--on-ink);
 }
@@ -62,6 +61,36 @@
 }
 #lanes .magnet {
   --cut: var(--field);
+}
+/* トラックのメニュー */
+#deeds {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: var(--w) solid var(--line);
+  color: var(--ink);
+  background: var(--page);
+}
+#deeds button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 20px 0 14px;
+}
+#deeds button + button {
+  border-top: 1px solid var(--hair);
+}
+#deeds .icon {
+  margin: 0;
+}
+#deeds [aria-checked='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#deeds .delete {
+  color: var(--bad);
 }
 /* 試聴しているだけで、まだコードにないパート */
 #lanes .trial {
