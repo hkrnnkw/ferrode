@@ -5,21 +5,18 @@ import { done, glide, keep, line, me, seek, side, tag, tags, test } from './magn
 
 const pick = (p: Page, name: string) => p.click(`#magnet .tabs [data-key="track ${name}"]`);
 const box = (p: Page) => p.locator('#pull').evaluate(e => e.getBoundingClientRect().toJSON() as DOMRect);
-/** コードの中の文字 s のある所 */
-const textAt = (p: Page, s: string) =>
-  p.locator('#paint').evaluate((e, s) => {
+/** 下書きが s の行のすぐ下にある。滑り終えるとコードが送られるので、二つの場所は同じ瞬間に測る */
+const under = async (p: Page, s: string, name: string) => {
+  const gap = await p.evaluate(s => {
     const r = document.createRange();
-    const node = e.firstChild as Text;
+    const node = document.querySelector('#paint')!.firstChild as Text;
     const i = node.data.indexOf(s);
     r.setStart(node, i);
     r.setEnd(node, i + s.length);
-    return r.getBoundingClientRect().toJSON() as DOMRect;
+    return document.querySelector('#pull')!.getBoundingClientRect().top - r.getBoundingClientRect().bottom;
   }, s);
-/** 下書きが s の行のすぐ下にある */
-const under = async (p: Page, s: string, name: string) => {
-  const [b, t] = [await box(p), await textAt(p, s)];
-  check(b.top - t.bottom, name).toBeGreaterThanOrEqual(-1);
-  check(b.top - t.bottom, name).toBeLessThan(12);
+  check(gap, name).toBeGreaterThanOrEqual(-1);
+  check(gap, name).toBeLessThan(12);
 };
 
 for (const [width, height, scheme] of [
