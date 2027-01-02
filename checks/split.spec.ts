@@ -71,7 +71,7 @@ test('境を動かしても、譜面の行の高さは変わらない', async ({
   check([await row(), await out()], '枠が高くなっても同じ').toEqual(was);
   const [box, ...inside] = await size();
   check(inside, '升目は枠の下まで続く').toEqual([box, box, box]);
-  await example(p, 'Jungle');
+  await example(p, 'Siren');
   const many = [await row(), await out()];
   await pull(p, -220);
   check([await row(), await out()], '枠が低くなっても同じ').toEqual(many);

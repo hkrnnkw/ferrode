@@ -58,8 +58,8 @@ low: <0 0 -2 3> | oct -2 | reese | duck kick 0.7 0.15 | gain 0.8
   },
   {
     id: 'garage',
-    name: 'Two-step',
-    about: 'UK garage. Shuffled drums, dusty chords and an organ bass that answers them',
+    name: 'Last train',
+    about: 'Two-step garage. Shuffled drums, dusty chords and an organ bass that answers them',
     code: `# UK garage after midnight. The chords move one note at a time
 # and the bass answers the drums. Set every swing to 0 to hear what it does
 tempo 132
@@ -113,7 +113,7 @@ song intro@4 tease@4 full@16 strip@4 full@8
   },
   {
     id: 'dnb',
-    name: 'Roller',
+    name: 'Undertow',
     about: 'Drum and bass. A deep sub with a growling bass talking over it',
     code: `# Drum and bass, stripped back. Two bars of question, two of answer.
 # The sub holds the floor and the reese does the talking
@@ -166,7 +166,7 @@ song intro@8 build@8 drop@16 wide@16
   },
   {
     id: 'jungle',
-    name: 'Jungle',
+    name: 'Siren',
     about: 'Jungle. One drum break, sliced up over a deep dub bass',
     code: `# Jungle. One drum break lives on one line, so a single chop
 # cuts kick, snare and ride together, the way a sampler would
@@ -223,8 +223,8 @@ song intro@8 build@8 drop@16 air@4 roll@16
   },
   {
     id: 'juke',
-    name: 'Footwork',
-    about: 'Juke at 160. Kicks in threes under chopped chords and a cold stab',
+    name: 'Cold feet',
+    about: 'Footwork at 160. Kicks in threes under chopped chords and a cold stab',
     code: `# Footwork at 160. The low drums run in threes, the clap waits for
 # the last beat, and everything else is chopped to answer the feet
 tempo 160
@@ -274,8 +274,8 @@ song intro@4 warm@4 full@16 battle@8 full@8
   },
   {
     id: 'bass',
-    name: 'Half-time',
-    about: 'Bass music. A growl that leaves holes around one heavy snare',
+    name: 'Trapdoor',
+    about: 'Half-time bass music. A growl that leaves holes around one heavy snare',
     code: `# Bass music at 140 that feels like 70. One heavy snare per bar, and
 # a growl that leaves holes. rate is how many times it opens in a bar
 tempo 140

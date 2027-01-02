@@ -792,16 +792,16 @@ export const JA: Record<string, string> = {
   '{0} needs a name ({1})': '{0} には名前が必要です({1})',
   'x hits, X accents, . rests': 'x が音、X が強い音、. が休み',
   '< and > give 1 or 0': '< と > は 1 か 0 になる',
-  'UK garage. Shuffled drums, dusty chords and an organ bass that answers them':
-    'UKガラージ。跳ねるドラムとくすんだ和音に、オルガンの低音が答える',
+  'Two-step garage. Shuffled drums, dusty chords and an organ bass that answers them':
+    '2ステップのガラージ。跳ねるドラムとくすんだ和音に、オルガンの低音が答える',
   'Drum and bass. A deep sub with a growling bass talking over it':
     'ドラムンベース。深いサブの上で、うなる低音がしゃべる',
-  'Bass music. A growl that leaves holes around one heavy snare':
-    'ベースミュージック。重いスネア1発のまわりに、うなりが隙間を残す',
+  'Half-time bass music. A growl that leaves holes around one heavy snare':
+    'ハーフタイムのベースミュージック。重いスネア1発のまわりに、うなりが隙間を残す',
   'Jungle. One drum break, sliced up over a deep dub bass':
     'ジャングル。一つのドラムブレイクを切り刻み、深いダブの低音に重ねる',
-  'Juke at 160. Kicks in threes under chopped chords and a cold stab':
-    'BPM 160のジューク。3つ刻みのキックに、刻んだ和音と冷たいスタブを重ねる',
+  'Footwork at 160. Kicks in threes under chopped chords and a cold stab':
+    'BPM 160のフットワーク。3つ刻みのキックに、刻んだ和音と冷たいスタブを重ねる',
   'Swap notes for those of another pattern. 0 keeps this one, 1 is all the other. Weak beats change first':
     'もう一つの並びの音へ入れ替える。0 は元のまま、1 で全部。拍の弱い所から先に替わる',
   'Halfway to another pattern. Weak beats change first': '別の並びへ半分寄せる。拍の弱い所から替わる',
