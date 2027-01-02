@@ -328,7 +328,7 @@ drum:  x..... x..x.. | step 12 | tom | tune 62 | room 0.4 | gain 0.8
   },
 ];
 
-/** 書き方を学ぶもの。題は学べることにし、やさしい順に並べる */
+/** 書き方を学ぶもの。題は学べることにし、やさしい順に並べる。先頭は、初めて開いたときにも出る */
 export const EXAMPLE_LESSONS: Example[] = [
   {
     id: 'zero',

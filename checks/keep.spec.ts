@@ -1,18 +1,20 @@
 // 曲を失わないための保存
 import { readFile as read } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
+import { EXAMPLE_LESSONS } from '../examples/index.ts';
 import { zip } from '../src/runtime/zip.ts';
 import { getApply, check, getCode, DUE, checkFit, getMsg, takeShot, test, wait } from './kit.ts';
 
-test('初めて開いたときは空で、全部消した後に開き直しても空のまま', async ({ open }) => {
+test('初めて開いたときは First step で、全部消した後に開き直すと空のまま', async ({ open }) => {
   const p = await open(1280, 860, 'light', { first: true });
   const a = p.locator('#lanes li[data-name="a"]');
-  await check(getCode(p)).toHaveValue('');
+  await check(getCode(p)).toHaveValue(EXAMPLE_LESSONS[0].code);
+  await check(p.locator('#lanes li[data-name="kick"]'), 'そのまま鳴らせる').toBeVisible();
   await check(getMsg(p), '何も知らせない').toBeEmpty();
   await p.click('#play');
   await getCode(p).fill('a: 0 | pluck');
   await p.click('#apply');
-  await check(a, '空から書き始められる').toBeVisible();
+  await check(a, '書き換えられる').toBeVisible();
   await p.reload();
   await check(getCode(p), '書いた曲は残る').toHaveValue('a: 0 | pluck');
   await getCode(p).fill('');
