@@ -244,11 +244,16 @@ h1 {
   height: 20px;
   margin: 0;
 }
+/* 太い線は上に引く。下に引くと、見出しが前のまとまりの続きに見える */
 #menu h2 {
-  font: 900 expanded 14px/1 var(--slab);
+  font: 900 expanded 24px/1 var(--slab);
   margin: 0;
-  padding: 18px 18px 10px;
-  border-bottom: var(--w) solid var(--line);
+  padding: 20px 18px 12px;
+  border-top: var(--w) solid var(--line);
+  border-bottom: 1px solid var(--hair);
+}
+#menu h2:not(:first-child) {
+  margin-top: 20px;
 }
 #version {
   margin: 0;

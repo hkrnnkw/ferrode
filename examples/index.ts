@@ -1,4 +1,4 @@
-// 起動時の曲例。上から順に、覚えることが一つずつ増えていく。
+// 曲例。聴かせる曲(EXAMPLE_SONGS)と、書き方を一つずつ学ぶもの(EXAMPLE_LESSONS)に分ける。メニューにはこの順に並ぶ。
 
 export interface Example {
   id: string;
@@ -9,7 +9,8 @@ export interface Example {
   files?: Record<string, string>;
 }
 
-export const EXAMPLES: Example[] = [
+/** 聴かせる曲。題は曲名にし、ジャンルは about に書く。先頭の曲は、初めて開いたときに出る */
+export const EXAMPLE_SONGS: Example[] = [
   {
     id: 'night',
     name: 'Night drive',
@@ -34,26 +35,6 @@ chord: <0 0 5 6> | chord 3 | beat ..x..x.. ..x...x. | stab
 
 air: <0 0 5 6> | add 0,4,8 | pad | cut sine(500, 2500, 16)
   | hpf 250 | gain 0.55 | room 0.5 | duck kick 0.9 0.35
-`,
-  },
-  {
-    id: 'chop',
-    name: 'Chopped break',
-    about: 'Slices of a bar, cut, reordered and rolled',
-    code: `# A drum break and a chord, cut into slices.
-# Press the scissors next to a track, then click and drag the slices.
-# What you do there is written into the chop on that line
-tempo 168
-scale f minor
-
-kick:  x.x. .... ..xx .... | bd | chop 8 0 1 2 3 4 0*2 2 7
-snare: .... x..x .x.. x..x | sd | gain 0.8 | chop 8 0 1 2 3 4 2 6*3 7
-hat:   hh*16 | gain 0.7 0.3 0.5 0.3 | chop 8 0 1 2 3 . 5 6 7*4
-
-# A held chord is only cut where the order changes
-pad_cut: <0 0 -2 3> | chord 4 | stab | len 1.2 | room 0.3
-  | chop 16 0 1 2 3 . 0 1 . 8 9 . 0 1 2 . 0*2
-low: <0 0 -2 3> | oct -2 | reese | duck kick 0.7 0.15 | gain 0.8
 `,
   },
   {
@@ -345,6 +326,21 @@ wind:  <0 3> | add 0,4 | pad | cut perlin(300, 1600, 3) | gain 0.3 | room 0.8
 drum:  x..... x..x.. | step 12 | tom | tune 62 | room 0.4 | gain 0.8
 `,
   },
+];
+
+/** 書き方を学ぶもの。題は学べることにし、やさしい順に並べる */
+export const EXAMPLE_LESSONS: Example[] = [
+  {
+    id: 'zero',
+    name: 'First step',
+    about: 'An almost empty page',
+    code: `# x is a hit, . is a rest. This one line already plays
+kick: x... x... x... x... | bd
+
+# Numbers count along the scale. 0 is the root
+# melody: 0 2 4 7 | pluck
+`,
+  },
   {
     id: 'kyoku',
     name: 'Song form',
@@ -369,6 +365,26 @@ scene drop  = all -bed
 scene pause = bed tune
 
 song intro@4 build@4 drop@8 pause@4 drop@8
+`,
+  },
+  {
+    id: 'chop',
+    name: 'Chopped break',
+    about: 'Slices of a bar, cut, reordered and rolled',
+    code: `# A drum break and a chord, cut into slices.
+# Press the scissors next to a track, then click and drag the slices.
+# What you do there is written into the chop on that line
+tempo 168
+scale f minor
+
+kick:  x.x. .... ..xx .... | bd | chop 8 0 1 2 3 4 0*2 2 7
+snare: .... x..x .x.. x..x | sd | gain 0.8 | chop 8 0 1 2 3 4 2 6*3 7
+hat:   hh*16 | gain 0.7 0.3 0.5 0.3 | chop 8 0 1 2 3 . 5 6 7*4
+
+# A held chord is only cut where the order changes
+pad_cut: <0 0 -2 3> | chord 4 | stab | len 1.2 | room 0.3
+  | chop 16 0 1 2 3 . 0 1 . 8 9 . 0 1 2 . 0*2
+low: <0 0 -2 3> | oct -2 | reese | duck kick 0.7 0.15 | gain 0.8
 `,
   },
   {
@@ -515,15 +531,6 @@ fx chamber(steps=3, back=0.65, dark=1500) =
 `,
     },
   },
-  {
-    id: 'zero',
-    name: 'First step',
-    about: 'An almost empty page',
-    code: `# x is a hit, . is a rest. This one line already plays
-kick: x... x... x... x... | bd
-
-# Numbers count along the scale. 0 is the root
-# melody: 0 2 4 7 | pluck
-`,
-  },
 ];
+
+export const EXAMPLES: Example[] = [...EXAMPLE_SONGS, ...EXAMPLE_LESSONS];
