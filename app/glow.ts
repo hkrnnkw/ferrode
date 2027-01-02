@@ -18,8 +18,8 @@ export class Glow {
     this.edits.set(program, edits);
   }
   /** main に入力された変更 */
-  typed(e: Edit): void {
-    for (const list of this.edits.values()) list.push(e);
+  typed(edits: Edit[]): void {
+    for (const list of this.edits.values()) list.push(...edits);
   }
   /** もう鳴らない Program の分を捨てる */
   keep(live: Program[]): void {

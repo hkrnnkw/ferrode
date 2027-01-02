@@ -14,7 +14,21 @@ export interface Edit {
   ins: number;
 }
 /** 色や線の種類 */
-type Ink = 'comment' | 'number' | 'pipe' | 'verb' | 'head' | 'key' | 'warn' | 'error' | 'active' | 'old';
+const INKS = [
+  'comment',
+  'number',
+  'pipe',
+  'verb',
+  'head',
+  'key',
+  'warn',
+  'error',
+  'active',
+  'old',
+  'found',
+  'spot',
+] as const;
+type Ink = (typeof INKS)[number];
 /** 書き換えの由来。scrub は数字をつまんだとき、put は画面の操作 */
 type Origin = 'type' | 'scrub' | 'put';
 /** 取り消せる書き換え 1 つ。out が消えた文字、in が入った文字 */
@@ -40,7 +54,8 @@ interface Figure {
   text: string;
 }
 interface Hooks {
-  onEdit: (e: Edit, path: string) => void;
+  /** 離れた所をまとめて書き換えたときは、いくつかに分かれる */
+  onEdit: (edits: Edit[], path: string) => void;
   /** 数字を動かした */
   onScrub: () => void;
   /** 入力欄より先にキーを受け取る。使ったら true */
@@ -89,6 +104,8 @@ export class Editor {
   private travel = false;
   /** つまんで動かしている数字 */
   private held: Figure | null = null;
+  /** 検索の一致を選んでいる */
+  private spotted = false;
   /** 次の Tab で欄の外へ出る */
   private leave = false;
   constructor(area: HTMLTextAreaElement, paint: HTMLElement, hooks: Hooks) {
@@ -99,15 +116,17 @@ export class Editor {
     this.canPaint = 'highlights' in CSS && typeof Highlight === 'function';
     document.documentElement.classList.toggle('nohl', !this.canPaint);
     if (this.canPaint)
-      for (const k of ['comment', 'number', 'pipe', 'verb', 'head', 'key', 'warn', 'error', 'active', 'old'] as const) {
+      for (const k of INKS) {
         this.marks[k] = new Highlight();
         CSS.highlights.set(k, this.marks[k]);
       }
     if (this.canPaint) {
       this.marks.comment.priority = 5;
+      this.marks.found.priority = 6;
       this.marks.old.priority = 7;
       this.marks.error.priority = 8;
       this.marks.active.priority = 9;
+      this.marks.spot.priority = 10;
     }
     area.addEventListener('input', () => this.sync('type'));
     area.addEventListener('compositionstart', () => {
@@ -201,6 +220,8 @@ export class Editor {
     this.issues = { error: [], warn: [] };
     this.mark('active', []);
     this.mark('old', []);
+    this.mark('found', []);
+    this.mark('spot', []);
     this.sync();
   }
 
@@ -216,11 +237,11 @@ export class Editor {
     const keep = (x: number) => (x <= from ? x : x >= to ? x + s.length - (to - from) : from);
     page.sel = [keep(page.sel[0]), keep(page.sel[1])];
     this.log(page, { from, out, in: s }, 'put');
-    this.tell({ from, del: to - from, ins: s.length }, path);
+    this.tell([{ from, del: to - from, ins: s.length }], path);
   }
-  private tell(e: Edit, path: string): void {
+  private tell(edits: Edit[], path: string): void {
     if (path !== 'main') this.snap = null;
-    this.hooks.onEdit(e, path);
+    this.hooks.onEdit(edits, path);
   }
 
   /** 取り消しの記録。続けて打った文字や、つまんで動かした数字は、一つにまとめる */
@@ -248,18 +269,19 @@ export class Editor {
       if (page.undo.length > DEPTH) page.undo.shift();
     }
   }
-  undo(path = this.path): boolean {
-    return this.step(path, 'undo', 'redo');
+  /** follow なら、焦点がよそにあっても、戻した所を見せる */
+  undo(path = this.path, follow = false): boolean {
+    return this.step(path, 'undo', 'redo', follow);
   }
-  redo(path = this.path): boolean {
-    return this.step(path, 'redo', 'undo');
+  redo(path = this.path, follow = false): boolean {
+    return this.step(path, 'redo', 'undo', follow);
   }
-  private step(path: string, a: 'undo' | 'redo', b: 'undo' | 'redo'): boolean {
+  private step(path: string, a: 'undo' | 'redo', b: 'undo' | 'redo', follow: boolean): boolean {
     const page = this.pageOf(path);
     const e = page[a].pop();
     if (!e) return false;
     const [put, cut] = a === 'undo' ? [e.out, e.in] : [e.in, e.out];
-    const here = path === this.path && document.activeElement === this.area;
+    const here = path === this.path && (follow || document.activeElement === this.area);
     this.travel = true;
     if (here) this.replace(e.from, e.from + cut.length, put);
     else this.write(path, e.from, e.from + cut.length, put);
@@ -271,12 +293,17 @@ export class Editor {
   }
 
   /** old から s への書き換えを記録し、誤りの印をずらす */
-  private note(old: string, s: string, kind: Origin): Edit {
+  private note(old: string, s: string, kind: Origin): Edit[] {
     const { from, to, put } = difference(old, s);
-    const edit = { from, del: to - from, ins: put.length };
-    for (const k of ISSUES) this.issues[k] = this.issues[k].flatMap(r => asList(follow(r, [edit])));
-    this.log(this.page, { from, out: old.slice(from, to), in: put }, kind);
-    return edit;
+    const out = old.slice(from, to);
+    // まとめた置き換えでは、間の変わっていない行を、消えたことにしない
+    const edits =
+      kind === 'put' && out.includes('\n') && put.includes('\n')
+        ? changes(out, put).map(e => ({ ...e, from: e.from + from }))
+        : [{ from, del: to - from, ins: put.length }];
+    for (const k of ISSUES) this.issues[k] = this.issues[k].flatMap(r => asList(follow(r, edits)));
+    this.log(this.page, { from, out, in: put }, kind);
+    return edits;
   }
   /** 入力欄の文字に画面を合わせる。変わった所があれば記録して知らせる */
   sync(kind: Origin = 'put'): void {
@@ -314,6 +341,7 @@ export class Editor {
   /** ranges: [[from, to], ...] */
   mark(kind: Ink, ranges: Span[]): void {
     if (kind === 'error' || kind === 'warn') this.issues[kind] = ranges;
+    if (kind === 'spot') this.spotted = ranges.length > 0;
     if (!this.canPaint) return;
     const h = this.marks[kind];
     h.clear();
@@ -331,14 +359,23 @@ export class Editor {
     const { area } = this;
     const { box } = this;
     const top = box.scrollTop;
+    const { selectionStart: a, selectionEnd: b } = area;
+    const keep = (x: number) => (x <= from ? x : x >= to ? x + s.length - (to - from) : from);
+    // 一部だけが書き換わる所に重なった選択は、残すと知らない所まで広がる
+    const kept: Span = b <= from || a >= to || (a <= from && b >= to) ? [keep(a), keep(b)] : [keep(b), keep(b)];
     area.setRangeText(s, from, to, 'preserve');
     this.sync(kind);
-    if (sel) area.setSelectionRange(...sel);
+    area.setSelectionRange(...(sel ?? kept));
     box.scrollTop = top;
   }
 
   goto(from: number, to = from): void {
     this.area.focus();
+    this.select(from, to);
+  }
+
+  /** 焦点を移さずに選び、見える所まで送る */
+  select(from: number, to: number): void {
     this.area.setSelectionRange(from, to);
     this.reveal(from);
   }
@@ -365,9 +402,9 @@ export class Editor {
     const row = parseFloat(getComputedStyle(this.paint).lineHeight);
     return top >= box.scrollTop - 1 && top + row <= box.scrollTop + this.room + spare + 1;
   }
-  /** 書いている行の、上と下の端。入力欄に焦点がなければ null */
+  /** 書いている行か、検索で見ている行の、上と下の端。どちらでもなければ null */
   get caretRow(): Span | null {
-    return document.activeElement === this.area ? this.rowAt(this.area.selectionEnd) : null;
+    return document.activeElement === this.area || this.spotted ? this.rowAt(this.area.selectionEnd) : null;
   }
   /** top から foot までが下にはみ出していれば送る。入りきらなければ、top の側を見せる */
   stretch([top, foot]: Span): void {

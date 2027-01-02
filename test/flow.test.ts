@@ -53,7 +53,7 @@ const make = (main = SRC) => {
   /** 文字を打つ・画面の操作で書き換える */
   const write = (from: number, to: number, s: string) => {
     page.main = page.main.slice(0, from) + s + page.main.slice(to);
-    glow.typed({ from, del: to - from, ins: s.length });
+    glow.typed([{ from, del: to - from, ins: s.length }]);
   };
   const work = new Work(editor as unknown as Editor, () => flow.program);
   const flow = new Flow(
