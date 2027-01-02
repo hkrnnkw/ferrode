@@ -13,6 +13,7 @@
 //   draft     磁石で寄せている文の下書き
 //   menu      書き出しと読み込み、早見表、曲例
 
+import { EXAMPLE_LESSONS } from '../examples/index.ts';
 import { formatBrokenNotice, formatFullNotice } from '../src/runtime/notice.ts';
 import { F } from '../src/core/fraction.ts';
 import { findOrigin } from '../src/lang/assist.ts';
@@ -596,7 +597,7 @@ const menu = new Menu({
 /* ---------- 始まり ---------- */
 
 const kept = loadFiles();
-editor.add('main', kept?.main ?? '');
+editor.add('main', kept?.main ?? EXAMPLE_LESSONS[0].code); // 自分で空にした曲は、空のまま開く
 for (const [p, text] of kept?.files ?? []) editor.add(p, text);
 tree.folders = new Set(kept?.folders);
 tree.shut = new Set(kept?.shut);
