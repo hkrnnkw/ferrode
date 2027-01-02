@@ -1,4 +1,4 @@
-// 曲例。聴かせる曲(SONGS)と、書き方を一つずつ学ぶもの(LESSONS)に分ける。メニューにはこの順に並ぶ。
+// 曲例。聴かせる曲(EXAMPLE_TRACKS)と、書き方を一つずつ学ぶもの(EXAMPLE_LESSONS)に分ける。メニューにはこの順に並ぶ。
 
 export interface Example {
   id: string;
@@ -10,7 +10,7 @@ export interface Example {
 }
 
 /** 聴かせる曲。題は曲名にし、ジャンルは about に書く。先頭の曲は、初めて開いたときに出る */
-export const SONGS: Example[] = [
+export const EXAMPLE_TRACKS: Example[] = [
   {
     id: 'night',
     name: 'Night drive',
@@ -329,7 +329,7 @@ drum:  x..... x..x.. | step 12 | tom | tune 62 | room 0.4 | gain 0.8
 ];
 
 /** 書き方を学ぶもの。題は学べることにし、やさしい順に並べる */
-export const LESSONS: Example[] = [
+export const EXAMPLE_LESSONS: Example[] = [
   {
     id: 'zero',
     name: 'First step',
@@ -533,4 +533,4 @@ fx chamber(steps=3, back=0.65, dark=1500) =
   },
 ];
 
-export const EXAMPLES: Example[] = [...SONGS, ...LESSONS];
+export const EXAMPLES: Example[] = [...EXAMPLE_TRACKS, ...EXAMPLE_LESSONS];
