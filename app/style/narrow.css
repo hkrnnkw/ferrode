@@ -3,10 +3,18 @@
   header {
     height: 54px;
   }
+  /* 題字は小節番号の奥ににじむ像だけにする。見出しとしては残す */
+  h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
   #pos {
-    width: 100px;
+    flex: 1 0 98px; /* 3 桁の小節まで収まる幅は残す */
+    border-left: 0;
     font-size: 28px;
-    padding: 13px 0 0 10px;
+    padding: 13px 0 0 12px;
   }
   #pos small {
     font-size: 16px;

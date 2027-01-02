@@ -65,7 +65,7 @@ interface Back {
 }
 /** 奥の題字。にじませるのは重いので、条件が同じなら前に描いたもの(was)を使う。画面の上下の境を引いている間は、いつも同じになる */
 function backdrop(was: Back | null, w: number, h: number, d: number, c: (k: string) => string): Back {
-  const wide = Math.min(480, Math.max(260, $('#pos').getBoundingClientRect().right - 24)); // 上の段に、字の形が読めるだけ頭が出る幅
+  const wide = Math.min(1100, (w > 860 ? $('#pos').getBoundingClientRect().right : w) - 24); // 隣のボタンは不透明なので、広い画面ではその下に隠れない幅にする
   const ref = $('#ref').getBoundingClientRect();
   const big = ref.width ? [ref.left - ref.width * 0.2, ref.top + 60, ref.width * 3.4] : null; // 早見表の奥は、題字の大写し
   const key = [w, h, d, c('field'), c('hot'), c('deep'), wide, big].join();
@@ -85,7 +85,7 @@ function backdrop(was: Back | null, w: number, h: number, d: number, c: (k: stri
   b.scale(d, d);
   b.fillStyle = c('field');
   b.fillRect(0, 0, w, h);
-  letters(w < 560 ? 8 : 20, 8, wide, c('hot'));
+  letters(w < 560 ? 14 : 20, -0.04 * wide, wide, c('hot')); // 上の段は低い。字の頭を切って、胴を見せる
   if (big) letters(big[0], big[1], big[2], c('deep'));
   return { key, sharp, soft: melt(sharp, BLUR * d * Math.max(0.5, wide / 880)) };
 }
