@@ -148,7 +148,7 @@
     padding-inline: 14px;
     font-size: 16px;
   }
-  footer {
+  footer:has(#alarm:not([hidden]), #msg > :not(:empty)) {
     padding-inline: 14px;
   }
   .offers li {
@@ -189,6 +189,9 @@
     width: min(300px, 84vw);
     background: var(--page);
   }
+  #tree ul {
+    padding-bottom: calc(24px + var(--foot, 0px));
+  }
   .files #tabs .fold {
     display: block;
     visibility: hidden;
@@ -203,5 +206,6 @@
     inset: 0;
     width: 100%;
     border: 0;
+    padding-bottom: calc(40px + var(--foot, 0px));
   }
 }

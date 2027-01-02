@@ -4,7 +4,7 @@
 //   work      書いている文字と、反映した文字
 //   player    演奏の時計と音声の出口    glow     鳴っている音を、文字の上で光らせる
 //   audition  文字を変えない試聴(AI の案と円の位置)
-//   diagnosis 入力中の誤りと説明      message  画面の下の知らせ
+//   diagnosis 入力中の誤り            message  画面の下の知らせ
 //   filing    ファイルの操作          tree     その一覧
 //   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
 //   menu      書き出しと読み込み、早見表、曲例
@@ -66,10 +66,7 @@ const editor = new Editor($('code'), $('paint'), {
 });
 const glow = new Glow(editor);
 const work = new Work(editor, () => flow.program);
-const message = new Message($('msg'), editor, {
-  idle: 'Ctrl+Enter applies from the next bar  /  Alt+↑↓ on a number nudges it  /  Hover a word to see what it means',
-  go: open,
-});
+const message = new Message($('msg'), editor, open);
 const { say } = message;
 
 const player = new Player({
@@ -187,7 +184,7 @@ const hints = new Hints(editor, {
     say(`Added: import ${path}`);
   },
 });
-const diagnosis = new Diagnosis(editor, work, message, { hinting: () => hints.open, redraw: redrawTree });
+const diagnosis = new Diagnosis(editor, work, message, { redraw: redrawTree });
 
 const flow = new Flow(
   { editor, work, player, glow, diagnosis },
@@ -350,9 +347,8 @@ function open(path: string, from?: number, to?: number): void {
   glow.forget();
   $('code').placeholder = path === 'main' ? '' : tr('Write synth, fn or fx here, then import this file from main');
   tree.reveal(editor.path);
-  diagnosis.catchUp();
   if (from !== undefined) editor.goto(from, to);
-  if (!message.offering) message.idle(); // 前のファイルでの知らせは、もう関係ない
+  if (!message.offering) message.hush(); // 前のファイルでの知らせは、もう関係ない
   diagnosis.check(false);
   offerOut();
   save();
@@ -426,7 +422,7 @@ const connect = new Connect($('ai'), link => {
   magnet.lend(link === 'lent' ? lent : link && asking(sampler(link)));
   document.body.classList.toggle('ai', !!link);
   $('to-magnet').title = link
-    ? 'Pull the sound toward takes from the AI (Ctrl+K)'
+    ? 'Pull the sound toward takes from the AI (Ctrl+I)'
     : 'Pull the disc to change the sound';
 });
 // 手元のサーバーは貸さない
@@ -456,11 +452,12 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
   if (shiftKey || altKey) return undefined;
   if (key.toLowerCase() === 'z' && !document.activeElement?.matches('input:not([type=range]), textarea'))
     return () => flow.undo(); // コードの欄では editor.ts が、ほかの欄ではブラウザが受け持つ
-  if (key.toLowerCase() === 'k') return askHere;
+  if (key.toLowerCase() === 'i') return askHere;
   if (key.toLowerCase() === 'b') return () => tree.show(!tree.shown, true);
   return undefined;
 }
 addEventListener('keydown', e => {
+  if (e.defaultPrevented && e.target === $('code')) return; // 説明を出す Ctrl+I のように、コードの欄で使ったキー
   const act = (e.ctrlKey || e.metaKey) && shortcut(e);
   if (!act) return;
   e.preventDefault();
@@ -507,7 +504,7 @@ const menu = new Menu({
     stage(flow.program);
     magnet.list();
     diagnosis.later();
-    message.idle();
+    message.clear();
   },
   onBroken: broken,
   onFull: full,
@@ -535,6 +532,13 @@ if (opening.stuck) {
 tree.show(!narrow.matches && recall(TREE) !== 'shut');
 if (kept?.at && kept.at !== 'main') open(kept.at);
 if (opening.stuck)
-  say('Ferrode did not finish opening last time, so your code is shown but not applied. Check it, then press Apply');
+  say(
+    'Ferrode did not finish opening last time, so your code is shown but not applied. Check it, then press Apply',
+    true,
+  );
+// 知らせの後ろに隠れる行も、送れば見えるようにする
+new ResizeObserver(([{ target }]) =>
+  $('halves').style.setProperty('--foot', `${(target as HTMLElement).offsetHeight}px`),
+).observe($('foot'));
 void document.fonts?.ready.then(() => editor.sync());
 requestAnimationFrame(frame);

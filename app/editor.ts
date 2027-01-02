@@ -346,7 +346,8 @@ export class Editor {
     const { box } = this;
     const b = box.getBoundingClientRect();
     const y = r.getBoundingClientRect().top;
-    if (y < b.top + 20 || y > b.bottom - 60) box.scrollTop += y - b.top - b.height / 3;
+    const foot = parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0; // 知らせが重なっている高さ
+    if (y < b.top + 20 || y > b.bottom - foot - 60) box.scrollTop += y - b.top - (b.height - foot) / 3;
   }
 
   private numberAt(pos: number): Figure | null {

@@ -37,7 +37,7 @@ test('書きかけを残した消音、全体の消音、言語', async ({ openM
   await shot(p, 't4');
   await p.click('#lang [value=en]');
   await check(play, 'title 英語').toHaveAttribute('title', 'Play / stop (Ctrl+.)');
-  await check(msg(p), '知らせも英語').toHaveText(/applies/);
+  await check(msg(p), '前の言葉の知らせは残さない').toHaveText('');
   await check(p.locator('#examples'), '曲例の説明も英語').toHaveText(/Acid/);
   await p.click('#lang [value=ja]');
   await check(play, '戻る').toHaveAttribute('title', /再生/);
@@ -45,6 +45,8 @@ test('書きかけを残した消音、全体の消音、言語', async ({ openM
   await p.click('#lang [value=en]');
   await p.reload();
   await check(play, '覚えている').toHaveAttribute('title', 'Play / stop (Ctrl+.)');
+  await hush.click();
+  await check(msg(p), '知らせも英語').toHaveText('Sound off');
 });
 
 test('案なしで引き、残してから頼む', async ({ openMagnet }) => {

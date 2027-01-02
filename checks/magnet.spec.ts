@@ -110,7 +110,7 @@ test('注釈から新しいパートを頼む', async ({ openMagnet }) => {
     c.setSelectionRange(i, i);
   });
   await p.keyboard.type('\n# a small bell answer');
-  await p.keyboard.press('Control+k');
+  await p.keyboard.press('Control+i');
   await W(p, 100);
   await done(p);
   check((await calls(p))[0], '注釈の注文').toMatch(/asks for this: "a small bell answer"/);

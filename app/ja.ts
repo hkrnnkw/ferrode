@@ -402,14 +402,11 @@ export const JA: Record<string, string> = {
     '{0} は、音か動く値が多すぎて鳴らせない小節があります。その小節は休みになります',
   'Ferrode did not finish opening last time, so your code is shown but not applied. Check it, then press Apply':
     '前に開いたとき、曲を反映し終える前に止まりました。今回は、まだ反映していません。直前に書いた所を確かめてから、Apply を押してください',
-  'Press Play to hear it': '再生すると鳴ります',
   Applied: '反映しました',
   'Applies from bar {0}': '{0} 小節目から反映します',
   'Lines with errors keep playing their last working version. The rest is applied':
     '誤りのある行は前の内容のまま、ほかの行は反映しました',
   'Line {0}': '{0} 行目',
-  'Ctrl+Enter applies from the next bar  /  Alt+↑↓ on a number nudges it  /  Hover a word to see what it means':
-    'Ctrl+Enter で次の小節から反映 ・ 数字の上で Alt+↑↓ ・ 言葉にマウスを重ねると説明',
   Stop: '停止',
   Play: '再生',
   Suggestions: '入力の候補',
@@ -424,7 +421,8 @@ export const JA: Record<string, string> = {
   'Drag a number left or right': '数字を左右に動かす',
   'Comment out the line': '行を注釈にする',
   Hover: 'マウスを重ねる',
-  'What a word means. Resting the cursor on it works too': '言葉の意味。カーソルを置いても下に出る',
+  'What a word means. On a touch screen, tap the word': '言葉の意味。指で触る画面では、言葉に触れる',
+  'What the word at the cursor means': 'カーソルのある言葉の意味',
   'Accept a suggestion (↑↓ to choose, Esc to close)': '候補を入れる(↑↓ で選び、Esc で閉じる)',
   'Show suggestions. Search by meaning too, like | reverb': '候補を出す。| 残響 のように日本語でも探せる',
   'Patterns: one line is one bar': '並び(1 行が 1 小節)',
@@ -804,7 +802,7 @@ export const JA: Record<string, string> = {
   'Height of the upper half': '上半分の高さ',
   'Drag to change the heights. Double-click for half and half': '引いて上下の高さを変える。ダブルクリックで半分に戻る',
   'Pull the disc to change the sound': '磁石。円を引いて、いまの音を変える',
-  'Pull the sound toward takes from the AI (Ctrl+K)': '磁石。いまの音を、AI の案へ引き寄せる (Ctrl+K)',
+  'Pull the sound toward takes from the AI (Ctrl+I)': '磁石。いまの音を、AI の案へ引き寄せる (Ctrl+I)',
   'Back to the current sound (Esc)': 'いまの音に戻す (Esc)',
   'Current sound': 'いまの音',
   'Current mix': 'いまの混ざり方',

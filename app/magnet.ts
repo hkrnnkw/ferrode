@@ -489,7 +489,7 @@ export class Magnet implements Frame {
         this.to(this.pull.p[0] + d[0] * step, this.pull.p[1] + d[1] * step);
         me.scrollIntoView({ block: 'nearest' }); // 低い枠では、舞台の続きが隠れている
       }
-      if (e.key === 'Enter' && e.target === me) {
+      if (e.key === 'Enter' && e.target === me && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         if (this.name && !this.busy) void this.ask();
       }
