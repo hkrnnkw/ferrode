@@ -125,13 +125,17 @@ pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置
 
 Cloudflare Access でログインした人は、1 人 1 日の回数を数えません。全員分の枠と、曲の長さの上限はそのままです。本番では `/api/dev` だけを Access で守り、ページはだれでも開けるままにします。
 
-1. Cloudflare の Zero Trust で、Access の Self-hosted のアプリケーションを作ります。アドレスは `ferrode.pages.dev`、パスは `api/dev` だけにします。パスを空にすると、ページ全体にログインが要るようになります。許す人は、ポリシーで開発者だけにします。Cookie の設定の Cookie Path Attribute は、切のままにします。入れると、ログインの印がほかのパスに届きません
+1. 本番の `/api/dev` を守るアプリケーションを作ります。`pages.dev` は新しく作る画面では選べないので、いま stg と preview を守っているものを本番用に書き換え、stg と preview の分を作り直します([Cloudflare の手順](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain))
+   1. Pages のプロジェクトの Settings → Enable access policy の Manage から、アプリケーションの設定を開きます。許している人を控えておきます
+   2. Public hostname の Subdomain から `*` を消し、Path に `api/dev` を入れ、名前も変えて、**一度に**保存します。Path が空のまま保存すると、本番のページ全体にログインが要るようになります。許す人は開発者だけにします。Cookie の設定の Cookie Path Attribute は、切のままにします。入れると、ログインの印がほかのパスに届きません
+   3. すぐに Pages の Settings に戻り、Enable access policy をもう一度押します。押すまでの間、stg と preview はだれでも開けます。できたアプリケーションの許す人を、控えたとおりに直します
+   4. ログインしていないブラウザで、本番のページが開き、stg ではログインを求められることを確かめます
 2. Pages のプロジェクトの Settings → Variables and Secrets に、次の二つを足します。Bindings と同じく、Production と Preview は別々で、効くのは次に公開したときからです
 
 | 名前 | 値 |
 |---|---|
 | `ACCESS_TEAM` | `https://<チーム>.cloudflareaccess.com` |
-| `ACCESS_AUD` | アプリケーションの Application Audience (AUD) Tag。Production には 1 で作ったもの、Preview には stg と preview を守っているもの |
+| `ACCESS_AUD` | アプリケーションの Application Audience (AUD) Tag。Production には本番用に書き換えたもの、Preview には作り直したもの |
 
 本番では https://ferrode.pages.dev/api/dev を開いてログインすると、アプリに移り、ログインの期限まで上限がかかりません。403 が出たら、上の設定のどこかが合っていません。切れたら、もう一度開きます。stg と preview では、ページを開くときのログインがそのまま効きます。
 
