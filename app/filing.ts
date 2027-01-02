@@ -48,7 +48,7 @@ export class Filing {
     tree.shut = new Set([...tree.shut].map(move));
     this.parts.settle(quiet);
     this.parts.save();
-    this.parts.message.say(`Renamed to ${to}`);
+    this.parts.message.say(`Renamed to ${to}. The import lines follow`);
   }
 
   remove(path: string, folder: boolean): void {

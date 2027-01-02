@@ -51,6 +51,8 @@ export class Connect {
   private readonly changed: (use: Use) => void;
   /** アプリが貸す AI のモデル。貸していなければ null */
   private lender: string | null = null;
+  /** つないだ相手に、途中で断られた。外すまでは、断りなくアプリの AI へ曲を送らない */
+  private dropped = false;
   private link: Kept | null = load();
   /** いま欄で選んでいる相手。変わったときに、前のものと比べる */
   private place = '';
@@ -136,6 +138,7 @@ export class Connect {
   /** 使っている途中で、キーが通らなくなった。書いたものは残す */
   lost(): void {
     if (!this.link) return;
+    this.dropped = true;
     this.link = { ...this.link, on: false };
     if (!this.link.key) store(this.link); // キーの要る相手は、もともと、つながっていないことにしてある
     this.publish();
@@ -190,11 +193,13 @@ export class Connect {
     this.told.dataset.say = text;
     this.told.textContent = tr(text);
   }
-  /** 前の知らせを消す。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
+  /** いつもの説明。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
   private hint(): void {
     const stray = strayOf(this.written);
     if (stray) return this.tell(stray.message, 'bad');
-    this.tell('');
+    this.tell(
+      'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose',
+    );
   }
 
   /** モデルの候補を並べる。候補が出る前でも、出なくても、名前はいつでも書ける */
@@ -221,7 +226,7 @@ export class Connect {
       // 一覧を出さないサーバーもある。もう書いてあれば、候補は要らない
       if (l.service === 'other' || this.written.model) return;
       const { code, message } = faultOf(e);
-      this.tell(code === 'rejected' ? message : 'Could not get the list', 'bad');
+      this.tell(code === 'rejected' ? message : 'Could not get the list. You can still type a name', 'bad');
     }
   }
 
@@ -245,6 +250,7 @@ export class Connect {
     try {
       await probe(l, AbortSignal.any([ctl.signal, AbortSignal.timeout(SLOW)]));
       if (ctl.signal.aborted) return;
+      this.dropped = false;
       this.link = { ...l, on: true };
       store(this.link);
       this.publish();
@@ -277,14 +283,15 @@ export class Connect {
     this.halt();
     this.listing.abort();
     this.link = link;
+    this.dropped = false;
     this.nest.offer([]);
     this.fill();
     if (!this.form.hidden) void this.list();
     this.publish();
   }
-  /** このタブで使っているか、キーを預かっているか */
+  /** このタブで使っているか、キーを預かっているか、断られたまま外していないか */
   private get held(): boolean {
-    return !!this.link && (this.link.on || !!this.link.key);
+    return !!this.link && (this.link.on || !!this.link.key || this.dropped);
   }
   /** ほかのタブが、保存してあるものを変えた */
   private follow(): void {
@@ -293,9 +300,14 @@ export class Connect {
     if (now ? now.on && !this.held : this.held) this.take(now);
   }
   private publish(): void {
-    const { link, lender } = this;
+    const { link } = this;
+    const lender = this.dropped ? null : this.lender;
     this.off.hidden = !this.held;
-    const text = link?.on ? `${SERVICES[link.service].name}: ${link.model}` : lender ? `Cloudflare: ${lender}` : 'Off';
+    const text = link?.on
+      ? `${SERVICES[link.service].name}: ${link.model}`
+      : lender
+        ? `Cloudflare: ${lender}`
+        : 'Off. Connect with your own API key and model to get takes';
     this.state.dataset.say = text;
     this.state.textContent = tr(text);
     this.changed(link?.on ? link : lender ? 'lent' : null);

@@ -41,5 +41,7 @@ export const lent: Ask = async ({ files, ...rest }, { signal, onText }) => {
     throw signal.aborted ? e : new Fault('unreachable');
   });
   if (!r.ok) throw await denied(r);
-  return gather(read(r, 'chat'), onText);
+  const said = await gather(read(r, 'chat'), onText);
+  if (!said.text) throw new Fault('failed'); // 何も読めなかったのを、使えない案が届いたことにしない
+  return said;
 };

@@ -247,8 +247,7 @@ export class Nest {
     const above = f.top - EDGE;
     const { root } = this;
     const down = Math.min(root.scrollHeight + 2 * line(root), ROOM) <= below || below >= above;
-    // スクロールは 1px 刻みなので、端数があると、選んだ行の端が欠ける
-    root.style.maxHeight = `${Math.floor(down ? below : above)}px`;
+    root.style.maxHeight = `${down ? below : above}px`;
     root.style.minWidth = `${this.root.querySelector('ul') ? 0 : f.width}px`;
     put(root, f.left, down ? f.bottom - line(root) : f.top - root.offsetHeight + line(root));
     for (const sub of root.querySelectorAll<HTMLElement>(':popover-open')) beside(sub);

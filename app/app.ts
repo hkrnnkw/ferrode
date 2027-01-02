@@ -155,7 +155,7 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   keep: (take, where) => {
     audition.drop();
     flow.amend(src => placeTake(src, take, src === work.applied ? where : { ...where, after: null }));
-    say('Written into the code');
+    say('Written into the code. Ctrl+Z takes it back');
   },
   leave: () => {
     view(false);
@@ -297,7 +297,7 @@ function hush(): void {
   player.hush();
   stage(flow.program);
   $('lanes').querySelector<HTMLElement>('[data-act="hush"]')?.focus(quietly);
-  say(player.quiet ? 'Sound off' : 'Sound on');
+  say(player.quiet ? 'Sound off. The music keeps running' : 'Sound on');
 }
 /** Mute と Solo は、行頭の - や ! を書き換える。演奏の状態は常に文字の側にある */
 function toggle(name: string, act: 'mute' | 'solo'): void {
@@ -395,7 +395,7 @@ function askFor(what: Request): void {
 }
 /** AI につないでいないので、つなぐ所へ案内する */
 function invite(): void {
-  say('Connect an AI first');
+  say('Connect with your own API key and model first');
   connect.open();
 }
 /** カーソルの場所から頼む。トラックの上なら変奏、注釈の上ならその注文に合う新しいパート */

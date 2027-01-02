@@ -195,6 +195,8 @@ interface Said {
   delta?: { text?: string; stop_reason?: string | null };
   choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
   error?: { type?: string; code?: unknown } | null;
+  /** Workers AI だけの形。数字だけの文字は、数で届くことがある */
+  response?: string | number | null;
 }
 function pieceOf(data: string, wire: Wire): Piece {
   if (data === '[DONE]') return { text: '', end: true };
@@ -208,6 +210,7 @@ function pieceOf(data: string, wire: Wire): Piece {
     if (d.delta?.stop_reason === 'max_tokens') throw new Fault('long');
     return { text: d.delta?.text ?? '', end: d.type === 'message_stop' };
   }
+  if (!d.choices && d.response != null) return { text: String(d.response), end: false };
   const c = d.choices?.[0];
   if (c?.finish_reason === 'content_filter') throw new Fault('declined');
   if (c?.finish_reason === 'length') throw new Fault('long');

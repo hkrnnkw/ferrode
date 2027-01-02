@@ -14,6 +14,8 @@ export const LONGEST = 24_000;
 /** 答えの長さの上限。考える分も入る */
 const MOST = 4000;
 const DAY = 86_400;
+/** 同じ欄に続けて書けるのは 1 秒に 1 度(ミリ秒) */
+const REST = 1200;
 
 interface Env {
   AI?: { run(model: string, input: object): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> };
@@ -22,6 +24,11 @@ interface Env {
     get(key: string): Promise<string | null>;
     put(key: string, value: string, o: { expirationTtl: number }): Promise<void>;
   };
+}
+
+/** 答えを返した後も、仕事を続けさせる口 */
+interface After {
+  waitUntil(job: Promise<unknown>): void;
 }
 
 const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
@@ -66,12 +73,22 @@ export function homeOf(ip: string): string {
     .map(s => parseInt(s || '0', 16).toString(16))
     .join(':');
 }
-/** その日の、その人の欄の名前。IP アドレスは、そのままでは残さない。日付は無料枠と同じく UTC で変わる */
+/**
+ * その日の、その人の欄の名前。IP アドレスは、そのままでは残さない。ただし、控えを読める人なら総当たりで割り出せるので、2 日で消す。
+ * 日付は無料枠と同じく UTC で変わる
+ */
 async function pageOf(r: Request): Promise<string> {
   const day = new Date().toISOString().slice(0, 10);
   const who = new TextEncoder().encode(`${day} ${homeOf(r.headers.get('cf-connecting-ip') ?? '')}`);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', who));
   return `${day}:${[...hash.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** 数えた 1 回を戻す */
+async function giveBack(tally: NonNullable<Env['TALLY']>, page: string): Promise<void> {
+  await new Promise(r => setTimeout(r, REST));
+  const used = Number((await tally.get(page)) ?? 0);
+  if (used > 0) await tally.put(page, String(used - 1), { expirationTtl: 2 * DAY });
 }
 
 /** Workers AI のしくじり。3036 と 4006 は、一日の無料枠を使い切ったとき */
@@ -81,7 +98,12 @@ const whyOf = (e: unknown): Denied => {
   return /\b(3040|429)\b|capacity|rate limit/i.test(said) ? 'busy' : 'failed';
 };
 
-async function take(r: Request, ai: NonNullable<Env['AI']>, tally: NonNullable<Env['TALLY']>): Promise<Response> {
+async function take(
+  r: Request,
+  ai: NonNullable<Env['AI']>,
+  tally: NonNullable<Env['TALLY']>,
+  after: After,
+): Promise<Response> {
   // ほかのサイトのページからは使わせない
   if (r.headers.get('origin') !== new URL(r.url).origin) return plain(403);
   // 字数の上限を超えるものは、読み込む前に断る。UTF-8 では 1 字が 3 バイトまで
@@ -95,12 +117,18 @@ async function take(r: Request, ai: NonNullable<Env['AI']>, tally: NonNullable<E
     if (used >= DAILY) return deny('yours');
     // 先に数える。まとめて送られても、同じ欄に続けて書けるのは 1 秒に 1 度なので、AI に届く前に断れる
     await tally.put(page, String(used + 1), { expirationTtl: 2 * DAY });
-    const answer = await ai.run(`@cf/openai/${MODEL}`, {
-      messages: [{ role: 'user', content: prompt(order) }],
-      stream: true,
-      max_tokens: MOST,
-      reasoning_effort: 'low', // 考える長さも枠を使う
-    });
+    const answer = await ai
+      .run(`@cf/openai/${MODEL}`, {
+        messages: [{ role: 'user', content: prompt(order) }],
+        stream: true,
+        max_tokens: MOST,
+        reasoning_effort: 'low', // 考える長さも枠を使う
+      })
+      .catch((e: unknown) => {
+        // 答えられなかった分は、その人の回数に入れない
+        after.waitUntil(giveBack(tally, page).catch((e: unknown) => console.error(e)));
+        throw e;
+      });
     return new Response(answer, { headers: { ...HEADERS, 'content-type': 'text/event-stream' } });
   } catch (e) {
     console.error(e);
@@ -109,9 +137,9 @@ async function take(r: Request, ai: NonNullable<Env['AI']>, tally: NonNullable<E
 }
 
 export default {
-  async fetch(r: Request, { AI, TALLY }: Env): Promise<Response> {
+  async fetch(r: Request, { AI, TALLY }: Env, after: After): Promise<Response> {
     if (new URL(r.url).pathname !== LENT || !AI || !TALLY) return plain(404);
     if (r.method === 'GET') return Response.json({ model: MODEL }, { headers: HEADERS });
-    return r.method === 'POST' ? take(r, AI, TALLY) : plain(405);
+    return r.method === 'POST' ? take(r, AI, TALLY, after) : plain(405);
   },
 };

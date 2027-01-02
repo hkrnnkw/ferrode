@@ -190,7 +190,7 @@ export class Tree {
         b.title = p;
         for (const k of ['bad', 'due'] as const) t.classList.toggle(k, !!m[k]);
         t.append(b);
-        if (p !== 'main') t.append(icon('shut', 'close', 'Close tab'));
+        if (p !== 'main') t.append(icon('shut', 'close', 'Close this tab. The file stays'));
         return t;
       }),
     );

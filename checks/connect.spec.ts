@@ -148,8 +148,34 @@ test('何もつながなければアプリの AI に頼み、自分のキーを�
   await check(p.locator('#ai > button'), '外すと戻る').toContainText('Cloudflare: free-1');
 });
 
+test('自分のキーが途中で通らなくなっても、外すまではアプリの AI に送らない', async ({ open }) => {
+  const asked: unknown[][] = [];
+  const p = await open(1280, 860, 'light', {
+    lang: 'en',
+    host: 'ferrode.localhost',
+    before: async p => void asked.push(await lend(p, () => ({ body: answer, contentType: 'text/event-stream' }))),
+  });
+  await serve(p);
+  await unfold(p);
+  await join(p, 'good');
+  await p.route('https://api.openai.com/**', r =>
+    r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await p.keyboard.press('Escape');
+  await star(p).click();
+  await seek(p).click();
+  await check(msg(p)).toHaveText('The API key was not accepted');
+  await seek(p).click();
+  await check(msg(p)).toHaveText('Connect with your own API key and model first');
+  await check(p.locator('#ai > button')).toContainText('Off');
+  check(asked[0], '断りなく送らない').toEqual([]);
+  await p.click('#ai .off');
+  await check(p.locator('#ai > button'), '外すと戻る').toContainText('Cloudflare: free-1');
+});
+
 test('キーは、どこにも書かず、読み込み直すと忘れる', async ({ open }) => {
   const { p } = await ready(open);
+  await check(told(p)).toContainText('only until you close or reload this tab');
   await join(p, 'good');
   await check(star(p)).toBeVisible();
   check(await left(p)).not.toContain('good');
@@ -260,7 +286,7 @@ test('つないでいなければ、Ctrl+K で設定へ案内する', async ({ o
   const p = await open(1280, 860, 'dark', { lang: 'ja' });
   await p.click('#code');
   await p.keyboard.press('Control+k');
-  await check(msg(p)).toHaveText('先に AI をつないでください');
+  await check(msg(p)).toHaveText('先に、自分の API キーとモデルをつないでください');
   await check(field(p, 'Service')).toBeFocused();
   await shot(p, 'dark');
   await p.keyboard.press('Control+k'); // 開いたままもう一度押しても、誤りにならない
@@ -288,7 +314,7 @@ for (const [width, height] of [
     await check(code(p)).toHaveValue(was);
 
     const invited = async (from: string) => {
-      await check(msg(p), from).toHaveText('Connect an AI first');
+      await check(msg(p), from).toHaveText('Connect with your own API key and model first');
       await check(field(p, 'Service'), from).toBeFocused();
       await p.keyboard.press('Escape');
       await check(p.locator('#menu'), from).toBeHidden();
@@ -349,7 +375,7 @@ test('ほかの提供元のキーは送らずに知らせ、正しい提供元�
   const key = 'sk-ant-good';
   await field(p, 'API key').fill(key);
   await field(p, 'API key').blur();
-  await check(told(p), '提供元を選ぶ前').toBeEmpty();
+  await check(told(p), '提供元を選ぶ前').toContainText('The key stays');
   await choose(p, 'OpenRouter');
   await check(told(p)).toHaveText('This looks like a key for Anthropic, so it was not sent to OpenRouter');
   await check(field(p, 'Model'), 'キーの要らない候補は出す').toHaveAttribute('placeholder', 'Choose or type a name');
@@ -358,7 +384,7 @@ test('ほかの提供元のキーは送らずに知らせ、正しい提供元�
   await shot(p, 'stray');
   await choose(p, 'OpenAI');
   await check(field(p, 'API key'), 'どちらのものでもなければ、残さない').toHaveValue('');
-  await check(told(p)).toBeEmpty();
+  await check(told(p)).toContainText('The key stays');
   await field(p, 'API key').fill(key);
   await field(p, 'Model').fill('large');
   await check(told(p)).toHaveText('This looks like a key for Anthropic, so it was not sent to OpenAI');
@@ -414,7 +440,7 @@ test('確かめている間に書き換えたら、前の結果は使わない',
   await choose(p, 'Anthropic');
   await p.waitForTimeout(900);
   await check(star(p)).toBeHidden();
-  await check(told(p)).toBeEmpty();
+  await check(told(p)).toContainText('The key stays');
   await check(p.locator('#ai .arrow'), '前の提供元のモデル').toBeHidden();
   await check(p.locator('#ai .go-ai')).toBeEnabled();
 });
@@ -669,7 +695,7 @@ test('候補が取れなければ知らせる。名前を書けばつながる',
   await choose(p, 'OpenAI');
   await field(p, 'API key').fill('good');
   await field(p, 'API key').blur();
-  await check(told(p)).toHaveText('候補を取れませんでした');
+  await check(told(p)).toHaveText('候補を取れませんでした。名前を書けば、そのまま使えます');
   await shot(p, 'failed');
   await model.fill('large');
   await p.click('#ai .go-ai');
