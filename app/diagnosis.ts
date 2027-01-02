@@ -10,10 +10,10 @@ interface Hooks {
   redraw: () => void;
 }
 
-const span = (i: Issue): Span => [i.from, i.to];
-const fileOf = (i: Issue) => i.file ?? 'main';
+const getSpan = (i: Issue): Span => [i.from, i.to];
+const getFile = (i: Issue) => i.file ?? 'main';
 /** 書き足して場所がずれても、同じ誤りとみなす */
-const same = (a: Issue, b: Issue) => fileOf(a) === fileOf(b) && a.message === b.message;
+const isSame = (a: Issue, b: Issue) => getFile(a) === getFile(b) && a.message === b.message;
 
 export class Diagnosis {
   private readonly editor: Editor;
@@ -31,7 +31,7 @@ export class Diagnosis {
   }
 
   /** 打つ手が止まったら調べる。カーソルのある文は書きかけなので、もう少し待ってから知らせる */
-  later(): void {
+  schedule(): void {
     this.cancel();
     this.timers = [window.setTimeout(() => this.check(false), 350), window.setTimeout(() => this.check(true), 1400)];
   }
@@ -46,18 +46,18 @@ export class Diagnosis {
     const { text } = this.editor;
     const line = { from: text.slice(0, caret).lastIndexOf('\n') + 1, to: `${text}\n`.indexOf('\n', caret) };
     const st = a.statements.find(s => s.from <= caret && caret <= s.to);
-    const within = (i: Issue, at: { from: number; to: number }) => at.from <= i.from && i.from <= at.to;
-    const writing = (i: Issue) => within(i, line) || (st && within(i, st));
-    const errors = a.errors.filter(e => all || !writing(e));
-    const warnings = a.warnings.filter(w => all || !writing(w));
+    const isWithin = (i: Issue, at: { from: number; to: number }) => at.from <= i.from && i.from <= at.to;
+    const isWriting = (i: Issue) => isWithin(i, line) || (st && isWithin(i, st));
+    const errors = a.errors.filter(e => all || !isWriting(e));
+    const warnings = a.warnings.filter(w => all || !isWriting(w));
     this.mark(errors, warnings);
     this.hooks.redraw();
     if (!all) return;
     // ほかのファイルの分は、出していたもののうち、まだ直っていないものを残す
     const { whole } = this.work;
-    const others = (now: Issue[]) =>
-      now.filter(i => fileOf(i) !== this.editor.path && this.listed.some(l => same(l, i)));
-    const [bad, warn] = [others(whole.errors), others(whole.warnings)];
+    const filterOthers = (now: Issue[]) =>
+      now.filter(i => getFile(i) !== this.editor.path && this.listed.some(l => isSame(l, i)));
+    const [bad, warn] = [filterOthers(whole.errors), filterOthers(whole.warnings)];
     this.list(
       [...errors, ...bad],
       [...warnings.filter(w => !warn.includes(w)), ...warn],
@@ -70,8 +70,8 @@ export class Diagnosis {
     this.listed = [...errors, ...warnings];
   }
   private mark(errors: Issue[], warnings: Issue[]): void {
-    this.editor.mark('error', errors.map(span));
-    this.editor.mark('warn', warnings.map(span));
+    this.editor.mark('error', errors.map(getSpan));
+    this.editor.mark('warn', warnings.map(getSpan));
   }
 
   /** 反映した結果を知らせる。何もなければ note を出す */
@@ -85,13 +85,13 @@ export class Diagnosis {
   }
 
   /** 開いているファイルの pos にある誤りと注意 */
-  issuesAt(pos: number): (Issue & { bad?: boolean })[] {
-    return issuesIn(this.work.analysis, pos);
+  findIssuesAt(pos: number): (Issue & { bad?: boolean })[] {
+    return filterIssuesAt(this.work.analysis, pos);
   }
 }
 /** 調べた結果 a の、pos にある誤りと注意 */
-export function issuesIn(a: Analysis, pos: number): (Issue & { bad?: boolean })[] {
-  const hit = (i: Issue) => i.from <= pos && pos < i.to;
-  const errors = a.errors.filter(hit);
-  return [...errors.map(e => ({ message: e.message, from: e.from, to: e.to, bad: true })), ...a.warnings.filter(hit)];
+export function filterIssuesAt(a: Analysis, pos: number): (Issue & { bad?: boolean })[] {
+  const isHit = (i: Issue) => i.from <= pos && pos < i.to;
+  const errors = a.errors.filter(isHit);
+  return [...errors.map(e => ({ message: e.message, from: e.from, to: e.to, bad: true })), ...a.warnings.filter(isHit)];
 }

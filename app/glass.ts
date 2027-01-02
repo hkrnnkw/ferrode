@@ -11,7 +11,7 @@ const $ = (q: string): Element => {
   return e;
 };
 /** canvas の描く道具 */
-const brush = (c: OffscreenCanvas): OffscreenCanvasRenderingContext2D => {
+const getBrush = (c: OffscreenCanvas): OffscreenCanvasRenderingContext2D => {
   const g = c.getContext('2d');
   if (!g) throw new Error('This browser cannot draw on a canvas');
   return g;
@@ -28,20 +28,20 @@ function melt(src: OffscreenCanvas, radius: number): OffscreenCanvas {
   /** 元の大きさから、半分ずつ */
   const sizes: [w: number, h: number][] = [[src.width, src.height]];
   for (let i = 0; i < steps; i++) sizes.push([Math.ceil(sizes[i][0] / 2) || 1, Math.ceil(sizes[i][1] / 2) || 1]);
-  const scaled = (from: OffscreenCanvas, [w, h]: [number, number]) => {
+  const scaleCanvas = (from: OffscreenCanvas, [w, h]: [number, number]) => {
     const c = new OffscreenCanvas(w, h);
-    const g = brush(c);
+    const g = getBrush(c);
     g.imageSmoothingQuality = 'high';
     g.drawImage(from, 0, 0, w, h);
     return c;
   };
-  return [...sizes.slice(1), ...sizes.slice(0, -1).reverse()].reduce(scaled, src);
+  return [...sizes.slice(1), ...sizes.slice(0, -1).reverse()].reduce(scaleCanvas, src);
 }
 
 /** 砂を当てた面の粒。明るい粒と暗い粒を、ごく薄く散らす */
 const sand = (() => {
   const c = new OffscreenCanvas(256, 256);
-  const g = brush(c);
+  const g = getBrush(c);
   const im = g.createImageData(256, 256);
   const dots = im.data.length / 4;
   /** 決まった種から順に作る乱数。一つ前の値から次を作る */
@@ -70,15 +70,15 @@ interface Back {
   soft: OffscreenCanvas;
 }
 /** 奥の題字。にじませるのは重いので、条件が同じなら前に描いたもの(was)を使う。画面の上下の境を引いている間は、いつも同じになる */
-function backdrop(was: Back | null, w: number, h: number, d: number, c: (k: string) => string): Back {
+function drawBackdrop(was: Back | null, w: number, h: number, d: number, c: (k: string) => string): Back {
   const wide = Math.min(1100, (w > 860 ? $('#pos').getBoundingClientRect().right : w) - 24); // 隣のボタンは不透明なので、広い画面ではその下に隠れない幅にする
   const ref = $('#ref').getBoundingClientRect();
   const big = ref.width ? [ref.left - ref.width * 0.2, ref.top + 60, ref.width * 3.4] : null; // 早見表の奥は、題字の大写し
   const key = [w, h, d, c('field'), c('hot'), c('deep'), wide, big].join();
   if (was?.key === key) return was;
   const sharp = new OffscreenCanvas(w * d, h * d);
-  const b = brush(sharp);
-  const letters = (x: number, y: number, width: number, color: string) => {
+  const b = getBrush(sharp);
+  const drawLetters = (x: number, y: number, width: number, color: string) => {
     const k = width / bw;
     b.save();
     b.translate(x, y);
@@ -91,8 +91,8 @@ function backdrop(was: Back | null, w: number, h: number, d: number, c: (k: stri
   b.scale(d, d);
   b.fillStyle = c('field');
   b.fillRect(0, 0, w, h);
-  letters(w < 560 ? 14 : 20, -0.04 * wide, wide, c('hot')); // 上の段は低い。字の頭を切って、胴を見せる
-  if (big) letters(big[0], big[1], big[2], c('deep'));
+  drawLetters(w < 560 ? 14 : 20, -0.04 * wide, wide, c('hot')); // 上の段は低い。字の頭を切って、胴を見せる
+  if (big) drawLetters(big[0], big[1], big[2], c('deep'));
   return { key, sharp, soft: melt(sharp, BLUR * d * Math.max(0.5, wide / 880)) };
 }
 /** was は、前に描いた奥の像 */
@@ -101,10 +101,10 @@ function draw(was: Back | null): Back | null {
   const h = innerHeight;
   const d = Math.min(2, devicePixelRatio || 1);
   const css = getComputedStyle(root);
-  const c = (k: string) => css.getPropertyValue(`--${k}`).trim();
+  const getColor = (k: string) => css.getPropertyValue(`--${k}`).trim();
   const g = canvas.getContext('2d');
   if (!g) return was;
-  const back = backdrop(was, w, h, d, c);
+  const back = drawBackdrop(was, w, h, d, getColor);
   canvas.width = w * d;
   canvas.height = h * d;
   g.drawImage(back.sharp, 0, 0);
@@ -118,10 +118,10 @@ function draw(was: Back | null): Back | null {
     g.rect(r.left * d, r.top * d, r.width * d, r.height * d);
     g.clip();
     g.drawImage(back.soft, 0, 0);
-    g.globalAlpha = Number(c(TINTS[el.id] ?? 'tint'));
-    g.fillStyle = c('milk');
+    g.globalAlpha = Number(getColor(TINTS[el.id] ?? 'tint'));
+    g.fillStyle = getColor('milk');
     g.fillRect(r.left * d, r.top * d, r.width * d, r.height * d);
-    g.globalAlpha = Number(c('sand')) * (el.id === 'magnet' ? 0.4 : 1);
+    g.globalAlpha = Number(getColor('sand')) * (el.id === 'magnet' ? 0.4 : 1);
     if (grain) g.fillStyle = grain;
     g.fillRect(r.left * d, r.top * d, r.width * d, r.height * d);
     g.restore();
@@ -132,15 +132,15 @@ function draw(was: Back | null): Back | null {
 class Redraw {
   private queued = 0;
   private back: Back | null = null;
-  readonly later = (): void => {
+  readonly schedule = (): void => {
     cancelAnimationFrame(this.queued);
     this.queued = requestAnimationFrame(() => {
       this.back = draw(this.back);
     });
   };
 }
-const { later } = new Redraw();
-const ro = new ResizeObserver(later);
+const { schedule } = new Redraw();
+const ro = new ResizeObserver(schedule);
 for (const q of ['#pos', '#more', '#score', '#parts', '#magnet', '#tree', '#ref', 'body']) ro.observe($(q));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later);
-new MutationObserver(later).observe(root, { attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
+new MutationObserver(schedule).observe(root, { attributeFilter: ['data-theme'] });

@@ -141,5 +141,5 @@ export type Statement = TrackSt | DefSt | ImportSt | SceneSt | SongSt | SetSt;
 export type StatementOf<T extends Statement['type']> = T extends Kind
   ? DefSt & { type: T }
   : Extract<Statement, { type: T }>;
-export const ofType = <T extends Statement['type']>(list: Statement[], type: T): StatementOf<T>[] =>
+export const filterByType = <T extends Statement['type']>(list: Statement[], type: T): StatementOf<T>[] =>
   list.filter((s): s is StatementOf<T> => s.type === type);

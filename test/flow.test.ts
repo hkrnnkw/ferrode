@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { F } from '../src/core/fraction.ts';
-import { ofType } from '../src/lang/syntax.ts';
+import { filterByType } from '../src/lang/syntax.ts';
 import { parse } from '../src/lang/parser.ts';
 import type { Program } from '../src/lang/program.ts';
 import type { Shown } from '../src/runtime/transport.ts';
@@ -53,24 +53,24 @@ const make = (main = SRC) => {
   /** 文字を打つ・画面の操作で書き換える */
   const write = (from: number, to: number, s: string) => {
     page.main = page.main.slice(0, from) + s + page.main.slice(to);
-    glow.typed([{ from, del: to - from, ins: s.length }]);
+    glow.recordEdits([{ from, del: to - from, ins: s.length }]);
   };
   const work = new Work(editor as unknown as Editor, () => flow.program);
   const flow = new Flow(
     { editor, work, player, glow, diagnosis: { cancel() {}, report: (_e, _w, note) => say(note) } },
-    { stage() {}, rebase: () => null, due() {}, rewrite: write, playing() {}, loop: () => null, say },
+    { showProgram() {}, rebase: () => null, showDue() {}, rewrite: write, setPlaying() {}, getLoop: () => null, say },
   );
   /** program のトラック a の最初の数字が鳴っているときに、光る文字 */
-  const lit = (program = flow.program) => {
+  const isLit = (program = flow.program) => {
     const at = SRC.indexOf('0');
     glow.show([{ program, loc: [[at, at + 1]] } as unknown as Shown]);
     return page.marks.map(([a, b]) => page.main.slice(a, b));
   };
-  return { flow, work, log, player, write, lit, page };
+  return { flow, work, log, player, write, lit: isLit, page };
 };
 /** トラック a を消音する */
 const mute = (src: string): [number, number, string] | undefined => {
-  const st = ofType(parse(src).statements, 'track').find(s => s.name === 'a');
+  const st = filterByType(parse(src).statements, 'track').find(s => s.name === 'a');
   return st && [st.from, st.from, '-'];
 };
 
@@ -108,21 +108,21 @@ test('書きかけがなければ、画面の操作はそのまま反映する',
 });
 
 test('光る場所は、反映した後に打った文字の分だけずれる', () => {
-  const { flow, write, lit } = make();
+  const { flow, write, lit: isLit } = make();
   flow.evaluate();
-  assert.deepEqual(lit(), ['0']);
+  assert.deepEqual(isLit(), ['0']);
   write(0, 0, '# head\n');
-  assert.deepEqual(lit(), ['0']);
+  assert.deepEqual(isLit(), ['0']);
   write(7 + SRC.indexOf('0'), 8 + SRC.indexOf('0'), '');
-  assert.deepEqual(lit(), []);
+  assert.deepEqual(isLit(), []);
 });
 
 test('試聴している間も、光る場所は今の文字に合う', () => {
-  const { flow, write, lit } = make();
+  const { flow, write, lit: isLit } = make();
   flow.evaluate();
   write(0, 0, '# head\n');
   flow.perform(SRC);
-  assert.deepEqual(lit(), ['0']);
+  assert.deepEqual(isLit(), ['0']);
 });
 
 test('準備を待つ間に何度押しても始まるのは一度', async () => {
@@ -140,17 +140,17 @@ test('準備を待つ間に何度押しても始まるのは一度', async () =>
 });
 
 test('もう鳴らない曲の、光る場所は追わない', async () => {
-  const { flow, write, lit } = make();
+  const { flow, write, lit: isLit } = make();
   flow.evaluate();
   const first = flow.program;
   flow.evaluate();
   const second = flow.program;
   write(0, 0, '# head\n');
-  assert.notDeepEqual(lit(first), ['0']);
-  assert.deepEqual(lit(second), ['0']);
+  assert.notDeepEqual(isLit(first), ['0']);
+  assert.deepEqual(isLit(second), ['0']);
   await flow.play();
   write(0, 0, '# more\n');
-  assert.notDeepEqual(lit(second), ['0']);
+  assert.notDeepEqual(isLit(second), ['0']);
 });
 
 test('音声を用意できなければ知らせ、もう一度押せば鳴る', async () => {

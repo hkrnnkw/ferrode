@@ -48,45 +48,45 @@ test('保存できない環境でも落ちない', () => {
 });
 
 test('別のタブの保存を、黙って上書きしない', () => {
-  const song = (main: string, at = 'main') => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at });
+  const makeSong = (main: string, at = 'main') => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at });
   withStorage({}, () => {
-    const [a, b] = [new Vault(song('a: 0')), new Vault(song('a: 0'))];
-    assert.equal(a.save(song('a: 1')), 'saved');
-    assert.equal(b.save(song('a: 0', 'x')), 'saved'); // 何も書いていないタブは、もう一方の保存に触らない
+    const [a, b] = [new Vault(makeSong('a: 0')), new Vault(makeSong('a: 0'))];
+    assert.equal(a.save(makeSong('a: 1')), 'saved');
+    assert.equal(b.save(makeSong('a: 0', 'x')), 'saved'); // 何も書いていないタブは、もう一方の保存に触らない
     assert.equal(loadFiles()?.main, 'a: 1');
-    assert.equal(b.save(song('a: 2')), 'clash');
-    assert.equal(b.save(song('a: 23')), 'clash');
+    assert.equal(b.save(makeSong('a: 2')), 'clash');
+    assert.equal(b.save(makeSong('a: 23')), 'clash');
     assert.equal(loadFiles()?.main, 'a: 1');
-    assert.equal(b.save(song('a: 1')), 'saved'); // 同じ中身になれば、争うものはない
-    assert.equal(b.save(song('a: 3')), 'saved');
-    assert.equal(a.save(song('a: 4')), 'clash');
-    assert.equal(a.force(song('a: 4')), 'saved');
-    assert.equal(a.save(song('a: 5')), 'saved');
+    assert.equal(b.save(makeSong('a: 1')), 'saved'); // 同じ中身になれば、争うものはない
+    assert.equal(b.save(makeSong('a: 3')), 'saved');
+    assert.equal(a.save(makeSong('a: 4')), 'clash');
+    assert.equal(a.force(makeSong('a: 4')), 'saved');
+    assert.equal(a.save(makeSong('a: 5')), 'saved');
     assert.equal(loadFiles()?.main, 'a: 5');
   });
 });
 
 test('保存できなければ、書いたものがあるときだけ知らせる', () => {
-  const song = (main: string) => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at: 'main' });
-  const v = new Vault(song('a: 0'));
-  assert.equal(v.save(song('a: 0')), 'saved');
-  assert.equal(v.save(song('a: 1')), 'failed');
-  withStorage({}, () => assert.equal(v.save(song('a: 1')), 'saved'));
+  const makeSong = (main: string) => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at: 'main' });
+  const v = new Vault(makeSong('a: 0'));
+  assert.equal(v.save(makeSong('a: 0')), 'saved');
+  assert.equal(v.save(makeSong('a: 1')), 'failed');
+  withStorage({}, () => assert.equal(v.save(makeSong('a: 1')), 'saved'));
 });
 
 test('上書きを選んだことは、書き込めなくても覚えている', () => {
-  const song = (main: string) => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at: 'main' });
+  const makeSong = (main: string) => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at: 'main' });
   withStorage({}, map => {
-    const [a, b] = [new Vault(song('a: 0')), new Vault(song('a: 0'))];
-    a.save(song('a: 1'));
-    assert.equal(b.save(song('a: 2')), 'clash');
+    const [a, b] = [new Vault(makeSong('a: 0')), new Vault(makeSong('a: 0'))];
+    a.save(makeSong('a: 1'));
+    assert.equal(b.save(makeSong('a: 2')), 'clash');
     localStorage.setItem = () => {
       throw new Error('full');
     };
-    assert.equal(b.force(song('a: 2')), 'failed');
-    assert.equal(b.save(song('a: 0')), 'failed');
+    assert.equal(b.force(makeSong('a: 2')), 'failed');
+    assert.equal(b.save(makeSong('a: 0')), 'failed');
     localStorage.setItem = (k, v) => void map.set(k, v);
-    assert.equal(b.save(song('a: 3')), 'saved');
+    assert.equal(b.save(makeSong('a: 3')), 'saved');
     assert.equal(loadFiles()?.main, 'a: 3');
   });
 });
@@ -95,15 +95,15 @@ test('開いている途中で固まったことが、次に開いたときに�
   withStorage({}, map => {
     const first = new Opening(1_000_000);
     assert.equal(first.stuck, false);
-    first.done();
-    first.done();
+    first.finish();
+    first.finish();
     assert.equal(map.size, 0);
     assert.equal(new Opening(1_001_000).stuck, false); // 反映し終えないまま、画面が固まる
     assert.equal(new Opening(1_002_000).stuck, false); // 別のタブが、ちょうど開いている途中かもしれない
     const next = new Opening(1_060_000);
     assert.equal(next.stuck, true);
     assert.equal(new Opening(1_061_000).stuck, true); // 無事に反映し終えるまでは、何度開いても
-    next.done();
+    next.finish();
     assert.equal(new Opening(1_062_000).stuck, false);
   });
   withStorage({ 'ferrode.opening': 'broken' }, () => assert.equal(new Opening().stuck, true));

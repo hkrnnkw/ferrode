@@ -13,7 +13,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** できごとが起きた所を含む、selector に合う要素 */
-export const closest = <T extends HTMLElement = HTMLElement>(e: Event, selector: string): T | null =>
+export const findClosest = <T extends HTMLElement = HTMLElement>(e: Event, selector: string): T | null =>
   e.target instanceof Element ? e.target.closest<T>(selector) : null;
 
 /** index.html にある部品のうち、種類の決まっているもの。ほかは、ただの HTMLElement として扱う */

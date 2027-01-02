@@ -30,7 +30,7 @@ export interface BuildCx {
   synths: Map<string, Def>;
   /** 書いてはあるが使えない音色 */
   broken: Set<string>;
-  seed: () => number;
+  drawSeed: () => number;
 }
 
 type Wave = (t: number) => number;
@@ -42,37 +42,37 @@ const SIGNAL: Record<string, Wave> = {
 };
 
 /** 定義に失敗した音色を「存在しない」と言うと、直す場所を見誤らせる */
-export const brokenSynth = (n: Spot, cx: BuildCx): void => {
+export const rejectBrokenSynth = (n: Spot, cx: BuildCx): void => {
   if (cx.broken.has(`synth ${n.v}`))
     throw new LangError(`The definition of sound "${n.v}" has an error, so it cannot be used`, n.from, n.to);
 };
 
 /** 音色の名前。音の並びにだけ書ける */
-function sound<M extends Mode>(node: Word, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
+function buildSound<M extends Mode>(node: Word, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
   const fail = (message: string, missing?: LangError['missing']): never => {
     throw new LangError(message, node.from, node.to, missing);
   };
   if (node.v === 'in') fail('"in" stands alone, to make a bus: name: in | hall');
   if (mode !== 'head') fail(`A number goes here ("${node.v}" does not work)`);
   if (!cx.synths.has(node.v)) {
-    brokenSynth(node, cx);
+    rejectBrokenSynth(node, cx);
     const note = /^[a-g][#b]?$/.test(node.v);
     fail(
       `No sound named "${node.v}"${note ? `. For a note, add the octave: ${node.v}4` : suggest(node.v, cx.synths.keys())}`,
       { name: node.v, kinds: ['synth', 'fx'] },
     );
   }
-  return P.pure({ sound: node.v, deg: 0 } as Value<M>, [node.from, node.to]);
+  return P.makePure({ sound: node.v, deg: 0 } as Value<M>, [node.from, node.to]);
 }
 
 /** 動く値。sine(最小, 最大, 小節数) など */
-function moving<M extends Mode>(node: Signal, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
+function buildMoving<M extends Mode>(node: Signal, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
   const [lo = 0, hi = 1, bars = 1] = node.args;
-  const seed = cx.seed();
+  const seed = cx.drawSeed();
   if (!(bars > 0)) throw new LangError('The number of bars must be positive', node.from, node.to);
   const random: Record<string, Wave> = { rand: t => P.hash(t, seed), perlin: t => drift(t, seed) };
   const f = random[node.v] ?? SIGNAL[node.v];
-  return P.signal(t => {
+  return P.makeSignal(t => {
     const v = lo + (hi - lo) * f(t / bars);
     return (mode === 'head' ? { deg: Math.round(v) } : v) as Value<M>;
   });
@@ -88,9 +88,9 @@ function drift(t: number, seed: number): number {
 export function build<M extends Mode>(node: Node, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
   meter.spend();
   /** 音の並びなら tone を、数の並びやリズムなら n を置く */
-  const put = (tone: Tone, n: number, at: At) => P.pure((mode === 'head' ? tone : n) as Value<M>, [at.from, at.to]);
+  const put = (tone: Tone, n: number, at: At) => P.makePure((mode === 'head' ? tone : n) as Value<M>, [at.from, at.to]);
   const go = (n: Node) => build(n, mode, cx);
-  const num = (n: Node) => (n.k === 'num' ? n.v : build(n, 'num', cx));
+  const buildNum = (n: Node) => (n.k === 'num' ? n.v : build(n, 'num', cx));
   switch (node.k) {
     case 'rest':
       return P.silence;
@@ -104,43 +104,45 @@ export function build<M extends Mode>(node: Node, mode: M, cx: BuildCx): P.Patte
         throw new LangError('A number goes here (note names only work in melody patterns)', node.from, node.to);
       return put({ note: node.v }, node.v, node);
     case 'word':
-      return sound(node, mode, cx);
+      return buildSound(node, mode, cx);
     case 'signal':
-      return moving(node, mode, cx);
+      return buildMoving(node, mode, cx);
     case 'seq':
-      return P.seq(node.items.map(i => [go(i.node), i.w]));
+      return P.makeSequence(node.items.map(i => [go(i.node), i.w]));
     case 'stack':
       return P.stack(node.items.map(go));
     case 'group':
       return go(node.body);
     case 'alt': {
-      const one = (s: Seq) => P.alternate(s.items.map(i => [go(i.node), i.w]));
-      return node.body.k === 'stack' ? P.stack(node.body.items.map(one)) : one(node.body);
+      const buildOne = (s: Seq) => P.alternate(s.items.map(i => [go(i.node), i.w]));
+      return node.body.k === 'stack' ? P.stack(node.body.items.map(buildOne)) : buildOne(node.body);
     }
     case 'pick': {
       if (node.body.k === 'stack') throw new LangError('"," does not work inside { }', node.from, node.to);
       return P.pick(
         node.body.items.map(i => go(i.node)),
-        cx.seed(),
+        cx.drawSeed(),
       );
     }
     case 'fast': {
       const p = go(node.node);
-      return P.perCycle([num(node.arg)], k => P.fast(k, p));
+      return P.applyPerCycle([buildNum(node.arg)], k => P.speedUp(k, p));
     }
     case 'slow': {
       const p = go(node.node);
-      return P.perCycle([num(node.arg)], k => P.slow(k, p));
+      return P.applyPerCycle([buildNum(node.arg)], k => P.slowDown(k, p));
     }
     case 'prob':
-      return P.prob(node.x, go(node.node), cx.seed());
+      return P.applyProb(node.x, go(node.node), cx.drawSeed());
     case 'euclid': {
       const p = go(node.node);
-      const args = node.args.map(num);
+      const args = node.args.map(buildNum);
       const steps = node.args[1];
       if (steps.k === 'num' && steps.v > P.LONGEST)
         throw new LangError(`(hits, steps) goes up to ${P.LONGEST} steps`, steps.from, steps.to);
-      return P.perCycle(args, (k, n, r = 0) => P.seq(P.euclid(k, n, r).map(on => [on ? p : P.silence, 1])));
+      return P.applyPerCycle(args, (k, n, r = 0) =>
+        P.makeSequence(P.makeEuclid(k, n, r).map(on => [on ? p : P.silence, 1])),
+      );
     }
   }
 }

@@ -1,10 +1,10 @@
 // コードの中の検索と置換。探すのは、開いているファイルだけ。コードの上に出る帯を受け持ち、文字の計算は seek.ts がする。
 // いま見ている一致は、入力欄の選択そのもの。だから閉じた後も、そこから書き続けられる。
 
-import { closest, el } from './dom.ts';
+import { findClosest, el } from './dom.ts';
 import type { Editor, Span } from './editor.ts';
 import { type Icon, ICONS } from './icons.ts';
-import { type Found, type Query, fill, fillAll, landing, quote, seek, wordAt } from './seek.ts';
+import { type Found, type Query, fill, fillAll, findLanding, quote, seek, getWordAt } from './seek.ts';
 
 type Option = 'exact' | 'word' | 'regex';
 const OPTIONS: [name: Option, label: string, title: string, code: string][] = [
@@ -12,7 +12,7 @@ const OPTIONS: [name: Option, label: string, title: string, code: string][] = [
   ['word', 'ab', 'Whole word (Alt+W)', 'KeyW'],
   ['regex', '.*', 'Regular expression (Alt+R)', 'KeyR'],
 ];
-const button = (cls: string, title: string, face: { icon: Icon } | string, act: () => void) => {
+const makeButton = (cls: string, title: string, face: { icon: Icon } | string, act: () => void) => {
   const b = el('button', cls);
   b.type = 'button';
   b.title = title;
@@ -22,7 +22,7 @@ const button = (cls: string, title: string, face: { icon: Icon } | string, act: 
   b.onclick = act;
   return b;
 };
-const field = (name: string) => {
+const makeField = (name: string) => {
   const i = el('input');
   Object.assign(i, { type: 'text', placeholder: name, spellcheck: false, autocapitalize: 'off', autocomplete: 'off' });
   i.setAttribute('aria-label', name);
@@ -35,7 +35,7 @@ type Answer = Found[] | null | 'slow';
 interface Job {
   src: string;
   query: Query;
-  done: (a: Answer) => void;
+  onDone: (a: Answer) => void;
 }
 /** 正規表現を Worker で探す。続けて頼まれたら、最後のものにだけ答える */
 class Seeker {
@@ -53,14 +53,14 @@ class Seeker {
   }
   cancel(): void {
     this.next = null;
-    this.running = this.running && { ...this.running, done: () => {} };
+    this.running = this.running && { ...this.running, onDone: () => {} };
   }
   private run(): void {
     const job = this.next;
     if (!job || this.running) return;
     if (this.broken) {
       this.next = null;
-      job.done(seek(job.src, job.query));
+      job.onDone(seek(job.src, job.query));
       return;
     }
     this.worker ??= this.start();
@@ -97,7 +97,7 @@ class Seeker {
     clearTimeout(this.timer);
     const job = this.running;
     this.running = null;
-    if (!this.next) job?.done(a);
+    if (!this.next) job?.onDone(a);
     this.run();
   }
 }
@@ -109,7 +109,7 @@ interface Hooks {
   /** 帯を出す前に、上に重なっているものをどける */
   reach: () => void;
   /** 選んでいる所が動いた */
-  moved: () => void;
+  onMove: () => void;
   say: (text: string) => void;
 }
 
@@ -117,8 +117,8 @@ export class Find {
   private readonly box: HTMLElement;
   private readonly editor: Editor;
   private readonly hooks: Hooks;
-  private readonly what = field('Find');
-  private readonly into = field('Replace');
+  private readonly what = makeField('Find');
+  private readonly into = makeField('Replace');
   private readonly count = el('output');
   private readonly fold: HTMLButtonElement;
   private readonly swapRow: HTMLElement;
@@ -140,12 +140,12 @@ export class Find {
     this.box = box;
     this.editor = editor;
     this.hooks = hooks;
-    this.fold = button('fold', 'Show or hide replace (Ctrl+H, ⌥⌘F on Mac)', { icon: 'twist' }, () => {
+    this.fold = makeButton('fold', 'Show or hide replace (Ctrl+H, ⌥⌘F on Mac)', { icon: 'twist' }, () => {
       this.unfold(!!this.swapRow.hidden);
       (this.swapRow.hidden ? this.what : this.into).focus();
     });
     const toggles = OPTIONS.map(([name, label, title]) => {
-      const b = button('option', title, label, () => this.flip(name));
+      const b = makeButton('option', title, label, () => this.flip(name));
       b.dataset.option = name;
       b.setAttribute('aria-pressed', 'false');
       return b;
@@ -154,8 +154,8 @@ export class Find {
       'div',
       'row',
       this.into,
-      button('word', 'Replace this match (Enter)', 'Replace', () => this.swap()),
-      button('word', 'Replace every match (Ctrl+Alt+Enter)', 'All', () => this.swapAll()),
+      makeButton('word', 'Replace this match (Enter)', 'Replace', () => this.swap()),
+      makeButton('word', 'Replace every match (Ctrl+Alt+Enter)', 'All', () => this.swapAll()),
     );
     box.append(
       this.fold,
@@ -168,25 +168,25 @@ export class Find {
           this.what,
           this.count,
           ...toggles,
-          button('prev', 'Previous match (Shift+Enter)', { icon: 'up' }, () => this.step(true)),
-          button('next', 'Next match (Enter)', { icon: 'down' }, () => this.step()),
+          makeButton('prev', 'Previous match (Shift+Enter)', { icon: 'up' }, () => this.step(true)),
+          makeButton('next', 'Next match (Enter)', { icon: 'down' }, () => this.step()),
         ),
         this.swapRow,
       ),
-      button('shut', 'Close (Esc)', { icon: 'close' }, () => this.close()),
+      makeButton('shut', 'Close (Esc)', { icon: 'close' }, () => this.close()),
     );
     this.unfold(false);
     this.what.addEventListener('input', () => {
       this.forget();
       this.search();
-      this.near();
+      this.selectNearest();
     });
     this.into.addEventListener('input', () => this.forget());
     editor.area.addEventListener('input', () => this.forget());
     editor.area.addEventListener('focus', () => {
       this.was = null;
     });
-    box.addEventListener('keydown', e => this.key(e));
+    box.addEventListener('keydown', e => this.handleKey(e));
     // ほかの欄がキーを止めていても、ブラウザの検索は開かせない
     addEventListener('keydown', e => this.summon(e), true);
     document.addEventListener('selectionchange', () => this.show());
@@ -232,14 +232,14 @@ export class Find {
     const { selectionStart: from, selectionEnd: end } = area;
     const inside = document.activeElement === area;
     const picked = text.slice(from, end);
-    const seed = !inside || picked.includes('\n') ? '' : picked || wordAt(text, from);
+    const seed = !inside || picked.includes('\n') ? '' : picked || getWordAt(text, from);
     const again = this.box.contains(document.activeElement);
     this.reveal();
     if (seed) {
       this.what.value = this.options.regex ? quote(seed) : seed;
       this.search();
       // 同じ文字が並んでいても、選んでいたものから動かない
-      this.when(() => {
+      this.runWhenReady(() => {
         const { found } = this;
         this.select(
           found.find(m => m.from === from && m.to === end) ?? found.find(m => (picked ? m.to > from : m.to >= from)),
@@ -263,7 +263,7 @@ export class Find {
     if (this.was && document.activeElement !== this.editor.area) this.editor.area.setSelectionRange(...this.was);
     this.was = null;
     this.editor.area.focus({ preventScroll: true });
-    this.hooks.moved();
+    this.hooks.onMove();
   }
   /** コードの欄で押した Esc でも閉じる。使ったら true */
   escape(e: KeyboardEvent): boolean {
@@ -295,7 +295,7 @@ export class Find {
     if (this.shown && query.regex && query.text) {
       this.waits ??= [];
       this.found = []; // 前の場所は、もう当てにできない
-      this.seeker.ask({ src, query, done: a => this.take(a) });
+      this.seeker.ask({ src, query, onDone: a => this.take(a) });
     } else {
       this.seeker.cancel();
       this.take(this.shown ? seek(src, query) : []);
@@ -309,10 +309,10 @@ export class Find {
     const waits = this.waits ?? [];
     this.waits = null;
     this.show();
-    for (const act of waits) this.when(act);
+    for (const act of waits) this.runWhenReady(act);
   }
   /** 探し終わってから行う */
-  private when(act: () => void): void {
+  private runWhenReady(act: () => void): void {
     if (this.waits) this.waits.push(act);
     else act();
   }
@@ -338,18 +338,18 @@ export class Find {
     this.was = null;
     this.editor.select(m.from, m.to);
     this.show();
-    this.hooks.moved();
+    this.hooks.onMove();
   }
   /** いまの所か、その後の最初の一致へ */
-  private near(): void {
-    this.when(() => {
+  private selectNearest(): void {
+    this.runWhenReady(() => {
       const { selectionStart } = this.editor.area;
       this.select(this.at ?? this.found.find(m => m.from >= selectionStart) ?? this.found[0]);
     });
   }
   /** 次か、前の一致へ。端まで来たら、反対の端へ回る */
   private step(back = false): void {
-    this.when(() => {
+    this.runWhenReady(() => {
       const { found } = this;
       const { selectionStart, selectionEnd } = this.editor.area;
       this.select(
@@ -363,7 +363,7 @@ export class Find {
     this.options[name] = !this.options[name];
     this.box.querySelector(`[data-option="${name}"]`)?.setAttribute('aria-pressed', String(this.options[name]));
     this.search();
-    this.near();
+    this.selectNearest();
     this.what.focus();
   }
 
@@ -371,7 +371,7 @@ export class Find {
 
   /** いまの一致を置き換えて、次へ進む。まだどれも選んでいなければ、選ぶだけ */
   private swap(): void {
-    this.when(() => {
+    this.runWhenReady(() => {
       const { at } = this;
       if (at) this.write(at.from, at.to, fill(this.into.value, at, this.options.regex));
       this.step();
@@ -379,14 +379,14 @@ export class Find {
   }
   /** すべて置き換える。取り消しは一度で済む */
   private swapAll(): void {
-    this.when(() => {
+    this.runWhenReady(() => {
       const { found, editor, options } = this;
       const last = found.at(-1);
       if (!last) return;
       const { from } = found[0];
       const into = this.into.value;
       const all = fillAll(editor.text, found, into, options.regex);
-      const caret = landing(editor.area.selectionEnd, found, into, options.regex);
+      const caret = findLanding(editor.area.selectionEnd, found, into, options.regex);
       this.write(from, last.to, all.slice(from, all.length - (editor.text.length - last.to)), caret);
       this.hooks.say(`Replaced: ${found.length}`);
     });
@@ -409,10 +409,10 @@ export class Find {
 
   /* ---------- 帯の中のキー ---------- */
 
-  private key(e: KeyboardEvent): void {
+  private handleKey(e: KeyboardEvent): void {
     if (e.isComposing) return;
     const held = e.ctrlKey || e.metaKey;
-    const input = closest(e, 'input');
+    const input = findClosest(e, 'input');
     const letter = held && !e.altKey ? e.key.toLowerCase() : '';
     const redo = letter === 'y' || e.shiftKey;
     const option = e.altKey && !e.ctrlKey && OPTIONS.find(([, , , code]) => code === e.code);

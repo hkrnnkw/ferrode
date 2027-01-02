@@ -7,7 +7,7 @@ import { SHEET } from './reference.ts';
 import { F } from '../src/core/fraction.ts';
 import type { Files } from '../src/lang/modules.ts';
 import type { Program } from '../src/lang/program.ts';
-import { type Stage, type TrackSt, ofType } from '../src/lang/syntax.ts';
+import { type Stage, type TrackSt, filterByType } from '../src/lang/syntax.ts';
 import type { Change } from './files.ts';
 
 /** 案。トラック 1 つの文と、一言の説明 */
@@ -44,7 +44,7 @@ export const TAKES = 4;
  * いまあるトラックの変奏の頼み方。円の位置をそのまま言葉にする。
  * x は暗い〜明るい、y は少ない〜多い(どちらも -1〜1)、strange はどれだけ離れてよいか(0〜1)
  */
-export function wishOf(x: number, y: number, strange: number): string {
+export function makeWish(x: number, y: number, strange: number): string {
   const say = (v: number, more: string, less: string) =>
     Math.abs(v) < 0.08 ? '' : `${v > 0 ? more : less} (strength ${Math.round(Math.abs(v) * 100)} of 100)`;
   const way = [
@@ -77,7 +77,7 @@ export const PARTS: [label: string, wish: string][] = [
 ];
 
 /** 標準の音色と fx の一覧。説明は、定義のすぐ上の注釈から取る */
-const library = (kind: 'synth' | 'fx') =>
+const buildLibrary = (kind: 'synth' | 'fx') =>
   [...PRELUDE.matchAll(new RegExp(`(?:^# ([^\\n]*)\\n(?:# [^\\n]*\\n)*)?^${kind} (\\w+(?:\\([^)]*\\))?)`, 'gm'))]
     .map(([, about, head]) => `  ${head}${about ? `  : ${about}` : ''}`)
     .join('\n');
@@ -90,7 +90,7 @@ const RULES = `- A take is one complete track statement: a name, a colon, a patt
 - Use only the sounds, fx and buses listed here, defined in the tune, or brought in by its import lines. Do not define new ones.`;
 
 /** 頼む文面。notes は一言の説明を書く言語。name があればその変奏、なければ新しいパート。brief は文字に書いてあった注文 */
-export function prompt({
+export function buildPrompt({
   src,
   files = new Map(),
   name = null,
@@ -109,10 +109,10 @@ export function prompt({
 ${SHEET}
 
 Sounds and their arguments, used as | name arg=value:
-${library('synth')}
+${buildLibrary('synth')}
 
 Built-in fx for whole tracks, used as | name mix arg=value:
-${library('fx')}
+${buildLibrary('fx')}
 
 Rules:
 ${RULES}
@@ -148,12 +148,13 @@ export function readTakes(text: string, done = false): Omit<Take, 'name'>[] {
   });
 }
 
-export const trackIn = (src: string, name: string) => ofType(parse(src).statements, 'track').find(s => s.name === name);
-const endOf = (st: TrackSt) => st.stages.at(-1)?.to ?? st.headTo;
+export const findTrack = (src: string, name: string) =>
+  filterByType(parse(src).statements, 'track').find(s => s.name === name);
+const findEnd = (st: TrackSt) => st.stages.at(-1)?.to ?? st.headTo;
 /** トラックの文だけを取り出す。後ろの注釈は含めない */
-export const lineOf = (src: string, name: string): string | null => {
-  const st = trackIn(src, name);
-  return st ? src.slice(st.from, endOf(st)) : null;
+export const findLine = (src: string, name: string): string | null => {
+  const st = findTrack(src, name);
+  return st ? src.slice(st.from, findEnd(st)) : null;
 };
 
 /**
@@ -161,16 +162,16 @@ export const lineOf = (src: string, name: string): string | null => {
  * 同じ注釈が並んでいれば、何番目かで見分ける。なくなっていれば null
  */
 export function follow(was: string, now: string, at: number): number | null {
-  const ends = (src: string, line: string) =>
+  const listEnds = (src: string, line: string) =>
     [...src.matchAll(/^.*$/gm)].filter(m => m[0] === line).map(m => m.index + line.length);
   const line = was.slice(was.lastIndexOf('\n', at - 1) + 1, at);
-  return ends(now, line)[ends(was, line).indexOf(at)] ?? null;
+  return listEnds(now, line)[listEnds(was, line).indexOf(at)] ?? null;
 }
 
 /** 新しいパート name を鳴らすために、名前を加える場面。要らなければ undefined */
 export function joins(src: string, name: string, scene: string | null | undefined) {
-  if (!scene || trackIn(src, name)) return undefined;
-  const sc = ofType(parse(src).statements, 'scene').find(s => s.name === scene);
+  if (!scene || findTrack(src, name)) return undefined;
+  const sc = filterByType(parse(src).statements, 'scene').find(s => s.name === scene);
   return sc?.items.some(i => !i.neg && (i.v === 'all' || i.v === name)) ? undefined : sc;
 }
 
@@ -184,15 +185,15 @@ export function placeTake(
   { name, code }: Pick<Take, 'name' | 'code'>,
   { after = null, scene = null }: Where = {},
 ): Change {
-  const old = trackIn(src, name);
-  if (old) return [old.from, endOf(old), (/^[-!]/.exec(src.slice(old.from)) ?? [''])[0] + code];
+  const old = findTrack(src, name);
+  if (old) return [old.from, findEnd(old), (/^[-!]/.exec(src.slice(old.from)) ?? [''])[0] + code];
   const sts = parse(src).statements;
-  const last = ofType(sts, 'track').at(-1);
-  const eol = (i: number) => {
+  const last = filterByType(sts, 'track').at(-1);
+  const findEol = (i: number) => {
     const k = src.indexOf('\n', i);
     return k < 0 ? src.length : k;
   };
-  const at = after ?? (last ? eol(endOf(last)) : src.trimEnd().length);
+  const at = after ?? (last ? findEol(findEnd(last)) : src.trimEnd().length);
   const line = `${at ? '\n' : ''}${code}`;
   const sc = joins(src, name, scene);
   if (!sc) return [at, at, line];
@@ -203,7 +204,7 @@ export function placeTake(
 }
 
 /** トラックの通り道を変えるもの(fx や send)か。toward の中には書けない */
-const routes = (s: Stage, pg: Program) =>
+const isRoute = (s: Stage, pg: Program) =>
   ROUTES.includes(s.name) ||
   (!Object.hasOwn(STAGES, s.name) && !pg.params.has(s.name) && !pg.synths.has(s.name) && pg.fx.has(s.name));
 /** 注釈と改行を除いて、一行にする */
@@ -212,23 +213,23 @@ const flatten = (s: string) =>
     .replace(/(^|\s)#[^\n]*/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
-const pieces = (code: string, pg: Program) => {
-  const [st] = ofType(parse(code).statements, 'track');
+const splitPieces = (code: string, pg: Program) => {
+  const [st] = filterByType(parse(code).statements, 'track');
   const cut = (a: number, b: number) => flatten(code.slice(a, b));
   return {
     head: cut(code.indexOf(':', st.nameFrom) + 1, st.headTo),
-    inner: st.stages.filter(s => !routes(s, pg)).map(s => cut(s.from, s.to)),
-    outer: st.stages.filter(s => routes(s, pg)).map(s => cut(s.from, s.to)),
+    inner: st.stages.filter(s => !isRoute(s, pg)).map(s => cut(s.from, s.to)),
+    outer: st.stages.filter(s => isRoute(s, pg)).map(s => cut(s.from, s.to)),
   };
 };
 /** 円の位置を文に足す。前に足したものが末尾にあれば、数だけを動かす */
 export function pour(line: string, x: number, y: number): string {
   if (!x && !y) return line;
   const m = /(?:\s*\|\s*density (-?\d*\.?\d+))?(?:\s*\|\s*tilt (-?\d*\.?\d+))?$/.exec(line);
-  const sum = (a: string | undefined, b: number) =>
+  const addUp = (a: string | undefined, b: number) =>
     Math.round(Math.max(-1, Math.min(1, Number(a ?? 0) + b)) * 100) / 100;
-  const d = sum(m?.[1], y);
-  const t = sum(m?.[2], x);
+  const d = addUp(m?.[1], y);
+  const t = addUp(m?.[2], x);
   return `${line.slice(0, m?.index)}${d || t ? '\n ' : ''}${d ? ` | density ${d}` : ''}${t ? ` | tilt ${t}` : ''}`;
 }
 /** 案への近さと、その案の番号 */
@@ -252,8 +253,8 @@ export function lean(
   if (full >= 0) return takes[full].code;
   const own = line && pour(line, x, y);
   if (!strong.length) return own;
-  const part = ([n, i]: Pull) => {
-    const p = pieces(takes[i].code, pg);
+  const makePart = ([n, i]: Pull) => {
+    const p = splitPieces(takes[i].code, pg);
     return `\n  | toward ${Math.round(n * 100) / 100} (${[p.head, ...p.inner].join(' | ')})`;
   };
   // 前に途中で Keep した案へもう一度寄せるときは、同じ文を重ねず、残りの分だけ割合を進める
@@ -262,7 +263,7 @@ export function lean(
       .slice(0, 2)
       .sort((a, b) => a[0] - b[0])
       .reduce((s, x) => {
-        const p = part(x);
+        const p = makePart(x);
         const body = p.slice(p.indexOf(' ('));
         const i = s.indexOf(body);
         const m = i >= 0 && /toward ([\d.]+)$/.exec(s.slice(0, i));
@@ -271,7 +272,7 @@ export function lean(
           : s + p;
       }, own);
   const { name, code } = takes[strong[0][1]];
-  return `${name}: .${part(strong[0])}${pieces(code, pg)
+  return `${name}: .${makePart(strong[0])}${splitPieces(code, pg)
     .outer.map(s => ` | ${s}`)
     .join('')}`;
 }
@@ -279,20 +280,20 @@ export function lean(
 export const splice = (src: string, [a, b, s]: Change): string => src.slice(0, a) + s + src.slice(b);
 
 /** 同じ頼みで、ほかの案を求める文。notes は、気に入られなかった案の説明 */
-export const unlike = (wish: string, notes: string[]): string =>
+export const appendUnlike = (wish: string, notes: string[]): string =>
   [wish, notes.length && `They passed on these takes, so make something clearly different: ${notes.join('; ')}`]
     .filter(Boolean)
     .join('. ');
 
 /** 手で直した文が、checkTake を通らない理由。name があればそのトラック、なければ新しいパート */
-export function whyNot(src: string, code: string, name: string | null = null, files?: Files): string {
+export function explainRejection(src: string, code: string, name: string | null = null, files?: Files): string {
   const { statements, errors } = parse(code);
   if (errors.length) return errors[0].message;
   if (/^\s*#/.test(code)) return 'Put notes after the line here, not above it';
   const [st] = statements;
   if (statements.length !== 1 || st.type !== 'track') return 'Keep this to one track, like hook: 0 3 5 | pluck';
   if (name && st.name !== name) return `Keep the name ${name} here. You can rename the track in the code`;
-  if (!name && trackIn(src, st.name)) return `"${st.name}" is already in the tune. Use another name`;
+  if (!name && findTrack(src, st.name)) return `"${st.name}" is already in the tune. Use another name`;
   const found = analyze(splice(src, placeTake(src, { name: st.name, code })), null, files).errors;
   return found.find(e => !e.file && e.owner === st.name)?.message ?? 'This line makes no sound yet';
 }
@@ -317,19 +318,19 @@ export function checkTake(
     sts.statements.length !== 1 ||
     st.type !== 'track' ||
     (byHand && /^\s*#/.test(code)) ||
-    (name ? st.name !== name : trackIn(src, st.name))
+    (name ? st.name !== name : findTrack(src, st.name))
   )
     return null;
   const good = {
     name: st.name,
-    code: byHand ? code.slice(st.from).trimEnd() : code.slice(st.from, endOf(st)),
+    code: byHand ? code.slice(st.from).trimEnd() : code.slice(st.from, findEnd(st)),
     note: take.note,
   };
   const next = splice(src, placeTake(src, good, where));
   const a = analyze(next, prev, files);
   const t = a.program.tracks.get(st.name);
   if (!t || t.stale || t.bus || a.errors.some(e => !e.file && e.owner === st.name)) return null;
-  const evs = a.program.events(F(0), F(8), { all: true, curves: false }).filter(e => e.track === st.name);
+  const evs = a.program.listEvents(F(0), F(8), { all: true, curves: false }).filter(e => e.track === st.name);
   return evs.length
     ? {
         ...good,

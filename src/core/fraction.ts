@@ -1,6 +1,6 @@
 // 時間は有理数で持つ。小数だと 1/3 を足し続けたときに拍がずれるため。
 
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+const computeGcd = (a: number, b: number): number => (b ? computeGcd(b, a % b) : a);
 
 export class Fraction {
   readonly n: number;
@@ -45,7 +45,7 @@ function make(n: number, d: number): Fraction {
   if (d < 0) return make(-n, -d);
   // 2^53 を超えたら正確でなくなるので、いちばん近い扱いやすい分数へ丸める
   if (!Number.isSafeInteger(n) || !Number.isSafeInteger(d)) return approximate(n / d);
-  const g = gcd(Math.abs(n), d) || 1;
+  const g = computeGcd(Math.abs(n), d) || 1;
   return new Fraction(n / g, d / g);
 }
 

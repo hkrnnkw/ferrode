@@ -1,9 +1,9 @@
 // 書いている文字と、反映した文字。二つの違いが「まだ反映していない変更」になる。
 
-import { type Analysis, analyze, contents, look } from '../src/lang/assist.ts';
-import { type Files, reached } from '../src/lang/modules.ts';
+import { type Analysis, analyze, listContents, look } from '../src/lang/assist.ts';
+import { type Files, findReached } from '../src/lang/modules.ts';
 import type { Program } from '../src/lang/program.ts';
-import { type TrackSt, ofType } from '../src/lang/syntax.ts';
+import { type TrackSt, filterByType } from '../src/lang/syntax.ts';
 import type { Editor } from './editor.ts';
 import { tr } from './say.ts';
 
@@ -19,7 +19,7 @@ const NOTHING = analyze('');
 
 export class Work {
   private readonly editor: Editor;
-  private readonly program: () => Program;
+  private readonly getProgram: () => Program;
   /** いまの文字を調べた結果 */
   private draft: Analysis | null = null;
   /** suppose で調べた結果 */
@@ -39,9 +39,9 @@ export class Work {
   /** 前に remark で見た、反映待ちのファイル */
   private marked = '';
   /** program() は、書き損じた行の代わりに使う、いまの Program */
-  constructor(editor: Editor, program: () => Program) {
+  constructor(editor: Editor, getProgram: () => Program) {
     this.editor = editor;
-    this.program = program;
+    this.getProgram = getProgram;
   }
 
   /* ---------- 調べる ---------- */
@@ -55,11 +55,11 @@ export class Work {
   }
   /** 文字が同じでも、いまの Program から調べ直す */
   study(): Analysis {
-    const a = analyze(this.editor.read('main'), this.program(), this.editor.files);
+    const a = analyze(this.editor.read('main'), this.getProgram(), this.editor.files);
     this.draft = a;
     this.view = null;
     this.held = false;
-    this.live = reached(a.statements, a.modules);
+    this.live = findReached(a.statements, a.modules);
     return a;
   }
   /** 開いているファイルから見た結果。使える言葉も誤りも、そのファイルのもの */
@@ -74,18 +74,18 @@ export class Work {
   suppose(src: string): Analysis {
     const { guess, appliedFiles } = this;
     if (guess?.src === src && guess.files === appliedFiles) return guess;
-    return (this.guess = look(analyze(src, this.program(), appliedFiles), null));
+    return (this.guess = look(analyze(src, this.getProgram(), appliedFiles), null));
   }
   /** main のトラックの文 */
-  track(name: string): TrackSt | undefined {
-    return ofType(this.whole.statements, 'track').find(s => s.name === name);
+  findTrack(name: string): TrackSt | undefined {
+    return filterByType(this.whole.statements, 'track').find(s => s.name === name);
   }
 
   /* ---------- 反映 ---------- */
 
   /** 反映待ちのファイルが、前に見たときから変わったか */
   remark(): boolean {
-    const now = [...this.editor.pages.keys()].filter(p => this.unsaved(p)).join();
+    const now = [...this.editor.pages.keys()].filter(p => this.isUnsaved(p)).join();
     const changed = now !== this.marked;
     this.marked = now;
     return changed;
@@ -95,9 +95,9 @@ export class Work {
   take(a: Analysis): void {
     this.applied = a.src;
     this.appliedFiles = a.files;
-    this.reach = reached(a.statements, a.modules);
+    this.reach = findReached(a.statements, a.modules);
     this.wants = [a, ...[...this.reach].flatMap(p => a.modules.get(p) ?? [])].flatMap(x =>
-      ofType(x.statements, 'import').map(s => s.path),
+      filterByType(x.statements, 'import').map(s => s.path),
     );
   }
   /** 反映した曲が取り込んでいるファイル */
@@ -110,33 +110,33 @@ export class Work {
   }
 
   /** 反映していない変更のあるファイルか */
-  unsaved(path: string): boolean {
+  isUnsaved(path: string): boolean {
     const { editor } = this;
     if (path === 'main') return editor.read('main') !== this.applied;
     return this.appliedFiles.get(path) !== editor.files.get(path) && this.uses(path);
   }
   /** 反映していない変更が、どこかにあるか */
   get waiting(): boolean {
-    if (this.unsaved('main')) return true;
+    if (this.isUnsaved('main')) return true;
     const { files } = this.editor;
     return (
       files !== this.appliedFiles &&
-      [...new Set([...files.keys(), ...this.appliedFiles.keys()])].some(p => this.unsaved(p))
+      [...new Set([...files.keys(), ...this.appliedFiles.keys()])].some(p => this.isUnsaved(p))
     );
   }
 
   /* ---------- 木に付ける印 ---------- */
 
   /** ファイルの印 */
-  marks(path: string): Marks {
+  getMarks(path: string): Marks {
     const a = this.whole;
-    const due = this.unsaved(path);
+    const due = this.isUnsaved(path);
     if (path === 'main') {
       const about = 'The file that plays. Tracks and settings live here';
       return { bad: a.errors.some(e => !e.file), due, idle: false, about };
     }
     const idle = !this.live.has(path);
-    const list = contents(a, path);
+    const list = listContents(a, path);
     const about = [
       list.length ? `Defines: ${list.map(d => d.name).join(' ')}` : 'Nothing is defined here yet',
       idle && 'Not imported by main',
@@ -149,8 +149,8 @@ export class Work {
     };
   }
   /** フォルダの印。閉じている間は、中のファイルの印を代わりに見せる */
-  marksWithin(dir: string, shut: boolean): Marks {
-    const all = [...this.editor.files.keys()].filter(p => p.startsWith(`${dir}/`)).map(p => this.marks(p));
+  getMarksWithin(dir: string, shut: boolean): Marks {
+    const all = [...this.editor.files.keys()].filter(p => p.startsWith(`${dir}/`)).map(p => this.getMarks(p));
     return {
       bad: shut && all.some(m => m.bad),
       due: shut && all.some(m => m.due),

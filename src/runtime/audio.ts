@@ -25,7 +25,7 @@ export interface Reports {
   /** エンジンが例外で止まった。この出口からは、もう音が出ない */
   onDead: () => void;
 }
-async function viaWorklet(ctx: AudioContext, out: AudioNode, { onBroken, onDead }: Reports): Promise<Way> {
+async function openWorklet(ctx: AudioContext, out: AudioNode, { onBroken, onDead }: Reports): Promise<Way> {
   await ctx.audioWorklet.addModule(new URL('../dsp/worklet.js', import.meta.url));
   const node = new AudioWorkletNode(ctx, 'ferrode', { numberOfInputs: 0, outputChannelCount: [2] });
   node.connect(out);
@@ -36,7 +36,7 @@ async function viaWorklet(ctx: AudioContext, out: AudioNode, { onBroken, onDead 
   };
   return { send: m => node.port.postMessage(m), mode: 'worklet' };
 }
-function viaScript(ctx: AudioContext, out: AudioNode, { onBroken, onDead }: Reports): Way {
+function openScript(ctx: AudioContext, out: AudioNode, { onBroken, onDead }: Reports): Way {
   const engine = new Engine(ctx.sampleRate);
   const node = ctx.createScriptProcessor(2048, 0, 2);
   engine.onBroken = onBroken;
@@ -66,9 +66,9 @@ export async function openAudio(reports: Reports): Promise<Audio> {
   meter.connect(out).connect(ctx.destination);
   /** 全体の音を消す・戻す。波形は手前の meter で見ているので、消しても進み続ける */
   const hush = (on: boolean): void => void out.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.008);
-  const way = await viaWorklet(ctx, meter, reports).catch(e => {
+  const way = await openWorklet(ctx, meter, reports).catch(e => {
     console.warn('AudioWorklet is unavailable, using a fallback', e);
-    return viaScript(ctx, meter, reports);
+    return openScript(ctx, meter, reports);
   });
   return { ctx, meter, ...way, hush };
 }

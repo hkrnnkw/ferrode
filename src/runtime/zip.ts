@@ -3,12 +3,12 @@
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) =>
   Array.from({ length: 8 }).reduce<number>(c => (c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1), n),
 );
-const crc32 = (data: Uint8Array): number =>
+const computeCrc32 = (data: Uint8Array): number =>
   (data.reduce((c, x) => TABLE[(c ^ x) & 255] ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0;
 
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type Entry = [name: string, data: Bytes];
-const size = (list: Bytes[]): number => list.reduce((n, x) => n + x.length, 0);
+const sumSize = (list: Bytes[]): number => list.reduce((n, x) => n + x.length, 0);
 type Field = [size: 2 | 4, value: number];
 
 const LOCAL = 0x04034b50;
@@ -33,7 +33,7 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
   const bodies: Bytes[] = [];
   const index: Bytes[] = [];
   for (const [name, data] of entries) {
-    const at = size(bodies);
+    const at = sumSize(bodies);
     const label = new TextEncoder().encode(name);
     const about: Field[] = [
       [2, 20],
@@ -41,7 +41,7 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
       [2, 0],
       [2, time],
       [2, date],
-      [4, crc32(data)],
+      [4, computeCrc32(data)],
       [4, data.length],
       [4, data.length],
       [2, label.length],
@@ -57,8 +57,8 @@ export function zip(entries: Entry[], when = new Date()): Bytes[] {
     [2, 0],
     [2, entries.length],
     [2, entries.length],
-    [4, size(index)],
-    [4, size(bodies)],
+    [4, sumSize(index)],
+    [4, sumSize(bodies)],
     [2, 0],
   ]);
   return [...bodies, ...index, end];
@@ -80,7 +80,7 @@ async function inflate(data: Bytes, most: number): Promise<Bytes> {
     const { done, value } = await reader.read();
     if (done) return new Uint8Array(await new Blob(parts).arrayBuffer());
     parts.push(value);
-    if (size(parts) > most) {
+    if (sumSize(parts) > most) {
       void reader.cancel().catch(() => {}); // 残りは要らない
       throw new TooLarge();
     }
@@ -90,30 +90,30 @@ async function inflate(data: Bytes, most: number): Promise<Bytes> {
 /** want に合う名前のものだけを取り出す。読めないか、多すぎれば投げる */
 export async function unzip(bytes: Bytes, want: (name: string) => boolean): Promise<Entry[]> {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  const u16 = (o: number) => v.getUint16(o, true);
-  const u32 = (o: number) => v.getUint32(o, true);
+  const readU16 = (o: number) => v.getUint16(o, true);
+  const readU32 = (o: number) => v.getUint32(o, true);
   // 終わりの印の後ろには、65535 字までの注釈が付くことがある
-  const end = bytes.findLastIndex((_, i) => i <= bytes.length - 22 && u32(i) === END);
+  const end = bytes.findLastIndex((_, i) => i <= bytes.length - 22 && readU32(i) === END);
   if (end < 0) throw new Error('This is not a ZIP file');
   const out: Entry[] = [];
   try {
-    const at = [u32(end + 16)]; // 見出しの位置。一つ読むと、次が分かる
-    for (let n = 0; n < u16(end + 10); n++) {
+    const at = [readU32(end + 16)]; // 見出しの位置。一つ読むと、次が分かる
+    for (let n = 0; n < readU16(end + 10); n++) {
       const o = at[n];
-      if (u32(o) !== CENTRAL) throw new Error('no entry');
-      const [method, crc, packed] = [u16(o + 10), u32(o + 16), u32(o + 20)];
-      const nameEnd = o + 46 + u16(o + 28);
+      if (readU32(o) !== CENTRAL) throw new Error('no entry');
+      const [method, crc, packed] = [readU16(o + 10), readU32(o + 16), readU32(o + 20)];
+      const nameEnd = o + 46 + readU16(o + 28);
       const name = new TextDecoder().decode(bytes.subarray(o + 46, nameEnd));
-      const local = u32(o + 42);
-      at.push(nameEnd + u16(o + 30) + u16(o + 32));
+      const local = readU32(o + 42);
+      at.push(nameEnd + readU16(o + 30) + readU16(o + 32));
       if (!want(name)) continue;
-      const from = local + 30 + u16(local + 26) + u16(local + 28);
+      const from = local + 30 + readU16(local + 26) + readU16(local + 28);
       const raw = bytes.subarray(from, from + packed);
       if (method !== 0 && method !== 8) throw new Error('unknown method');
-      const room = ROOM - size(out.map(([, x]) => x));
+      const room = ROOM - sumSize(out.map(([, x]) => x));
       if (out.length >= MANY || raw.length > room) throw new TooLarge();
       const data = method === 8 ? await inflate(raw, room) : raw.slice();
-      if (crc32(data) !== crc) throw new Error('bad checksum');
+      if (computeCrc32(data) !== crc) throw new Error('bad checksum');
       out.push([name, data]);
     }
   } catch (e) {

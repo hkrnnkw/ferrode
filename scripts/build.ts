@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { headersOf } from '../bin/headers.ts';
+import { buildHeaders } from '../bin/headers.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -25,7 +25,7 @@ for (const css of files.filter(f => f.endsWith('.css')))
 const lost = files.filter(f => !existsSync(join(dist, f)));
 if (lost.length) throw new Error(`dist/ is missing ${lost.join(', ')}`);
 // Cloudflare Pages は、ここに書いた見出しをどのファイルにも付ける
-const headers = Object.entries(headersOf(page)).map(([k, v]) => `  ${k}: ${v}\n`);
+const headers = Object.entries(buildHeaders(page)).map(([k, v]) => `  ${k}: ${v}\n`);
 await writeFile(join(dist, '_headers'), `/*\n${headers.join('')}`);
 // AI を貸す口(edge)。呼ばれるのは /api の下だけで、ほかのファイルはそのまま配られる
 await writeFile(join(dist, '_worker.js'), "export { default } from './edge/worker.js';\n");

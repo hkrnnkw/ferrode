@@ -79,7 +79,7 @@ export class Fault extends Error {
     this.code = code;
   }
 }
-export const faultOf = (e: unknown): Fault => (e instanceof Fault ? e : new Fault('failed'));
+export const toFault = (e: unknown): Fault => (e instanceof Fault ? e : new Fault('failed'));
 
 /** キーの頭の文字と、それを出す提供元。先にあるものから見る */
 const MARKS: [mark: string, service: string][] = [
@@ -90,18 +90,18 @@ const MARKS: [mark: string, service: string][] = [
   ['AQ.', 'google'],
 ];
 /** キーを出した提供元。見分けられなければ undefined */
-export const ownerOf = (key: string): string | undefined => MARKS.find(([mark]) => key.startsWith(mark))?.[1];
+export const findOwner = (key: string): string | undefined => MARKS.find(([mark]) => key.startsWith(mark))?.[1];
 /** 選んだ相手とは明らかに違う提供元のキーなら、そのしくじり。Other は中継のサーバーかもしれないので、問わない */
-export function strayOf({ service, key }: Link): Fault | null {
-  const owner = ownerOf(key);
+export function findStray({ service, key }: Link): Fault | null {
+  const owner = findOwner(key);
   if (!owner || !service || owner === service || service === 'other') return null;
   const [from, to] = [owner, service].map(s => SERVICES[s].name);
   return new Fault('rejected', `This looks like a key for ${from}, so it was not sent to ${to}`);
 }
 
-const wireOf = (l: Link): Wire => (Object.hasOwn(SERVICES, l.service) ? SERVICES[l.service].wire : 'chat');
+const getWire = (l: Link): Wire => (Object.hasOwn(SERVICES, l.service) ? SERVICES[l.service].wire : 'chat');
 /** 呼び先。キーを平文で外へ流さないように、https か、この端末の中だけにする */
-function addressOf({ service, base }: Link, path: string): string {
+function buildAddress({ service, base }: Link, path: string): string {
   const own = Object.hasOwn(SERVICES, service) ? SERVICES[service].base : '';
   const root = (own || base.trim()).replace(/\/+$/, '');
   const u = URL.parse(root);
@@ -109,12 +109,12 @@ function addressOf({ service, base }: Link, path: string): string {
     throw new Fault('address');
   return `${root}${path}`;
 }
-function headersOf(l: Link): Record<string, string> {
+function buildHeaders(l: Link): Record<string, string> {
   if (!l.key && SERVICES[l.service]?.open) return {}; // キーの要らないサーバーもある
   if (!/^[\x21-\x7e]+$/.test(l.key)) throw new Fault('rejected'); // 見出しに書けない文字
-  const stray = strayOf(l);
+  const stray = findStray(l);
   if (stray) throw stray;
-  return wireOf(l) === 'anthropic'
+  return getWire(l) === 'anthropic'
     ? {
         'x-api-key': l.key,
         'anthropic-version': '2026-10-21',
@@ -123,9 +123,9 @@ function headersOf(l: Link): Record<string, string> {
     : { authorization: `Bearer ${l.key}` };
 }
 async function call(l: Link, path: string, init: RequestInit): Promise<Response> {
-  const headers = { ...headersOf(l), ...init.headers };
+  const headers = { ...buildHeaders(l), ...init.headers };
   // 書かれた提供元とは別の所へ、キーや曲の文字を転送しない
-  const r = await fetch(addressOf(l, path), { ...init, headers, redirect: 'error' }).catch((e: unknown) => {
+  const r = await fetch(buildAddress(l, path), { ...init, headers, redirect: 'error' }).catch((e: unknown) => {
     throw init.signal?.aborted ? e : new Fault('unreachable');
   });
   if (r.ok) return r;
@@ -146,8 +146,8 @@ interface Raw {
   architecture?: { output_modalities?: string[] };
 }
 /** 使えるモデル */
-export async function models(l: Link, signal: AbortSignal): Promise<Listed[]> {
-  const r = await call(l, wireOf(l) === 'anthropic' ? '/models?limit=1000' : '/models', { signal });
+export async function fetchModels(l: Link, signal: AbortSignal): Promise<Listed[]> {
+  const r = await call(l, getWire(l) === 'anthropic' ? '/models?limit=1000' : '/models', { signal });
   const { data } = (await r.json()) as { data?: Raw[] };
   return (Array.isArray(data) ? data : []).flatMap(m => {
     if (typeof m.id !== 'string') return [];
@@ -171,7 +171,7 @@ class Lines {
   }
 }
 /** 流れてくる知らせ(Server-Sent Events)の中身 */
-async function* events(body: ReadableStream<Uint8Array<ArrayBuffer>>): AsyncGenerator<string> {
+async function* readEvents(body: ReadableStream<Uint8Array<ArrayBuffer>>): AsyncGenerator<string> {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
   const lines = new Lines();
   try {
@@ -198,7 +198,7 @@ interface Said {
   /** Workers AI だけの形。数字だけの文字は、数で届くことがある */
   response?: string | number | null;
 }
-function pieceOf(data: string, wire: Wire): Piece {
+function parsePiece(data: string, wire: Wire): Piece {
   if (data === '[DONE]') return { text: '', end: true };
   const d = JSON.parse(data) as Said;
   if (d.error) {
@@ -220,9 +220,9 @@ function pieceOf(data: string, wire: Wire): Piece {
 /** 流れてくる答えの、届いた分の文字を順に渡す */
 export async function* read(r: Response, wire: Wire): AsyncGenerator<string> {
   if (!r.body) throw new Fault('failed');
-  for await (const data of events(r.body)) {
+  for await (const data of readEvents(r.body)) {
     if (!data) continue;
-    const { text, end } = pieceOf(data, wire);
+    const { text, end } = parsePiece(data, wire);
     yield text;
     if (end) return;
   }
@@ -244,7 +244,7 @@ export async function gather(
 
 /** 頼んで、答えが届くたびに、その分の文字を渡す。most は答えの長さの上限で、Anthropic だけで効く */
 async function* answer(l: Link, prompt: string, signal: AbortSignal, most = 16_000): AsyncGenerator<string> {
-  const wire = wireOf(l);
+  const wire = getWire(l);
   const messages = [{ role: 'user', content: prompt }];
   const r = await call(l, wire === 'anthropic' ? '/messages' : '/chat/completions', {
     method: 'POST',
@@ -260,7 +260,7 @@ async function* answer(l: Link, prompt: string, signal: AbortSignal, most = 16_0
   yield* read(r, wire);
 }
 
-export const sampler =
+export const makeSampler =
   (l: Link): Sample =>
   (prompt, { signal, onText }) =>
     gather(answer(l, prompt, signal), onText);
@@ -270,6 +270,6 @@ export async function probe(l: Link, signal: AbortSignal): Promise<void> {
   try {
     for await (const t of answer(l, 'Reply with OK.', signal, 16)) if (t) return; // 料金がかかるので、短く
   } catch (e) {
-    if (faultOf(e).code !== 'long') throw e; // 考えるだけで上限に達しても、答えてはいる
+    if (toFault(e).code !== 'long') throw e; // 考えるだけで上限に達しても、答えてはいる
   }
 }

@@ -8,7 +8,7 @@ import { type Take, type Where, placeTake, splice } from './ask.ts';
 import { $, el } from './dom.ts';
 import type { Editor, Span } from './editor.ts';
 import type { Field } from './hints.ts';
-import { offsetIn, rectIn, select, selected, swap } from './inline.ts';
+import { findOffset, getRect, select, getSelected, swap } from './inline.ts';
 
 /** 差し替わる所。at はその文の終わり、from は変わる最初の行の頭で、そこから at までが was から now に替わる */
 export interface Change {
@@ -18,7 +18,7 @@ export interface Change {
   now: string;
 }
 /** src の中で、take を入れると変わる行。変わらなければ null */
-export function change(src: string, take: Pick<Take, 'name' | 'code'>, after: number | null = null): Change | null {
+export function makeChange(src: string, take: Pick<Take, 'name' | 'code'>, after: number | null = null): Change | null {
   const [from, at, put] = placeTake(src, take, { after });
   const old = src.slice(from, at);
   if (!old) return { from: at, at, was: '', now: put.replace(/^\n/, '') };
@@ -31,15 +31,15 @@ export function change(src: string, take: Pick<Take, 'name' | 'code'>, after: nu
   return { from: from + head, at, was: old.slice(head), now: b.slice(same).join('\n') };
 }
 
-const words = (s: string) => s.match(/\s+|[\p{L}\p{N}_.~-]+|[^\s\p{L}\p{N}]/gu) ?? [];
+const splitWords = (s: string) => s.match(/\s+|[\p{L}\p{N}_.~-]+|[^\s\p{L}\p{N}]/gu) ?? [];
 interface Part {
   text: string;
   fresh: boolean;
 }
 /** now を、was にもある所と、新しい所(fresh)に分ける */
 export function compareWords(was: string, now: string): Part[] {
-  const a = words(was).filter(w => w.trim());
-  const b = words(now);
+  const a = splitWords(was).filter(w => w.trim());
+  const b = splitWords(now);
   const solid = b.flatMap((w, j) => (w.trim() ? [j] : []));
   const same = Array.from({ length: a.length + 1 }, () => new Uint16Array(solid.length + 1));
   for (let i = a.length - 1; i >= 0; i--)
@@ -65,7 +65,7 @@ export function compareWords(was: string, now: string): Part[] {
 }
 
 /** 一行ずつの箱にする。途中まで寄せた文は案を丸ごと含んで長いので、割合と頭だけが見えるように一段に収める */
-function rowsOf(parts: Part[]): HTMLElement[] {
+function buildRows(parts: Part[]): HTMLElement[] {
   const rows: (HTMLElement | string)[][] = [[]];
   for (const { text, fresh } of parts)
     for (const s of text.split(/(?<=\n)/)) {
@@ -81,19 +81,19 @@ function rowsOf(parts: Part[]): HTMLElement[] {
 
 interface Hooks {
   /** main の文字 src の中での、差し込む場所 */
-  where: (src: string, where: Where) => Where;
+  adjustWhere: (src: string, where: Where) => Where;
   /** 鳴っている曲の文字 */
-  base: () => string;
+  getBase: () => string;
   /** 入力欄より先にキーを受け取る。使ったら true */
-  key: (e: KeyboardEvent) => boolean;
+  handleKey: (e: KeyboardEvent) => boolean;
   /** 書き直した文を鳴らす。鳴らせなければ、その理由を返す */
   edit: (code: string) => string | null;
   /** 残せるかどうか(stuck)が変わったかもしれない */
-  checked: () => void;
+  onCheck: () => void;
   /** 書き始めた */
-  began: () => void;
+  onBegin: () => void;
   /** 書き終えた */
-  edited: () => void;
+  onEdit: () => void;
   /** 書きかけのまま、Ctrl+Enter で残す */
   keep: () => void;
   say: (text: string) => void;
@@ -160,7 +160,7 @@ export class Draft {
     line.setAttribute('aria-label', 'Edit this before you keep it');
     // 押した所にカーソルが入ってから広げる
     line.addEventListener('focus', () => {
-      this.hooks.began();
+      this.hooks.onBegin();
       setTimeout(() => this.widen());
     });
     line.addEventListener('input', e => {
@@ -176,14 +176,14 @@ export class Draft {
       this.flush();
       if (this.hand && !this.hand.fault) {
         this.hand = null;
-        this.hooks.edited();
+        this.hooks.onEdit();
       }
       this.place();
     });
     line.addEventListener('keydown', e => {
       this.widen(); // 押した直後に打たれても、広げてから受け取る
       if (e.isComposing) return;
-      if (this.hooks.key(e)) {
+      if (this.hooks.handleKey(e)) {
         e.preventDefault();
         e.stopPropagation();
       } else if (e.key === 'Escape') {
@@ -215,7 +215,7 @@ export class Draft {
     this.editing = false;
     hand.code = this.shown?.take.code ?? '';
     this.line.classList.toggle('bad', !!hand.fault);
-    this.hooks.checked();
+    this.hooks.onCheck();
     if (hand.fault) this.hooks.say(hand.fault);
   }
   /** 書きかけを捨てて、いま鳴っている文に戻す */
@@ -225,7 +225,7 @@ export class Draft {
     this.line.classList.remove('bad');
     delete this.line.dataset.was;
     this.place();
-    this.hooks.checked();
+    this.hooks.onCheck();
   }
   /** 書いている途中か。鳴らせない書きかけを残して離れている間も含む */
   get writing(): boolean {
@@ -240,7 +240,7 @@ export class Draft {
     const { line, shown, head } = this;
     if (this.whole || !shown || !this.focused) return;
     const end = line.textContent.length;
-    const [from, to] = selected(line) ?? [end, end];
+    const [from, to] = getSelected(line) ?? [end, end];
     this.whole = true;
     this.fill();
     select(line, [Math.max(0, from + head), Math.max(0, to + head)]);
@@ -250,7 +250,7 @@ export class Draft {
     const { shown } = this;
     if (!shown) return;
     const src = this.editor.read('main');
-    const [from, at] = placeTake(src, shown.take, this.hooks.where(src, { after: shown.where.after }));
+    const [from, at] = placeTake(src, shown.take, this.hooks.adjustWhere(src, { after: shown.where.after }));
     const parts = compareWords(src.slice(from, at), shown.take.code);
     this.line.replaceChildren(...parts.map(p => (p.fresh ? el('mark', '', p.text) : p.text)));
   }
@@ -260,7 +260,7 @@ export class Draft {
   }
   /** 曲の中に、この文が入ったときの文字。shift は、その中で文が始まる位置 */
   private get filled(): { text: string; shift: number } {
-    const src = this.hooks.base();
+    const src = this.hooks.getBase();
     if (!this.shown) return { text: src, shift: 0 };
     const { take, where } = this.shown;
     const code = this.whole ? this.line.textContent : take.code;
@@ -270,29 +270,29 @@ export class Draft {
   /** 説明と候補を出すための、下書きの見え方。位置は、曲の中に入ったものとして数える */
   get field(): Field {
     const { line } = this;
-    const from = () => this.filled.shift + this.head;
-    const filled = () => this.filled;
+    const getStart = () => this.filled.shift + this.head;
+    const getFilled = () => this.filled;
     return {
       area: line,
       get text() {
-        return filled().text;
+        return getFilled().text;
       },
       get sel(): Span {
-        const d = from();
-        const [a, b] = selected(line) ?? [0, 0];
+        const d = getStart();
+        const [a, b] = getSelected(line) ?? [0, 0];
         return [a + d, b + d];
       },
-      offsetAt: (x, y) => {
-        const i = offsetIn(line, x, y);
-        return i === null ? null : i + from();
+      getOffsetAt: (x, y) => {
+        const i = findOffset(line, x, y);
+        return i === null ? null : i + getStart();
       },
-      rectOf: (a, b, pos = a) => {
-        const d = from();
+      getRect: (a, b, pos = a) => {
+        const d = getStart();
         const n = line.textContent.length;
-        return pos < d || pos > d + n ? null : rectIn(line, Math.max(0, a - d), Math.min(n, b - d), pos - d);
+        return pos < d || pos > d + n ? null : getRect(line, Math.max(0, a - d), Math.min(n, b - d), pos - d);
       },
       replace: (a, b, text, [c, d]) => {
-        const k = from();
+        const k = getStart();
         swap(line, a - k, b - k, text, [c - k, d - k]);
       },
     };
@@ -318,7 +318,7 @@ export class Draft {
   look(name: string, where: Where = {}): void {
     if (this.editor.path !== 'main') return;
     const src = this.editor.text;
-    const { after } = this.hooks.where(src, where);
+    const { after } = this.hooks.adjustWhere(src, where);
     const [from, to] = placeTake(src, { name, code: '' }, { after });
     this.editor.look(from, to);
   }
@@ -334,7 +334,7 @@ export class Draft {
   place(): Change | null {
     const { box, editor, shown } = this;
     const src = shown && editor.read('main');
-    const c = shown && src !== null ? this.seen(src, shown) : null;
+    const c = shown && src !== null ? this.findSeen(src, shown) : null;
     box.classList.toggle('on', !!c);
     const here = editor.path === 'main';
     editor.mark('old', c && here ? [[c.from, c.at]] : []);
@@ -352,9 +352,9 @@ export class Draft {
       if (shown && this.line.textContent !== shown.take.code) this.fill();
     } else if (this.line.textContent !== c.now || this.line.dataset.was !== c.was) {
       this.line.dataset.was = c.was;
-      this.line.replaceChildren(...rowsOf(compareWords(c.was, c.now)));
+      this.line.replaceChildren(...buildRows(compareWords(c.was, c.now)));
     }
-    const top = here ? editor.footOf(c.at) : 0;
+    const top = here ? editor.getFoot(c.at) : 0;
     box.style.top = `${top}px`;
     // 書いている間に移すと焦点が外れるので、その場に留める
     if (here && this.focused) {
@@ -370,9 +370,9 @@ export class Draft {
     return document.activeElement === this.line;
   }
   /** 差し替わる所。書いている途中で元の文と同じになっても、しまわずに待つ */
-  private seen(src: string, { take, where }: Shown): Change | null {
-    const { after } = this.hooks.where(src, where);
-    const c = change(src, take, after);
+  private findSeen(src: string, { take, where }: Shown): Change | null {
+    const { after } = this.hooks.adjustWhere(src, where);
+    const c = makeChange(src, take, after);
     if (c || !this.focused) return c;
     const [from, at] = placeTake(src, take, { after });
     return { from: at, at, was: src.slice(from, at), now: take.code };

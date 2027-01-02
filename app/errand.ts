@@ -1,15 +1,15 @@
 // AI への使い。一度の頼みにつき一つ作る。流れてくる答えから案を拾って順に渡し、終わり方を見分ける。画面のことは知らない。
 
-import { type Checked, type Order, type Take, TAKES, prompt, readTakes } from './ask.ts';
-import { type Sample, faultOf } from './service.ts';
+import { type Checked, type Order, type Take, TAKES, buildPrompt, readTakes } from './ask.ts';
+import { type Sample, toFault } from './service.ts';
 
 /** 頼みを渡して、答えの文字を受け取る口。文面は、受け取った側が組み立てる */
 export type Ask = (order: Order, options: Parameters<Sample>[1]) => ReturnType<Sample>;
 /** 文面を受け取る AI を、頼みを渡せる口にする */
-export const asking =
+export const makeAsk =
   (sample: Sample): Ask =>
   (order, options) =>
-    sample(prompt(order), options);
+    sample(buildPrompt(order), options);
 
 /** 終わり方。lost は、もう頼めない */
 export type Outcome = { kind: 'done' } | { kind: 'lost' | 'failed'; why: string };
@@ -18,7 +18,7 @@ interface Hands {
   /** 曲の中で確かめる。使えない案なら null */
   check: (take: Omit<Take, 'name'>) => Checked | null;
   /** もう置く所がないか */
-  full: () => boolean;
+  isFull: () => boolean;
   /** 案を一つ受け取る。前の案を置き終えてから呼ぶ */
   place: (take: Checked) => Promise<void>;
 }
@@ -36,7 +36,7 @@ export class Errand {
   }
 
   /** 頼んで、終わるまで待つ。途中で止めたら null */
-  async run(ask: Ask, order: Order, { check, full, place }: Hands): Promise<Outcome | null> {
+  async run(ask: Ask, order: Order, { check, isFull, place }: Hands): Promise<Outcome | null> {
     /** もう調べた案の数だけ並ぶ */
     const read: unknown[] = [];
     /** 案を置く仕事。前のものが終わってから次を始める */
@@ -45,7 +45,7 @@ export class Errand {
     const take = (text: string, done: boolean) => {
       if (!this.live) return;
       for (const raw of readTakes(text, done).slice(read.length)) {
-        if (full()) break;
+        if (isFull()) break;
         read.push(raw);
         const t = check(raw);
         if (!t || seen.has(t.key) || seen.size >= TAKES) continue;
@@ -63,7 +63,7 @@ export class Errand {
       return this.live ? { kind: 'done' } : null;
     } catch (e) {
       if (!this.live) return null;
-      const { code, message } = faultOf(e);
+      const { code, message } = toFault(e);
       return { kind: code === 'rejected' ? 'lost' : 'failed', why: message };
     } finally {
       this.over = true;

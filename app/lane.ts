@@ -2,8 +2,8 @@
 // 上半分は、複製と削除のための文字の書き換え。下半分は、メニューの開け閉め。
 
 import { parse, split } from '../src/lang/parser.ts';
-import { ofType } from '../src/lang/syntax.ts';
-import { $, closest, el } from './dom.ts';
+import { filterByType } from '../src/lang/syntax.ts';
+import { $, findClosest, el } from './dom.ts';
 import type { Change } from './files.ts';
 import { type Icon, ICONS } from './icons.ts';
 
@@ -16,16 +16,16 @@ interface Head {
   from: number;
   end: number;
 }
-const heads = (src: string): Head[] =>
+const listHeads = (src: string): Head[] =>
   split(src).flatMap(({ from, end }) => {
     const m = /^([-!]?[ \t]*)([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/u.exec(src.slice(from, end));
     return m ? [{ name: m[2], nameFrom: from + m[1].length, from, end }] : [];
   });
 /** 文字の中の、トラックの名前 */
-export const tracksIn = (src: string): string[] => heads(src).map(h => h.name);
+export const listTracks = (src: string): string[] => listHeads(src).map(h => h.name);
 
 /** 複製に付ける名前。kick なら kick2、kick2 なら kick3。埋まっていれば、その次 */
-export function copyName(name: string, taken: ReadonlySet<string>): string {
+export function makeCopyName(name: string, taken: ReadonlySet<string>): string {
   const [, stem, digits] = /^(.*?)(\d{0,3})$/su.exec(name) ?? ['', name, ''];
   for (let i = Number(digits || 1) + 1; ; i++) if (!taken.has(stem + i)) return stem + i;
 }
@@ -43,10 +43,10 @@ function gather(src: string, list: Change[]): Change {
 
 /** トラックのすぐ下に、名前だけを変えた写しを足す。元の名前がある場面には、写しも同じように入れる */
 export function duplicate(src: string, name: string, copy: string): Change | null {
-  const h = heads(src).find(x => x.name === name);
+  const h = listHeads(src).find(x => x.name === name);
   if (!h) return null;
   const line = src.slice(h.from, h.nameFrom) + copy + src.slice(h.nameFrom + name.length, h.end);
-  const scenes = ofType(parse(src).statements, 'scene')
+  const scenes = filterByType(parse(src).statements, 'scene')
     .flatMap(s => s.items)
     .filter(x => x.v === name)
     .map((x): Change => [x.to, x.to, ` ${x.neg ? '-' : ''}${copy}`]);
@@ -55,19 +55,19 @@ export function duplicate(src: string, name: string, copy: string): Change | nul
 
 /** トラックの文を消す。残すと誤りになる、場面の中の名前と、ほかのトラックの duck も外す */
 export function remove(src: string, name: string): Change | null {
-  const same = heads(src).filter(x => x.name === name);
+  const same = listHeads(src).filter(x => x.name === name);
   if (!same.length) return null;
   const line = cutLine(src, same[0]);
   if (same.length > 1) return line; // 同じ名前の文がまだ残る
   const { statements } = parse(src);
-  const scenes = ofType(statements, 'scene')
+  const scenes = filterByType(statements, 'scene')
     .flatMap(s => s.items)
     .filter(x => x.v === name)
     .map((x): Change => {
       const before = /[ \t]*(?:-\s*)?$/.exec(src.slice(0, x.from))?.[0] ?? '';
       return [x.from - before.length, x.to, ''];
     });
-  const ducks = ofType(statements, 'track')
+  const ducks = filterByType(statements, 'track')
     .filter(t => t.name !== name)
     .flatMap(t => t.stages.map(s => ({ s, before: src.slice(t.from, s.from) })))
     .filter(({ s }) => s.name === 'duck' && s.args[0]?.k === 'word' && s.args[0].v === name)
@@ -102,7 +102,7 @@ export class LaneMenu {
   private readonly box = $('deeds');
   /** 開いたトラック */
   private name = '';
-  constructor(press: (name: string, deed: Deed) => void, chopped: () => string | null) {
+  constructor(press: (name: string, deed: Deed) => void, getChopped: () => string | null) {
     const { box } = this;
     const items = DEEDS.map(([deed, icon, text, title]) => {
       const b = el('button', deed, text);
@@ -118,7 +118,7 @@ export class LaneMenu {
     });
     box.append(...items);
     $('lanes').addEventListener('click', e => {
-      const b = closest(e, '.more');
+      const b = findClosest(e, '.more');
       if (!b) return;
       e.preventDefault(); // ブラウザに任せると、別のトラックへ移らずに閉じ、置く前の場所に一瞬出る
       const name = b.closest('li')?.dataset.name ?? '';
@@ -127,7 +127,7 @@ export class LaneMenu {
       if (again) return;
       this.name = name;
       b.focus({ preventScroll: true }); // 閉じたときに、焦点が戻る所
-      items[0].setAttribute('aria-checked', String(chopped() === name));
+      items[0].setAttribute('aria-checked', String(getChopped() === name));
       box.showPopover();
       this.place(b);
       items[0].focus({ preventScroll: true });

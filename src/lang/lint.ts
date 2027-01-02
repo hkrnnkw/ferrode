@@ -19,7 +19,7 @@ import {
   type Statement,
   type TrackSt,
   type Word,
-  ofType,
+  filterByType,
 } from './syntax.ts';
 
 export interface Warning {
@@ -36,32 +36,32 @@ type Leaf = Extract<Node, { k: 'rest' | 'hit' | 'num' | 'note' | 'word' | 'signa
 const BARS = 16; // 鳴るかどうかを確かめる小節数
 
 /** 並びの中の葉(数・音名・x・音色名)を集める。くり返しの回数などの数は含めない */
-export function leaves(n: Arg | undefined, out: Leaf[] = []): Leaf[] {
+export function collectLeaves(n: Arg | undefined, out: Leaf[] = []): Leaf[] {
   if (!n || n.k === 'chain' || n.k === 'part') return out;
-  if (n.k === 'seq') for (const i of n.items) leaves(i.node, out);
-  else if (n.k === 'stack') for (const i of n.items) leaves(i, out);
-  else if ('body' in n) leaves(n.body, out);
-  else if ('node' in n) leaves(n.node, out);
+  if (n.k === 'seq') for (const i of n.items) collectLeaves(i.node, out);
+  else if (n.k === 'stack') for (const i of n.items) collectLeaves(i, out);
+  else if ('body' in n) collectLeaves(n.body, out);
+  else if ('node' in n) collectLeaves(n.node, out);
   else out.push(n);
   return out;
 }
 
 /** 動かない一つの数なら、その値 */
-const fixed = (n: Arg | undefined): number | undefined =>
-  n?.k === 'num' ? n.v : n?.k === 'seq' && n.items.length === 1 ? fixed(n.items[0].node) : undefined;
+const getFixed = (n: Arg | undefined): number | undefined =>
+  n?.k === 'num' ? n.v : n?.k === 'seq' && n.items.length === 1 ? getFixed(n.items[0].node) : undefined;
 
 /** 変換と、いくつの ( ) の中にあるか */
 type Nested = [Stage, depth: number];
 /** 入れ子の変換も含めて、書かれた順に [変換, 深さ] を並べる。中の変換は、それを含む変換より先に来る */
-function flat(stages: Stage[], depth = 0, out: Nested[] = []): Nested[] {
+function flattenStages(stages: Stage[], depth = 0, out: Nested[] = []): Nested[] {
   for (const s of stages) {
-    for (const a of s.args) if (a.k === 'chain') flat(a.stages, depth + 1, out);
+    for (const a of s.args) if (a.k === 'chain') flattenStages(a.stages, depth + 1, out);
     out.push([s, depth]);
   }
   return out;
 }
 
-const kindOf = (name: string, pg: Program) =>
+const getKind = (name: string, pg: Program) =>
   Object.hasOwn(STAGES, name)
     ? 'stage'
     : pg.params.has(name)
@@ -73,17 +73,19 @@ const kindOf = (name: string, pg: Program) =>
           : null;
 
 /** トラックが鳴らしうる音色の名前 */
-export function soundsOf(st: TrackSt | OtherPart, pg: Program): Set<string> {
-  const top = st.stages.findLastIndex(s => kindOf(s.name, pg) === 'synth');
+export function collectSounds(st: TrackSt | OtherPart, pg: Program): Set<string> {
+  const top = st.stages.findLastIndex(s => getKind(s.name, pg) === 'synth');
   const out = new Set(
-    st.stages.slice(Math.max(0, top)).flatMap(s => s.args.flatMap(a => (a.k === 'part' ? [...soundsOf(a, pg)] : []))),
+    st.stages
+      .slice(Math.max(0, top))
+      .flatMap(s => s.args.flatMap(a => (a.k === 'part' ? [...collectSounds(a, pg)] : []))),
   );
-  for (const n of flat(st.stages.slice(Math.max(0, top)))
-    .filter(([s]) => kindOf(s.name, pg) === 'synth')
+  for (const n of flattenStages(st.stages.slice(Math.max(0, top)))
+    .filter(([s]) => getKind(s.name, pg) === 'synth')
     .map(([s]) => s.name))
     out.add(n);
   if (top < 0)
-    for (const l of leaves(st.head))
+    for (const l of collectLeaves(st.head))
       if (l.k === 'word') out.add(l.v);
       else if (l.k !== 'rest') out.add('pluck');
   return out;
@@ -119,12 +121,12 @@ export function usesPitch(def: Def): boolean {
 }
 
 /** 解決前の式に出てくる名前 */
-export function namesIn(e: RawExpr, out = new Set<string>()): Set<string> {
+export function collectNames(e: RawExpr, out = new Set<string>()): Set<string> {
   if (e.op === 'name' || e.op === 'call') out.add(e.v);
   if (e.op === 'let') {
-    for (const b of e.binds) namesIn(b.expr, out);
-    namesIn(e.body, out);
-  } else if ('args' in e) for (const a of e.args) namesIn(a, out);
+    for (const b of e.binds) collectNames(b.expr, out);
+    collectNames(e.body, out);
+  } else if ('args' in e) for (const a of e.args) collectNames(a, out);
   return out;
 }
 
@@ -170,7 +172,7 @@ const isDef = (s: Statement): s is DefSt => s.type === 'synth' || s.type === 'fn
 function lintDefs(statements: Statement[], warn: Warn, used: Set<string>): void {
   for (const st of statements)
     if (isDef(st)) {
-      const names = namesIn(st.body);
+      const names = collectNames(st.body);
       for (const p of st.params)
         if (!names.has(p.name)) warn(`The argument ${p.name} is never used in the expression`, p.from, p.to);
       for (const b of st.body.op === 'let' ? st.body.binds : [])
@@ -185,16 +187,16 @@ function lintImports(statements: Statement[], warn: Warn, used: Set<string>): vo
   const own = new Set(statements.filter(isDef).map(s => `${s.type} ${s.name}`));
   for (const st of statements)
     if (st.type === 'import' && st.gives?.length) {
-      const live = (g: Given) => used.has(`${g.kind} ${g.name}`) && !own.has(`${g.kind} ${g.name}`);
+      const isLive = (g: Given) => used.has(`${g.kind} ${g.name}`) && !own.has(`${g.kind} ${g.name}`);
       const given = Map.groupBy(st.gives, g => g.name);
-      if (!st.gives.some(live)) {
+      if (!st.gives.some(isLive)) {
         warn(`Nothing from ${st.path} is used in this file`, st.from, st.pathTo);
         continue;
       }
       if (st.names)
         for (const n of st.names) {
           const mine = given.get(n.v) ?? [];
-          if (!mine.some(live))
+          if (!mine.some(isLive))
             warn(
               mine.some(g => own.has(`${g.kind} ${g.name}`))
                 ? `"${n.v}" is also defined in this file, so the one from ${st.path} is not used`
@@ -207,7 +209,7 @@ function lintImports(statements: Statement[], warn: Warn, used: Set<string>): vo
 }
 /** 同じものを二度書いたとき、先のほうは使われない */
 function lintTwice(statements: Statement[], warn: Warn): void {
-  const label = (s: Statement) => {
+  const getLabel = (s: Statement) => {
     switch (s.type) {
       case 'set':
         return s.key;
@@ -222,7 +224,7 @@ function lintTwice(statements: Statement[], warn: Warn): void {
   };
   const last = new Map<string, Statement>();
   for (const s of statements) {
-    const k = label(s);
+    const k = getLabel(s);
     if (k) {
       const was = last.get(k);
       if (was)
@@ -250,9 +252,9 @@ export function lintModule({ statements, errors }: Pick<Module, 'statements' | '
 export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
   const out: Warning[] = [];
   const warn: Warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
-  const of = <T extends Statement['type']>(t: T) => ofType(statements, t);
+  const pickType = <T extends Statement['type']>(t: T) => filterByType(statements, t);
   const clean = !errors.length;
-  const tracks = of('track').filter(t => pg.tracks.get(t.name)?.stale === false);
+  const tracks = pickType('track').filter(t => pg.tracks.get(t.name)?.stale === false);
   const used = new Set<string>();
 
   const pool = new Pool(tracks.length);
@@ -262,9 +264,9 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
   lintDefs(statements, warn, used);
 
   /* 場面と曲 */
-  const song = of('song').at(-1);
+  const song = pickType('song').at(-1);
   const played = new Set(song?.body.items.flatMap(i => (i.node.k === 'word' ? i.node.v : [])));
-  for (const st of of('scene')) {
+  for (const st of pickType('scene')) {
     if (!song) warn('There is no song line, so scenes are not used (every track plays)', st.from, st.nameTo);
     else if (!played.has(st.name))
       warn(`song does not include "${st.name}", so this scene is not used`, st.nameFrom, st.nameTo);
@@ -289,9 +291,9 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
   if (clean) {
     lintImports(statements, warn, used);
     for (const t of ['synth', 'fn', 'fx'] as const)
-      for (const st of of(t))
+      for (const st of pickType(t))
         if (!used.has(`${t} ${st.name}`)) warn(`${t} ${st.name} is not used anywhere`, st.nameFrom, st.nameTo);
-    for (const st of of('set'))
+    for (const st of pickType('set'))
       if ((st.key === 'echo' || st.key === 'room') && !used.has(`param ${st.key}`))
         warn(
           `No track sends to it with | ${st.key} 0.3, so this setting has no effect`,
@@ -311,17 +313,17 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
 }
 
 /** 決まった値のせいで、効かないか鳴らない変換なら、その説明 */
-function pointless(s: Stage): Vain | null {
-  const value = fixed(s.args[0]);
+function explainPointless(s: Stage): Vain | null {
+  const value = getFixed(s.args[0]);
   const said = value !== undefined && Object.hasOwn(CONSTANT, s.name) && CONSTANT[s.name](value);
   if (!said) return null;
   return typeof said === 'string' ? { text: said, silent: false } : said;
 }
 /** この行が使っている音色・fx・パラメータを used に加える */
 function markUsed(head: Arg, stages: Stage[], pg: Program, used: Set<string>): void {
-  for (const l of leaves(head)) if (l.k === 'word') used.add(`synth ${l.v}`);
-  for (const [s] of flat(stages)) {
-    used.add(`${kindOf(s.name, pg)} ${s.name}`);
+  for (const l of collectLeaves(head)) if (l.k === 'word') used.add(`synth ${l.v}`);
+  for (const [s] of flattenStages(stages)) {
+    used.add(`${getKind(s.name, pg)} ${s.name}`);
     for (const a of s.args) if (a.k === 'part') markUsed(a.head, a.stages, pg, used); // toward の、もう一つの並び
   }
 }
@@ -329,7 +331,7 @@ function markUsed(head: Arg, stages: Stage[], pg: Program, used: Set<string>): v
 /** 変換の最初の引数にある数のうち、効かないもの */
 function lintNumbers(s: Stage, warn: Warn): void {
   const range = Object.hasOwn(RANGE, s.name) ? RANGE[s.name] : null;
-  for (const l of leaves(s.args[0])) {
+  for (const l of collectLeaves(s.args[0])) {
     if (l.k !== 'num') continue;
     if (range && (l.v < range[0] || l.v > range[1])) {
       const [lo, hi] = range;
@@ -346,14 +348,14 @@ function lintNumbers(s: Stage, warn: Warn): void {
 }
 /** chop の断片の番号 */
 function lintChop(s: Stage, warn: Warn): void {
-  const value = fixed(s.args[0]);
+  const value = getFixed(s.args[0]);
   if (value === undefined) return;
   const inner = s.args[1];
   const n = Math.round(value);
   const order = inner?.k === 'seq' ? inner.items : [];
   if (order.length === n && order.every((o, i) => o.w === 1 && o.node.k === 'num' && o.node.v === i))
     warn(`Playing the slices in their own order ${NOTHING}`, s.from, s.to);
-  for (const l of leaves(inner))
+  for (const l of collectLeaves(inner))
     if (l.k === 'num' && (l.v < 0 || l.v >= n))
       warn(
         `chop ${n} has slices 0 to ${n - 1}. ${l.v} wraps around to ${((Math.round(l.v) % n) + n) % n}`,
@@ -364,12 +366,12 @@ function lintChop(s: Stage, warn: Warn): void {
 /** 変換一つだけを見て分かること */
 function lintStage(s: Stage, pg: Program, warn: Warn): void {
   const inner = s.args[1];
-  const said = pointless(s);
+  const said = explainPointless(s);
   if (said) warn(said.text, s.from, s.to);
-  if (kindOf(s.name, pg) === 'fx' && fixed(s.args[0]) === 0)
+  if (getKind(s.name, pg) === 'fx' && getFixed(s.args[0]) === 0)
     warn('The mix is 0, so the fx cannot be heard', s.from, s.to);
-  if (s.name === 'send' && fixed(inner) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
-  if (s.name === 'duck' && fixed(inner) === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
+  if (s.name === 'send' && getFixed(inner) === 0) warn('The amount is 0, so nothing reaches the bus', s.from, s.to);
+  if (s.name === 'duck' && getFixed(inner) === 0) warn(`A depth of 0 ${NOTHING}`, s.from, s.to);
   if ((s.name === 'every' || s.name === 'maybe') && inner?.k === 'chain' && inner.stages.length === 0)
     warn('There is no transform inside ( ), so nothing changes', s.from, s.to);
   lintNumbers(s, warn);
@@ -388,9 +390,9 @@ function lintStage(s: Stage, pg: Program, warn: Warn): void {
 /** パラメータを決めている所。書いた場所がなければ、jux が決めている */
 type Setter = { name: string; d: number; by: string; from?: number; to?: number };
 /** top は、鳴る音色を決めている変換の番号。それより前の音色の引数は数えない */
-const settersOf = (all: Nested[], top: number, pg: Program): Setter[] =>
+const collectSetters = (all: Nested[], top: number, pg: Program): Setter[] =>
   all.flatMap(([s, d], i): Setter[] => {
-    const kind = kindOf(s.name, pg);
+    const kind = getKind(s.name, pg);
     if (kind === 'param') return [{ name: s.name, d, by: s.name, from: s.from, to: s.to }];
     if (s.name === 'jux') return [{ name: 'pan', d, by: 'jux' }];
     return kind === 'synth' && i >= top
@@ -399,7 +401,7 @@ const settersOf = (all: Nested[], top: number, pg: Program): Setter[] =>
           d,
           by: `${s.name} ${a.name}=`,
           from: a.from,
-          to: a.node.to ?? leaves(a.node).at(-1)?.to ?? a.to,
+          to: a.node.to ?? collectLeaves(a.node).at(-1)?.to ?? a.to,
         }))
       : [];
   });
@@ -408,10 +410,10 @@ const settersOf = (all: Nested[], top: number, pg: Program): Setter[] =>
 function lintReplaced(st: TrackSt, all: Nested[], top: number, pg: Program, warn: Warn): void {
   if (top < 0) return;
   const by = all[top][0].name;
-  for (const w of leaves(st.head))
+  for (const w of collectLeaves(st.head))
     if (w.k === 'word') warn(`Replaced by | ${by} later in the line, so ${w.v} never plays`, w.from, w.to);
   for (const [s] of all.slice(0, top))
-    if (kindOf(s.name, pg) === 'synth')
+    if (getKind(s.name, pg) === 'synth')
       warn(`Replaced by | ${by} later in the line, so ${s.name} never plays`, s.from, s.nameTo);
 }
 /** 後ろの指定に上書きされて、効かないパラメータ */
@@ -430,7 +432,7 @@ function lintOverridden(sets: Setter[], warn: Warn): void {
 }
 /** 選んだ音色では効かないもの */
 function lintUnheard(st: TrackSt, all: Nested[], sets: Setter[], pg: Program, warn: Warn): void {
-  const sounds = [...soundsOf(st, pg)];
+  const sounds = [...collectSounds(st, pg)];
   const defs = sounds.flatMap(n => pg.synths.get(n) ?? []);
   const list = sounds.join(', ');
   const own = [...new Set(defs.flatMap(d => d.params.map(p => p.name)))];
@@ -452,7 +454,7 @@ function lintUnheard(st: TrackSt, all: Nested[], sets: Setter[], pg: Program, wa
         s.from,
         s.to,
       );
-  const pitches = leaves(st.head).flatMap(l => (l.k === 'num' || l.k === 'note' ? l : []));
+  const pitches = collectLeaves(st.head).flatMap(l => (l.k === 'num' || l.k === 'note' ? l : []));
   if (new Set(pitches.map(l => `${l.k}${l.v}`)).size > 1)
     warn(
       `${list} ignores pitch, so every number sounds the same. Write "." for a rest`,
@@ -462,20 +464,20 @@ function lintUnheard(st: TrackSt, all: Nested[], sets: Setter[], pg: Program, wa
 }
 
 /** 鳴るかどうかが、くり返すたびに変わる並びか */
-const chance = (n: Node): boolean =>
+const hasChance = (n: Node): boolean =>
   n.k === 'prob' ||
   n.k === 'pick' ||
-  ('body' in n && chance(n.body)) ||
-  ('node' in n && chance(n.node)) ||
-  (n.k === 'seq' && n.items.some(i => chance(i.node))) ||
-  (n.k === 'stack' && n.items.some(chance));
+  ('body' in n && hasChance(n.body)) ||
+  ('node' in n && hasChance(n.node)) ||
+  (n.k === 'seq' && n.items.some(i => hasChance(i.node))) ||
+  (n.k === 'stack' && n.items.some(hasChance));
 /** 一度も鳴らないトラック */
 function lintSilent(st: TrackSt, all: Nested[], track: Track, warn: Warn): void {
   const nameTo = st.nameFrom + st.name.length;
-  if (all.some(([s]) => pointless(s)?.silent)) return; // もう知らせた
-  if (!leaves(st.head).length)
+  if (all.some(([s]) => explainPointless(s)?.silent)) return; // もう知らせた
+  if (!collectLeaves(st.head).length)
     return warn('No pattern, so nothing plays. Write x..x or 0 2 4 after the ":"', st.nameFrom, nameTo);
-  if (chance(st.head) || all.some(([s]) => s.name === 'prob')) return; // たまにしか鳴らないのは意図どおり
+  if (hasChance(st.head) || all.some(([s]) => s.name === 'prob')) return; // たまにしか鳴らないのは意図どおり
   for (let c = 0; c < BARS; c++) if (weigh(track, F(c)).notes) return;
   warn(`Never plays once in ${BARS} bars`, st.nameFrom, nameTo);
 }
@@ -483,12 +485,12 @@ function lintSilent(st: TrackSt, all: Nested[], track: Track, warn: Warn): void 
 function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): void {
   const track = pg.tracks.get(st.name);
   if (!track) return;
-  const all = flat(st.stages);
+  const all = flattenStages(st.stages);
   markUsed(st.head, st.stages, pg, used);
   for (const [s] of all) lintStage(s, pg, warn);
   if (track.bus) return;
-  const top = all.findLastIndex(([s, d]) => d === 0 && kindOf(s.name, pg) === 'synth');
-  const sets = settersOf(all, top, pg);
+  const top = all.findLastIndex(([s, d]) => d === 0 && getKind(s.name, pg) === 'synth');
+  const sets = collectSetters(all, top, pg);
   lintReplaced(st, all, top, pg, warn);
   lintOverridden(sets, warn);
   lintUnheard(st, all, sets, pg, warn);

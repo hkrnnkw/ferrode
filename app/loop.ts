@@ -7,18 +7,18 @@ import { ICONS } from './icons.ts';
 export const LENGTHS = [1, 2, 4, 8];
 
 /** 小節 bar を含む n 小節のまとまり。4 なら 1-4、5-8 のように、曲の区切りにそろえる */
-export const block = (bar: number, n: number): Range => {
+export const makeBlock = (bar: number, n: number): Range => {
   const a = Math.floor(bar / n) * n;
   return [a, a + n];
 };
 
 interface Hooks {
   /** いまの小節 */
-  here: () => number;
+  getHere: () => number;
   /** 画面の横位置にある小節 */
-  barAt: (x: number) => number;
+  getBarAt: (x: number) => number;
   /** 選び直したとき。外したら null */
-  change: (range: Range | null) => void;
+  onChange: (range: Range | null) => void;
 }
 
 export class Loop {
@@ -35,7 +35,7 @@ export class Loop {
   constructor(box: HTMLElement, ruler: HTMLElement, hooks: Hooks) {
     this.box = box;
     this.hooks = hooks;
-    const { here, barAt } = hooks;
+    const { getHere, getBarAt } = hooks;
     const on = document.createElement('button');
     on.className = 'again';
     on.innerHTML = ICONS.loop;
@@ -49,7 +49,7 @@ export class Loop {
         b.value = b.textContent = String(n);
         b.title = n === 1 ? 'Loop 1 bar' : `Loop ${n} bars`;
         b.setAttribute('aria-label', b.title);
-        b.onclick = () => this.set(block(this.range?.[0] ?? here(), n));
+        b.onclick = () => this.set(makeBlock(this.range?.[0] ?? getHere(), n));
         return b;
       }),
     );
@@ -57,7 +57,7 @@ export class Loop {
     ruler.addEventListener('pointerdown', e => {
       if (e.button) return;
       ruler.setPointerCapture(e.pointerId);
-      this.from = barAt(e.clientX);
+      this.from = getBarAt(e.clientX);
       this.was = this.range;
       this.drag(e);
     });
@@ -79,7 +79,7 @@ export class Loop {
 
   /** 引いている途中は見た目だけ。離した所で決まる */
   private drag(e: PointerEvent): void {
-    const c = this.hooks.barAt(e.clientX);
+    const c = this.hooks.getBarAt(e.clientX);
     const from = this.from ?? c;
     this.draft = [Math.min(from, c), Math.max(from, c) + 1];
   }
@@ -89,13 +89,13 @@ export class Loop {
   }
 
   toggle(): void {
-    this.set(this.range ? null : block(this.hooks.here(), this.size));
+    this.set(this.range ? null : makeBlock(this.hooks.getHere(), this.size));
   }
   set(range: Range | null): void {
     this.range = range;
     if (range && LENGTHS.includes(range[1] - range[0])) this.size = range[1] - range[0];
     this.show();
-    this.hooks.change(range);
+    this.hooks.onChange(range);
   }
   private show(): void {
     const n = this.range && this.range[1] - this.range[0];

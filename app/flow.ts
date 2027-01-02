@@ -6,9 +6,9 @@ import { analyze } from '../src/lang/assist.ts';
 import { Program } from '../src/lang/program.ts';
 import type { Loop } from '../src/runtime/transport.ts';
 import { splice } from './ask.ts';
-import { messageOf } from './claude.ts';
+import { getMessage } from './claude.ts';
 import type { Diagnosis } from './diagnosis.ts';
-import { type Editor, changes } from './editor.ts';
+import { type Editor, listChanges } from './editor.ts';
 import type { Change } from './files.ts';
 import type { Glow } from './glow.ts';
 import type { Player } from './player.ts';
@@ -26,16 +26,16 @@ interface Parts {
 }
 interface Hooks {
   /** 譜面に曲を映す */
-  stage: (program: Program) => void;
+  showProgram: (program: Program) => void;
   /** 曲の側が変わったので、試聴を終える。手で書いた下書きを続けて鳴らすなら、それを入れた文字を返す */
   rebase: () => string | null;
   /** 反映待ちの印を付け直す。redraw なら、ファイルの一覧も必ず書き直す */
-  due: (redraw?: boolean) => void;
+  showDue: (redraw?: boolean) => void;
   /** main の文字を、画面の操作で書き換える */
   rewrite: (...change: Change) => void;
   /** 演奏が始まった・止まった */
-  playing: (on: boolean) => void;
-  loop: () => Loop | null;
+  setPlaying: (on: boolean) => void;
+  getLoop: () => Loop | null;
   /** stay なら、次の知らせまで残す */
   say: (text: string, stay?: boolean) => void;
 }
@@ -60,23 +60,23 @@ export class Flow {
     const made = work.study();
     diagnosis.cancel();
     work.take(made);
-    this.hooks.due(true);
+    this.hooks.showDue(true);
     this.program = made.program;
     glow.watch(this.program);
     this.carry(this.hooks.rebase());
-    this.hooks.stage(this.program);
+    this.hooks.showProgram(this.program);
     const at = this.swap(when);
-    diagnosis.report(made.errors, made.warnings, quiet ? '' : this.timing(when, at));
+    diagnosis.report(made.errors, made.warnings, quiet ? '' : this.formatTiming(when, at));
   }
   /** 試聴を続けるなら、text をいまの Program にする */
   private carry(text: string | null): void {
     if (text === null) return;
     const { editor, work, glow } = this.parts;
     this.program = analyze(text, this.program, work.appliedFiles).program;
-    glow.watch(this.program, changes(text, editor.read('main')));
+    glow.watch(this.program, listChanges(text, editor.read('main')));
   }
   /** いつ鳴るかの知らせ。at は切り替わる小節で、止まっていれば null */
-  private timing(when: When, at: Fraction | null): string {
+  private formatTiming(when: When, at: Fraction | null): string {
     if (at === null) return '';
     return when === 'now' ? 'Applied' : `Applies from bar ${at.valueOf() + 1}`;
   }
@@ -92,8 +92,8 @@ export class Flow {
   perform(text: string): void {
     const { editor, work, glow } = this.parts;
     this.program = analyze(text, this.program, work.appliedFiles).program;
-    glow.watch(this.program, changes(text, editor.read('main')));
-    this.hooks.stage(this.program);
+    glow.watch(this.program, listChanges(text, editor.read('main')));
+    this.hooks.showProgram(this.program);
     this.swap('now');
   }
 
@@ -115,7 +115,7 @@ export class Flow {
     if (a) work.applied = splice(work.applied, a);
     this.program = analyze(work.applied, this.program, work.appliedFiles).program;
     this.perform(this.hooks.rebase() ?? work.applied);
-    this.hooks.due();
+    this.hooks.showDue();
     this.hooks.say('Applied. Your other edits still wait for Apply');
   }
   /** 入力欄の外で Ctrl+Z を押したときも、画面の操作による書き換えを一つ戻して鳴らす */
@@ -135,15 +135,15 @@ export class Flow {
     // 鳴らすのは、押したときの文字。準備を待つ間に打った文字は、ふだんどおり Apply を待つ
     const made = text === null ? work.study() : analyze(text, this.program, work.appliedFiles);
     this.program = made.program;
-    glow.watch(this.program, text === null ? [] : changes(text, editor.read('main')));
+    glow.watch(this.program, text === null ? [] : listChanges(text, editor.read('main')));
     if (text === null) {
       work.take(made);
-      this.hooks.due();
+      this.hooks.showDue();
       this.carry(this.hooks.rebase());
       diagnosis.report(made.errors, made.warnings, '');
     }
     glow.keep([this.program]);
-    this.hooks.stage(this.program);
+    this.hooks.showProgram(this.program);
     // 準備は終わらないこともあるので、もう一度押されたら頼み直す。始めるのは、先に終わった一つだけ
     const mine = (this.opening ??= Symbol());
     try {
@@ -151,25 +151,25 @@ export class Flow {
     } catch (e) {
       if (this.opening !== mine) return;
       this.opening = null;
-      this.hooks.say(`Could not start audio: ${messageOf(e)}`, true);
+      this.hooks.say(`Could not start audio: ${getMessage(e)}`, true);
       return;
     }
     if (this.opening !== mine) return;
     this.opening = null;
-    player.start(this.program, this.hooks.loop()); // 待つ間に反映していれば、program はもう新しいもの
-    this.hooks.playing(true);
+    player.start(this.program, this.hooks.getLoop()); // 待つ間に反映していれば、program はもう新しいもの
+    this.hooks.setPlaying(true);
   }
   private stop(): void {
     this.parts.player.stop();
-    this.stopped();
+    this.handleStop();
   }
   /** 音声エンジンが止まって、演奏も止まった */
-  died(): void {
-    this.stopped();
+  handleDeath(): void {
+    this.handleStop();
     this.hooks.say('The sound stopped because of an internal error. Press Play to start again', true);
   }
-  private stopped(): void {
-    this.hooks.playing(false);
+  private handleStop(): void {
+    this.hooks.setPlaying(false);
     this.parts.editor.mark('active', []);
   }
 }

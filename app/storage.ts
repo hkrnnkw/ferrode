@@ -59,14 +59,14 @@ export class Opening {
     if (!this.stuck) remember(OPENING, String(now));
   }
   /** 無事に反映し終えた */
-  done(): void {
+  finish(): void {
     if (this.marked) forget(OPENING);
     this.marked = false;
   }
 }
 
 /** 曲の中身。開いているタブのように、失っても困らないものは含めない */
-const content = ({ main, files, folders }: Kept): string =>
+const serializeContent = ({ main, files, folders }: Kept): string =>
   JSON.stringify([main, [...files].sort(([a], [b]) => (a < b ? -1 : 1)), folders.toSorted()]);
 
 /** 保存の結果。clash は、別のタブが別の中身を保存していたので、上書きせずに止めた */
@@ -87,13 +87,13 @@ export class Vault {
     const now = recall(FILES);
     if (now !== this.seen) {
       const other = now === null ? null : unpack(now);
-      const theirs = other && content(other);
-      if (theirs !== null && theirs !== content(this.base) && theirs !== content(state))
+      const theirs = other && serializeContent(other);
+      if (theirs !== null && theirs !== serializeContent(this.base) && theirs !== serializeContent(state))
         // このタブで何も書いていなければ、失うものはない。もう一方の保存を残す
-        return content(state) === content(this.base) ? 'saved' : 'clash';
+        return serializeContent(state) === serializeContent(this.base) ? 'saved' : 'clash';
     }
     const json = pack(state);
-    if (!remember(FILES, json)) return content(state) === content(this.base) ? 'saved' : 'failed';
+    if (!remember(FILES, json)) return serializeContent(state) === serializeContent(this.base) ? 'saved' : 'failed';
     this.seen = json;
     this.base = state;
     return 'saved';

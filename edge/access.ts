@@ -19,20 +19,20 @@ interface Claims {
 type Key = JsonWebKey & { kid?: string };
 
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
-const bytes = (s: string): Uint8Array<ArrayBuffer> =>
+const decodeBytes = (s: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
-const json = (s: string): unknown => JSON.parse(new TextDecoder().decode(bytes(s)));
+const decodeJson = (s: string): unknown => JSON.parse(new TextDecoder().decode(decodeBytes(s)));
 
 /** Access を通った頼みには見出しにも付く。通らない所では Cookie だけ */
-const passOf = (r: Request): string | undefined =>
+const getPass = (r: Request): string | undefined =>
   r.headers.get('cf-access-jwt-assertion') ??
   /(?:^|;\s*)CF_Authorization=([^;]+)/.exec(r.headers.get('cookie') ?? '')?.[1];
 
-async function genuine(pass: string, team: string, aud: string): Promise<boolean> {
+async function isGenuine(pass: string, team: string, aud: string): Promise<boolean> {
   const [head, body, sign, ...rest] = pass.split('.');
   if (!sign || rest.length) return false;
-  const { alg, kid } = json(head) as { alg?: unknown; kid?: unknown };
-  const { iss, aud: to, exp, nbf } = json(body) as Claims;
+  const { alg, kid } = decodeJson(head) as { alg?: unknown; kid?: unknown };
+  const { iss, aud: to, exp, nbf } = decodeJson(body) as Claims;
   const now = Date.now() / 1000;
   // 鍵を取りに行く前に、中身だけで分かるものを断る
   if (alg !== 'RS256' || typeof kid !== 'string' || iss !== team) return false;
@@ -45,15 +45,15 @@ async function genuine(pass: string, team: string, aud: string): Promise<boolean
   const jwk = keys.find(k => k.kid === kid);
   if (!jwk) return false;
   const key = await crypto.subtle.importKey('jwk', jwk, RSA, false, ['verify']);
-  return crypto.subtle.verify(RSA.name, key, bytes(sign), new TextEncoder().encode(`${head}.${body}`));
+  return crypto.subtle.verify(RSA.name, key, decodeBytes(sign), new TextEncoder().encode(`${head}.${body}`));
 }
 
 /** ログインした開発者か。設定がないか、確かめられなければ、ふつうの人として扱う */
-export async function known(r: Request, { ACCESS_TEAM, ACCESS_AUD }: Gate): Promise<boolean> {
-  const pass = passOf(r);
+export async function isKnown(r: Request, { ACCESS_TEAM, ACCESS_AUD }: Gate): Promise<boolean> {
+  const pass = getPass(r);
   if (!pass || !ACCESS_TEAM || !ACCESS_AUD) return false;
   try {
-    return await genuine(pass, ACCESS_TEAM.replace(/\/+$/, ''), ACCESS_AUD);
+    return await isGenuine(pass, ACCESS_TEAM.replace(/\/+$/, ''), ACCESS_AUD);
   } catch (e) {
     console.error(e);
     return false;

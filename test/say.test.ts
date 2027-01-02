@@ -22,11 +22,11 @@ test('言葉の説明には、すべて日本語がある', () => {
 });
 
 test('誤りと注意は、中の名前を残して日本語になる', () => {
-  const said = (src: string) => {
+  const listSaid = (src: string) => {
     const a = analyze(src, null);
     return [...a.errors, ...a.warnings].map(e => toJa(e.message));
   };
-  assert.deepEqual(said('a: x | plucc'), [
+  assert.deepEqual(listSaid('a: x | plucc'), [
     '「plucc」という変換・音色・fx・パラメータはありません。「pluck」のことですか?',
   ]);
   for (const src of [
@@ -44,7 +44,7 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
     'a: x(1,5000)',
     'a: [x!256]!256',
   ])
-    for (const m of said(src)) assert.match(m, kana, src);
+    for (const m of listSaid(src)) assert.match(m, kana, src);
   assert.equal(toJa('my own comment'), 'my own comment');
   assert.equal(
     toJa('This looks like a key for A, so it was not sent to B'),
