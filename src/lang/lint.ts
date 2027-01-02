@@ -141,8 +141,8 @@ const mute = (text: string): Vain => ({ text, silent: true });
 const CONSTANT: Record<string, (v: number) => string | Vain | false> = {
   fast: v => (v <= 0 ? mute('Zero or less makes no sound') : v === 1 && `A factor of 1 ${NOTHING}`),
   slow: v => (v <= 0 ? mute('Zero or less makes no sound') : v === 1 && `A factor of 1 ${NOTHING}`),
-  ply: v => Math.round(v) <= 1 && `Playing it once ${NOTHING}`,
-  step: v => v <= 0 && mute('Zero or less makes no sound'),
+  roll: v => Math.round(v) <= 1 && `Playing it once ${NOTHING}`,
+  grid: v => v <= 0 && mute('Zero or less makes no sound'),
   shift: v => v === 0 && `Shifting by 0 ${NOTHING}`,
   toward: v => (v <= 0 ? `An amount of 0 ${NOTHING}` : v >= 1 && 'An amount of 1 or more plays only the other pattern'),
   tilt: v => v === 0 && `A tilt of 0 ${NOTHING}`,
@@ -343,7 +343,7 @@ function lintNumbers(s: Stage, warn: Warn): void {
         l.from,
         l.to,
       );
-    if (s.name === 'beat' && l.v === 0) warn('In beat, 0 is a hit too. Write "." for a rest', l.from, l.to);
+    if (s.name === 'rhythm' && l.v === 0) warn('In rhythm, 0 is a hit too. Write "." for a rest', l.from, l.to);
   }
 }
 /** chop の断片の番号 */
@@ -387,14 +387,14 @@ function lintStage(s: Stage, pg: Program, warn: Warn): void {
   }
 }
 
-/** パラメータを決めている所。書いた場所がなければ、jux が決めている */
+/** パラメータを決めている所。書いた場所がなければ、sides が決めている */
 type Setter = { name: string; d: number; by: string; from?: number; to?: number };
 /** top は、鳴る音色を決めている変換の番号。それより前の音色の引数は数えない */
 const collectSetters = (all: Nested[], top: number, pg: Program): Setter[] =>
   all.flatMap(([s, d], i): Setter[] => {
     const kind = getKind(s.name, pg);
     if (kind === 'param') return [{ name: s.name, d, by: s.name, from: s.from, to: s.to }];
-    if (s.name === 'jux') return [{ name: 'pan', d, by: 'jux' }];
+    if (s.name === 'sides') return [{ name: 'pan', d, by: 'sides' }];
     return kind === 'synth' && i >= top
       ? s.named.map(a => ({
           name: a.name,
@@ -422,8 +422,8 @@ function lintOverridden(sets: Setter[], warn: Warn): void {
     const next = s.from !== undefined && sets.slice(i + 1).find(n => n.d === 0 && n.name === s.name);
     if (next)
       warn(
-        next.by === 'jux'
-          ? 'jux sets the stereo position itself, so this pan has no effect'
+        next.by === 'sides'
+          ? 'sides sets the stereo position itself, so this pan has no effect'
           : `Overridden by ${next.by} later in the line, so this has no effect`,
         s.from ?? 0,
         s.to ?? 0,

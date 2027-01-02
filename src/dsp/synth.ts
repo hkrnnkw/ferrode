@@ -180,7 +180,7 @@ const R = 6.9; // exp(-6.9) ≒ -60dB
 
 /** 部品の計算。名前と引数は parts.ts にある。記憶を持つ部品の save / load は、演奏中に fx を書き換えたときの引き継ぎに使う */
 const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
-  sin: (o, [f, m], sr) => {
+  sine: (o, [f, m], sr) => {
     let p = 0;
     return {
       reset() {
@@ -201,9 +201,9 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
   },
   saw: makeOsc((p, d) => 2 * p - 1 - computeBlep(p, d)),
   tri: makeOsc(p => 1 - 4 * abs(p - 0.5)),
-  sqr: makeOsc((p, d) => shapePulse(p, d, 0.5)),
+  square: makeOsc((p, d) => shapePulse(p, d, 0.5)),
   pulse: makeOsc((p, d, w) => shapePulse(p, d, min(0.98, max(0.02, w)))),
-  super: (o, [f, det], sr) => {
+  supersaw: (o, [f, det], sr) => {
     // ずれの比は Adam Szabo, How to Emulate the Super Saw の測定値を丸めたもの
     const off = [0, -0.11, 0.11, -0.063, 0.063, -0.02, 0.02];
     const p = new Float64Array(7);
@@ -257,7 +257,7 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
       },
     };
   },
-  sh: (o, [r], sr) => {
+  hold: (o, [r], sr) => {
     let p = 1;
     let v = 0;
     let s = 1;
@@ -336,7 +336,7 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
   },
 
   // 記憶。self と組み合わせてフィルターや弦を作る
-  mem: (o, [x]) => {
+  prev: (o, [x]) => {
     let z = 0;
     return {
       reset() {

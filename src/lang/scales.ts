@@ -20,12 +20,11 @@ export const SCALES: Record<string, number[]> = {
   mixolydian: [0, 2, 4, 5, 7, 9, 10],
   locrian: [0, 1, 3, 5, 6, 8, 10],
   pentatonic: [0, 2, 4, 7, 9],
-  minorpenta: [0, 3, 5, 7, 10],
+  pentaminor: [0, 3, 5, 7, 10],
   blues: [0, 3, 5, 6, 7, 10],
   whole: [0, 2, 4, 6, 8, 10],
   chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   // 日本の音階
-  yo: [0, 2, 5, 7, 9],
   miyako: [0, 1, 5, 7, 8],
   ritsu: [0, 2, 5, 7, 9],
   ryukyu: [0, 4, 5, 7, 11],

@@ -64,7 +64,7 @@ export function applyStages(src: Notes, stages: Stage[], cx: TrackCx, top: boole
         st.nameTo,
       );
     const q = applyStage(p, st, cx);
-    return q.steps === p.steps || st.name === 'beat' ? q : new P.Pattern(q.query, p.steps);
+    return q.steps === p.steps || st.name === 'rhythm' ? q : new P.Pattern(q.query, p.steps);
   }, src);
 }
 
@@ -129,9 +129,9 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
       return P.applyPerCycle([buildN(0)], k => P.slowDown(k, src));
     case 'rev':
       return P.reverse(src);
-    case 'ply':
+    case 'roll':
       return P.applyPerCycle([buildN(0)], k => P.applyPly(k, src));
-    case 'step':
+    case 'grid':
       return P.applyPerCycle([buildN(0)], k => P.speedUp(F(k).div(F(src.steps)), src));
     case 'shift':
       return P.applyPerCycle([buildN(0)], k => P.shift(k, src));
@@ -174,11 +174,11 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
       const [rest, some] = P.divide(buildN(0), src, cx.drawSeed());
       return P.stack([rest, applyChain(1, some)]);
     }
-    case 'off': {
+    case 'copy': {
       const q = applyChain(1);
       return P.stack([src, P.applyPerCycle([buildN(0)], k => P.shift(k, q))]);
     }
-    case 'jux': {
+    case 'sides': {
       const makePan = (v: number) => P.makePure(v);
       return P.stack([attachParam(src, 'pan', makePan(-0.7)), attachParam(applyChain(0), 'pan', makePan(0.7))]);
     }
@@ -190,7 +190,7 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
     }
     case 'density':
       return P.changeDensity(buildN(0), src, cutParams, moveParams);
-    case 'beat':
+    case 'rhythm':
       return P.applyStructure(build(getNode(0), 'beat', cx), src, (c, v) => ({
         ...c,
         vel: (c.vel ?? 1) * (v > 0 && v !== 1 ? v : 1),

@@ -56,7 +56,7 @@ kick: x... x... x... x... | bd
 
 数を書ける場所のほとんどに置けます。引数は(下限, 上限, 小節数)で、省くと(0, 1, 1)です。
 
-`sine` `tri` `saw` `square` … 周期的に動く / `perlin` … 滑らかに揺らぐ / `rand` … ばらばら
+`sine` `tri` `saw` `square` … 周期的に動く / `drift` … 滑らかに揺らぐ / `rand` … ばらばら
 
 ```
 pad: 0 | pad | cut sine(300, 3000, 8)
@@ -73,13 +73,13 @@ pad: 0 | pad | cut sine(300, 3000, 8)
 | 変換 | 意味 |
 |---|---|
 | `fast 2` `slow 2` | 速く、遅く |
-| `step 16` | 一歩の長さを 1/16 小節にする。並びの歩数が 16 でなければ、小節とずれながら回る |
+| `grid 16` | 一歩の長さを 1/16 小節にする。並びの歩数が 16 でなければ、小節とずれながら回る |
 | `rev` | 小節ごとに逆順 |
 | `shift 1/16` | 後ろへずらす |
-| `ply 2` | 一音を 2 回に刻む |
+| `roll 2` | 一音を 2 回に刻む |
 | `chop 8 0 1 2*3 . 4 4 6 7` | 小節を 8 つに切り、この順で鳴らす。`.` は無音、`2*3` は 2 番の断片を 3 回の連打にする |
 | `swing 0.3 16` | 1/16 刻みの裏を遅らせる。2 つ目は省くと 16 |
-| `beat x..x..x.` | リズムを付け直す。値は元の並びから取る |
+| `rhythm x..x..x.` | リズムを付け直す。値は元の並びから取る |
 | `mask 1 1 0 1` | 1 の所だけ通す |
 
 `chop` の番号は 0 から数えます。伸ばした音は、元の順のまま並ぶ所ではつながったまま鳴り、順番が変わった所で切れて鳴り直します。`chop 8 <0 4> 1 2 3 4 5 6 7` のように、番号を小節ごとに替えることもできます。
@@ -105,8 +105,8 @@ pad: 0 | pad | cut sine(300, 3000, 8)
 | `every 4 (rev)` | 4 小節ごとの**最後**の小節だけ |
 | `maybe 0.3 (fast 2)` | 30% の音だけ |
 | `prob 0.7` | 70% だけ残す |
-| `off 1/8 (add 7)` | 遅らせて変換した写しを重ねる |
-| `jux (rev)` | 左に元の音、右に変換した音 |
+| `copy 1/8 (add 7)` | 遅らせて変換した写しを重ねる |
+| `sides (rev)` | 左に元の音、右に変換した音 |
 | `toward 0.5 (0 . 3 \| acid)` | もう一つの並びへ 50% 寄せる |
 | `density -0.4` | 音を減らす。正の数なら増やす(-1〜1) |
 
@@ -126,27 +126,27 @@ pad: 0 | pad | cut sine(300, 3000, 8)
 
 ## 音色とパラメータ
 
-`| 音色名` で音色を選びます。選ばなければ `pluck` です。音色の引数は `| 引数名 値` か、`| acid cut=800 reso=<0.2 0.9>` のように音色の後ろにまとめて書きます。
+`| 音色名` で音色を選びます。選ばなければ `pluck` です。音色の引数は `| 引数名 値` か、`| acid cut=800 squelch=<0.2 0.9>` のように音色の後ろにまとめて書きます。
 
 どの音色にも使えるもの:
 
 | | |
 |---|---|
-| `gain` `pan` `len` | 音量、左右(-1〜1)、長さの倍率 |
+| `gain` `pan` `gate` | 音量、左右(-1〜1)、音を押さえている長さの倍率。`bd` や `pluck` のように自分で消えていく音色では、鳴る長さは変わらない |
 | `lpf` `res` `hpf` | 高域を削る(Hz)、そのくせ(0〜1)、低域を削る(Hz) |
 | `drive` `crush` | 歪み、荒さ(0〜1) |
 | `glide` | 前の音の高さから滑らせる秒数 |
 | `room` `echo` | 残響、エコーへ送る量 |
 | `duck kick 0.8 0.3` | `kick` が鳴るたびに沈む(深さ、戻る秒数)。トラックの直下にだけ書ける |
 
-標準の音色 — 打楽器: `bd sd cp hh oh rim tom cow shk` / 低音: `acid sub reese` / 旋律と和音: `pluck lead pad stab keys bell organ` / 弦: `koto shami`
+標準の音色 — 打楽器: `bd sd cp hh oh rim tom cow shaker` / 低音: `acid sub reese` / 旋律と和音: `pluck lead pad stab keys bell organ` / 弦: `koto shami`
 
 ## 音色を作る
 
 ```
 synth wob(rate=3, open=1800) =
   saw(freq) + saw(freq*1.007)
-  | lpf(120 + open * abs(sin(rate)), 0.5)
+  | lpf(120 + open * abs(sine(rate)), 0.5)
   | amp(adsr(0.01, 0.1, 0.9, 0.1) * 0.4)
 
 bass: 0 0 3 0 | oct -2 | wob | rate <2 4 8>
@@ -159,9 +159,9 @@ bass: 0 0 3 0 | oct -2 | wob | rate <2 4 8>
 
 | | |
 |---|---|
-| 発振 | `sin(freq, phase=0)` `saw(freq)` `tri(freq)` `sqr(freq)` `pulse(freq, width=0.5)` `super(freq, detune=0.3)` `noise` `sh(rate)` |
+| 発振 | `sine(freq, phase=0)` `saw(freq)` `tri(freq)` `square(freq)` `pulse(freq, width=0.5)` `supersaw(freq, detune=0.3)` `noise` `hold(rate)` |
 | 弦 | `string(freq, bright=0.5, time=2)` |
-| 記憶 | `mem(in)` `delay(in, time, max=1)` |
+| 記憶 | `prev(in)` `delay(in, time, max=1)` |
 | フィルター | `lpf(in, cut, res=0)` `hpf(in, cut, res=0)` `bpf(in, cut, res=0)` |
 | 時間変化 | `adsr(a, d, s, r)` `perc(a, d)` `decay(time)` `ramp(from, to, time)` |
 | 加工 | `amp(in, level)` `drive(in, amount)` `tanh(in)` `fold(in, amount)` `crush(in, bits)` `mix(a, b, balance)` |
@@ -178,7 +178,7 @@ synth hiroi = saw(freq * pair(0.997, 1.003)) | lpf(1200) | amp(perc(0.01, 0.6) *
 
 `swap` は左右を入れ替え、`mono` は一つに混ぜます。結果が左右なら `self` も左右を持ちます。
 
-`sin(freq, sin(freq*2)*3)` のように位相へ別の `sin` を入れると FM 音源になります。
+`sine(freq, sine(freq*2)*3)` のように位相へ別の `sine` を入れると FM 音源になります。
 
 ## 部品を作る(`fn` と `self`)
 
@@ -198,7 +198,7 @@ fn lag(x, k) = self + (x - self) * k      # 低域を通すフィルター
 fn ramp01(hz) = frac(self + hz/sr)        # 0 から 1 への繰り返し
 ```
 
-- `self`・`mem`・`delay` の記憶は、**呼び出した箇所ごとに別々**です。`lag(a, 0.1) + lag(b, 0.1)` は混ざりません。
+- `self`・`prev`・`delay` の記憶は、**呼び出した箇所ごとに別々**です。`lag(a, 0.1) + lag(b, 0.1)` は混ざりません。
 - 呼び出しの引数に書いた `self` は、呼び出した側の `self` です。
 - `fn` は自分自身を呼べません(循環も不可)。繰り返しには `self` を使います。
 - `self` に掛ける値の合計が 1 以上だと、音がふくらみ続けます。発散した音はエンジンが止め、画面で知らせます。
@@ -283,12 +283,12 @@ pad: <0 3> | pad | yamabiko 0.4 back=0.7
 | | |
 |---|---|
 | `hall size=0.6 damp=0.35` | 残響。`damp` を上げるとこもる |
-| `pingpong steps=3 repeat=0.55` | 左右に跳ねるエコー。`steps` は 16 分音符の数 |
-| `tape steps=4 repeat=0.5 wow=0.4` | こもりながら揺れるエコー |
+| `pingpong steps=3 feedback=0.55` | 左右に跳ねるエコー。`steps` は 16 分音符の数 |
+| `tape steps=4 feedback=0.5 wow=0.4` | こもりながら揺れるエコー |
 | `chorus` `phaser` | 揺れて厚くなる / うねる(`rate` `depth`) |
 | `squash amount=0.5` | 音量の差を縮める |
 | `fuzz amount=3` | 歪み |
-| `tube hz=110 ring=0.6` | 管のような響きを付ける |
+| `pipe hz=110 ring=0.6` | 管のような響きを付ける |
 | `wide time=0.012` | 左右に広げる |
 
 ## 音の経路
@@ -322,7 +322,7 @@ pad:  <0 3> | pad | send rev 0.6
 | `room 0.7` | 残響の長さ |
 | `master 0.8` | 全体の音量 |
 
-音階: `major minor harmonic dorian phrygian lydian mixolydian locrian pentatonic minorpenta blues whole chromatic yo miyako ritsu ryukyu hirajoshi iwato`
+音階: `major minor harmonic dorian phrygian lydian mixolydian locrian pentatonic pentaminor blues whole chromatic miyako ritsu ryukyu hirajoshi iwato`
 
 ## 曲の構成
 

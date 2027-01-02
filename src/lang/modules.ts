@@ -57,7 +57,7 @@ type Getter = (path: string) => Module | undefined;
 type Brought = Map<string, { def: FnDef | Def | Broken; path: string }>;
 
 /** どの音色にも使えるパラメータ */
-export const PARAMS = ['gain', 'pan', 'len', 'lpf', 'res', 'hpf', 'drive', 'crush', 'room', 'echo', 'glide'];
+export const PARAMS = ['gain', 'pan', 'gate', 'lpf', 'res', 'hpf', 'drive', 'crush', 'room', 'echo', 'glide'];
 export const DEFS: readonly Kind[] = ['synth', 'fn', 'fx'];
 
 /** 音色と fx は同じ定義の形をしている。違いは in を読むか、freq を読むかだけ */

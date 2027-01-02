@@ -50,7 +50,7 @@ test('すべての標準音色が鳴り、発散せず、鳴り終わる', () =>
 
 test('音程が正しい(誤差 5 セント以内)', () => {
   for (const name of ['pluck', 'keys', 'organ', 'koto', 'sub']) {
-    const f = measurePitch(renderAudio(`tempo 60\na: a3 | ${name} | len 0.9`), 24000, 4096, 180, 260);
+    const f = measurePitch(renderAudio(`tempo 60\na: a3 | ${name} | gate 0.9`), 24000, 4096, 180, 260);
     assert.ok(Math.abs(1200 * Math.log2(f / 220)) < 5, `${name}: ${f}`);
   }
 });

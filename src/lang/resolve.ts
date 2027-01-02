@@ -2,7 +2,7 @@
 //
 // 決まりごと
 //   self … いま書いている fn(または synth、fx)の、1 サンプル前の結果。最初は 0
-//   状態 … self・mem・delay の記憶は、呼び出した箇所ごとに別々に持つ
+//   状態 … self・prev・delay の記憶は、呼び出した箇所ごとに別々に持つ
 //   再帰 … 禁止。記憶の大きさが、音を鳴らす前に決まらなくなるため
 
 import { makeCounter } from '../core/counter.ts';

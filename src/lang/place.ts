@@ -3,7 +3,7 @@
 import { split } from './parser.ts';
 
 /** ( ) の中に、また変換を書けるもの */
-export const CHAIN = ['every', 'off', 'maybe', 'jux', 'toward'];
+export const CHAIN = ['every', 'copy', 'maybe', 'sides', 'toward'];
 
 const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy;
 const HEAD = /[-!]?[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/uy;

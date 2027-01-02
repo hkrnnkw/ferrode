@@ -267,7 +267,7 @@ function makeMarkCard(tk: Token): Card | null {
   const m = MARKS.find(([k]) => k === key);
   if (!m) return null;
   return {
-    kind: key === 'x' ? 'rhythm' : 'symbol',
+    kind: key === 'x' ? 'hits and rests' : 'symbol',
     title: key === 'x' ? tk.text : (PAIRED[key] ?? key),
     text: m[1],
     example: m[2],
@@ -277,7 +277,7 @@ const makeScaleCard = (name: string, index: number): Card | null =>
   index === 0
     ? { kind: 'root', title: name, text: 'Degree 0 of the scale' }
     : has(SCALE_WORDS, name)
-      ? { kind: 'scale', title: name, text: SCALE_WORDS[name], note: `In semitones: ${SCALES[name].join(' ')}` }
+      ? { kind: 'scale name', title: name, text: SCALE_WORDS[name], note: `In semitones: ${SCALES[name].join(' ')}` }
       : null;
 
 /** 設定・scene・song の行 */

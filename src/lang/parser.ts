@@ -49,7 +49,7 @@ const NUM = /-?(?:\d+(?:\.\d+)?|\.\d+)/y;
 const NOTE = /([a-gA-G])([#b]?)(-?\d)(?![\p{L}\p{N}])/uy;
 const GRID = /(?=\.*[xX])[xX.]{2,}(?![\p{L}\p{N}])/uy;
 const PATH = /[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*/uy;
-const SIGNALS = new Set(['sine', 'tri', 'saw', 'square', 'rand', 'perlin']);
+const SIGNALS = new Set(['sine', 'tri', 'saw', 'square', 'rand', 'drift']);
 const SETTINGS = new Set(['tempo', 'meter', 'scale', 'echo', 'room', 'master']);
 
 /** 表を引く。constructor のように、どの object も元から持つ名前を、表にあるものと取り違えない */
@@ -61,8 +61,8 @@ export const STAGES: Record<string, string[]> = {
   fast: ['num'],
   slow: ['num'],
   rev: [],
-  ply: ['num'],
-  step: ['num'],
+  roll: ['num'],
+  grid: ['num'],
   shift: ['num'],
   prob: ['num'],
   swing: ['num', 'num?'],
@@ -70,12 +70,12 @@ export const STAGES: Record<string, string[]> = {
   chord: ['num'],
   arp: ['word?', 'num?'],
   every: ['num', 'chain'],
-  off: ['num', 'chain'],
+  copy: ['num', 'chain'],
   maybe: ['num', 'chain'],
-  jux: ['chain'],
+  sides: ['chain'],
   toward: ['one', 'part'],
   density: ['one'],
-  beat: ['pat'],
+  rhythm: ['pat'],
   mask: ['pat'],
   add: ['pat'],
   oct: ['pat'],
@@ -460,9 +460,9 @@ function readStages(r: Reader, stop?: string): Stage[] {
 
 const USAGE: Record<string, string> = {
   every: 'every 4 (rev)',
-  off: 'off 1/8 (add 7)',
+  copy: 'copy 1/8 (add 7)',
   maybe: 'maybe 0.3 (fast 2)',
-  jux: 'jux (rev)',
+  sides: 'sides (rev)',
   toward: 'toward 0.5 (0 . 3 | acid)',
   duck: 'duck kick 0.8',
   scale: 'scale a minor',
@@ -471,9 +471,9 @@ const USAGE: Record<string, string> = {
   level: 'level 0.8',
   tilt: 'tilt -0.4',
   density: 'density 0.4',
-  beat: 'beat x..x..x.',
+  rhythm: 'rhythm x..x..x.',
   add: 'add 0 3',
-  step: 'step 16',
+  grid: 'grid 16',
   swing: 'swing 0.3',
   arp: 'arp up 16',
   chop: 'chop 8 0 1 2 3 3 . 6 7',

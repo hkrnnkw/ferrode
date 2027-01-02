@@ -10,7 +10,7 @@ tempo 124
 scale a minor
 
 kick: x... x... x... x... | bd
-bass: <0 0 3 -2> | beat x.x.x.xx.x.x.x.x | oct -2 | acid | cut sine(200, 1800, 4)
+bass: <0 0 3 -2> | rhythm x.x.x.xx.x.x.x.x | oct -2 | acid | cut sine(200, 1800, 4)
   | duck kick 0.5 0.15
 ```
 
@@ -174,7 +174,7 @@ Ferrode は [MIT License](LICENSE) で公開しています。
 
 - 言語の設計: [TidalCycles](https://tidalcycles.org)(GPL-3.0)、[SuperCollider](https://supercollider.github.io)(GPL-3.0)、[mimium](https://github.com/mimium-org/mimium-rs)(MPL-2.0)
 - フィルター: Andrew Simper(Cytomic)が公開した、台形積分の状態変数フィルターの式
-- `super` の音程のずれ: Adam Szabo "How to Emulate the Super Saw" の測定値を丸めたもの
+- `supersaw` の音程のずれ: Adam Szabo "How to Emulate the Super Saw" の測定値を丸めたもの
 - 乱数: 混ぜ合わせの定数は Chris Wellons の [hash-prospector](https://github.com/skeeto/hash-prospector)(Unlicense)、雑音は George Marsaglia の xorshift
 - 書体: [Archivo](https://github.com/Omnibus-Type/Archivo)、Noto Sans JP、[M PLUS 1 Code](https://github.com/coz-m/MPLUS_FONTS)。どれも SIL Open Font License 1.1 で、Google Fonts が配っている形のまま `app/fonts` に入れてある。著作権とライセンスの文は、それぞれのフォルダの `OFL.txt` にある。題字は Archivo の輪郭
 

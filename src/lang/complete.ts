@@ -197,7 +197,10 @@ const findScaleItems = (index: number): Found =>
   index === 0
     ? { items: ['c', 'd', 'e', 'f', 'g', 'a', 'b'].map(label => ({ label, kind: 'root', text: '' })) }
     : index === 1
-      ? { eager: true, items: Object.entries(SCALE_WORDS).map(([label, text]) => ({ label, kind: 'scale', text })) }
+      ? {
+          eager: true,
+          items: Object.entries(SCALE_WORDS).map(([label, text]) => ({ label, kind: 'scale name', text })),
+        }
       : null;
 
 function findTrackCandidates(
@@ -292,9 +295,9 @@ function findTrackCandidates(
 /** ( ) の中に変換を書くものの、書き出し */
 const WRAP: Record<string, string> = {
   every: 'every 4 (¦)',
-  off: 'off 1/8 (¦)',
+  copy: 'copy 1/8 (¦)',
   maybe: 'maybe 0.3 (¦)',
-  jux: 'jux (¦)',
+  sides: 'sides (¦)',
   toward: 'toward 0.5 (¦)',
 };
 

@@ -66,14 +66,14 @@ test('移す・直す・名前を変える・消す・戻す', async ({ open }) 
   await check.poll(() => listTabs(p), 'タブ').toBe('main synths/wob');
   await wait(p);
   await pressEnd(p);
-  await p.keyboard.type('synth zap = sin(freq)', { delay: 5 });
+  await p.keyboard.type('synth zap = sine(freq)', { delay: 5 });
   await check.poll(() => listRows(p), '未反映の印').toMatch(/wob\*/);
   await check(getApply(p), '未反映の印').toHaveClass(DUE);
   await wait(p, 500);
   await p.keyboard.press('Control+z');
   await wait(p, 60);
   const t1 = await getCode(p).inputValue();
-  check(/synth zap =\s*(sin\(freq\))?$/.test(t1) || !/zap/.test(t1), `取り消しは語ごと: ${t1}`).toBe(true);
+  check(/synth zap =\s*(sine\(freq\))?$/.test(t1) || !/zap/.test(t1), `取り消しは語ごと: ${t1}`).toBe(true);
   for (let i = 0; i < 6; i++) await p.keyboard.press('Control+z');
   await wait(p);
   await check(getCode(p), 'このファイルだけ戻る').not.toHaveValue(/zap/);

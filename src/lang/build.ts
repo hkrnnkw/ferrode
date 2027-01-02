@@ -70,7 +70,7 @@ function buildMoving<M extends Mode>(node: Signal, mode: M, cx: BuildCx): P.Patt
   const [lo = 0, hi = 1, bars = 1] = node.args;
   const seed = cx.drawSeed();
   if (!(bars > 0)) throw new LangError('The number of bars must be positive', node.from, node.to);
-  const random: Record<string, Wave> = { rand: t => P.hash(t, seed), perlin: t => drift(t, seed) };
+  const random: Record<string, Wave> = { rand: t => P.hash(t, seed), drift: t => wander(t, seed) };
   const f = random[node.v] ?? SIGNAL[node.v];
   return P.makeSignal(t => {
     const v = lo + (hi - lo) * f(t / bars);
@@ -78,7 +78,7 @@ function buildMoving<M extends Mode>(node: Signal, mode: M, cx: BuildCx): P.Patt
   });
 }
 /** 1 ごとに決めた乱数の間を、なめらかにつなぐ */
-function drift(t: number, seed: number): number {
+function wander(t: number, seed: number): number {
   const i = Math.floor(t);
   const x = t - i;
   const s = x * x * (3 - 2 * x);

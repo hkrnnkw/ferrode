@@ -45,9 +45,9 @@ test('同じ fn でも、呼び出した箇所ごとに別の状態を持つ', (
   assert.deepEqual(renderRaw('fn up(on) = (self + 1) * on\nsynth z = up(1)*100 + up(0)', 4), [100, 200, 300, 400]));
 test('self は、書いてある fn 自身の結果を指す', () =>
   assert.deepEqual(renderRaw('fn c = self + 1\nfn d = c + self\nsynth z = d', 5), [1, 3, 6, 10, 15]));
-test('delay と mem', () => {
+test('delay と prev', () => {
   assert.deepEqual(renderRaw('fn c = self + 1\nsynth z = delay(c, 2/sr)', 6), [0, 0, 1, 2, 3, 4]);
-  assert.deepEqual(renderRaw('fn c = self + 1\nsynth z = mem(delay(c, 2/sr))', 6), [0, 0, 0, 1, 2, 3]);
+  assert.deepEqual(renderRaw('fn c = self + 1\nsynth z = prev(delay(c, 2/sr))', 6), [0, 0, 0, 1, 2, 3]);
   assert.deepEqual(renderRaw('fn c = self + 1\nsynth z = delay(c, 0)', 3), [1, 2, 3]);
   assert.deepEqual(renderRaw('fn c = self + 1\nsynth z = delay(c, 1.5/sr)', 5), [0, 0.5, 1.5, 2.5, 3.5]);
   assert.deepEqual(
@@ -92,7 +92,7 @@ test('誤りの伝え方', () => {
   assert.match(getOnlyError('synth z(m=1) = delay(noise, 0.1, m)'), /plain number/);
   assert.match(getOnlyError('fn f(self) = 1'), /cannot be used as a name/);
   assert.match(getOnlyError('fn f(x) = a = x*2 a'), /needs a ";"/);
-  assert.match(getOnlyError('synth z(a) = sin(a)'), /needs a default/);
+  assert.match(getOnlyError('synth z(a) = sine(a)'), /needs a default/);
   assert.match(getOnlyError('fn f(a, a) = a'), /twice/);
   const { errors } = compile('fn f(x) = g(x)\nfn g(x) = f(x)');
   assert.equal(errors.length, 2);
@@ -162,11 +162,11 @@ test('でたらめな fn と synth でも LangError 以外で落ちない', asyn
     'g',
     'lpf',
     'delay',
-    'mem',
+    'prev',
     'saw',
     'noise',
     'freq',
-    'sin',
+    'sine',
     '\n  ',
     'constructor',
     '__proto__',
