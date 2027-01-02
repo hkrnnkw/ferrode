@@ -242,7 +242,7 @@ for (const [width, height] of [
     await shot(p, 'n7');
     await p.keyboard.press('Control+z');
     await check(line(p), 'Ctrl+Z は、書いている文に効く').not.toHaveText(/nosuch$/);
-    await p.keyboard.type('zz');
+    await p.keyboard.type('qqq'); // 候補に当たらない語。候補が出ていれば、Esc は先にそれを閉じる
     await W(p, 500);
     await p.keyboard.press('Escape');
     await check(line(p), 'Esc で、最後に鳴った文へ戻る').toHaveText(`${first} | gain 0.2`);

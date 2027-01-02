@@ -1,11 +1,14 @@
 // 磁石で寄せている文の下書き。Keep を押すと変わる行を、コードのその文のすぐ下に重ねて出す。曲の文字には触らない。
 // 戻す・残すのボタンも、その右端に付く。その文の下に出せないとき(ほかのファイルを開いている、送って見えない、
 // 重ねると書いている行が隠れる)は、コードの下端に出す。
-// 新しいパートの下書きは、その場で書き直せる。打つ手が止まると鳴り、鳴らせない書きかけの間は、前の音のまま待つ。
+// 下書きは、その場で書き直せる。変わる行だけを出していても、書く間は文の全体を出す。
+// 打つ手が止まると鳴り、鳴らせない書きかけの間は、前の音のまま待つ。
 
-import { type Take, type Where, placeTake } from './ask.ts';
+import { type Take, type Where, placeTake, splice } from './ask.ts';
 import { $, el } from './dom.ts';
-import type { Editor } from './editor.ts';
+import type { Editor, Span } from './editor.ts';
+import type { Field } from './hints.ts';
+import { offsetIn, rectIn, select, selected, swap } from './inline.ts';
 
 /** 差し替わる所。at はその文の終わり、from は変わる最初の行の頭で、そこから at までが was から now に替わる */
 export interface Change {
@@ -79,8 +82,10 @@ function rowsOf(parts: Part[]): HTMLElement[] {
 interface Hooks {
   /** main の文字 src の中での、差し込む場所 */
   where: (src: string, where: Where) => Where;
-  /** いまの下書きを書き直せるか */
-  free: () => boolean;
+  /** 鳴っている曲の文字 */
+  base: () => string;
+  /** 入力欄より先にキーを受け取る。使ったら true */
+  key: (e: KeyboardEvent) => boolean;
   /** 書き直した文を鳴らす。鳴らせなければ、その理由を返す */
   edit: (code: string) => string | null;
   /** 残せるかどうか(stuck)が変わったかもしれない */
@@ -121,6 +126,8 @@ export class Draft {
   private timer = 0;
   /** 書き直した文を渡している途中 */
   private editing = false;
+  /** 変わる行だけでなく、文の全体を出しているか */
+  private whole = false;
 
   constructor(editor: Editor, hooks: Hooks) {
     this.editor = editor;
@@ -128,7 +135,7 @@ export class Draft {
     this.box.append(this.line);
     // 下に隠れた文字へ、押した所が抜けないようにする。書いている所の焦点は奪わない
     this.box.addEventListener('mousedown', e => {
-      if (!this.line.isContentEditable || !this.line.contains(e.target as Node)) e.preventDefault();
+      if (!this.line.contains(e.target as Node)) e.preventDefault();
     });
     this.write();
     document.addEventListener('selectionchange', () => {
@@ -145,13 +152,12 @@ export class Draft {
   private write(): void {
     const { line } = this;
     line.spellcheck = false;
-    line.addEventListener('focus', () => {
-      // 折りたたんだ行は、広げてから書く
-      if (!line.querySelector('.clip')) return;
-      this.fill(line.textContent);
-      getSelection()?.selectAllChildren(line);
-      getSelection()?.collapseToEnd();
-    });
+    line.setAttribute('contenteditable', 'plaintext-only');
+    line.setAttribute('role', 'textbox');
+    line.setAttribute('aria-multiline', 'true');
+    line.setAttribute('aria-label', 'Edit this before you keep it');
+    // 押した所にカーソルが入ってから広げる
+    line.addEventListener('focus', () => setTimeout(() => this.widen()));
     line.addEventListener('input', e => {
       this.hand = { code: this.shown?.take.code ?? '', late: true, fault: this.hand?.fault ?? null };
       clearTimeout(this.timer);
@@ -170,8 +176,12 @@ export class Draft {
       this.place();
     });
     line.addEventListener('keydown', e => {
+      this.widen(); // 押した直後に打たれても、広げてから受け取る
       if (e.isComposing) return;
-      if (e.key === 'Escape') {
+      if (this.hooks.key(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      } else if (e.key === 'Escape') {
         // 鳴らせない書きかけは捨てて、最後に鳴った文に戻す
         e.preventDefault();
         e.stopPropagation();
@@ -216,8 +226,67 @@ export class Draft {
   get stuck(): boolean {
     return !!this.hand?.fault;
   }
-  private fill(text: string): void {
-    this.line.replaceChildren(el('mark', '', text));
+  /** 書き始めたら、文の全体を出す。カーソルは同じ文字の所に残す */
+  private widen(): void {
+    const { line, shown, head } = this;
+    if (this.whole || !shown || !this.writing) return;
+    const end = line.textContent.length;
+    const [from, to] = selected(line) ?? [end, end];
+    this.whole = true;
+    this.fill();
+    select(line, [Math.max(0, from + head), Math.max(0, to + head)]);
+    this.settle();
+  }
+  private fill(): void {
+    const { shown } = this;
+    if (!shown) return;
+    const src = this.editor.read('main');
+    const [from, at] = placeTake(src, shown.take, this.hooks.where(src, { after: shown.where.after }));
+    const parts = compareWords(src.slice(from, at), shown.take.code);
+    this.line.replaceChildren(...parts.map(p => (p.fresh ? el('mark', '', p.text) : p.text)));
+  }
+  /** 出している文字の前に、省いた文字がいくつあるか。消音の印まで出していれば -1 */
+  private get head(): number {
+    return this.whole || !this.shown ? 0 : this.shown.take.code.length - this.line.textContent.length;
+  }
+  /** 曲の中に、この文が入ったときの文字。shift は、その中で文が始まる位置 */
+  private get filled(): { text: string; shift: number } {
+    const src = this.hooks.base();
+    if (!this.shown) return { text: src, shift: 0 };
+    const { take, where } = this.shown;
+    const code = this.whole ? this.line.textContent : take.code;
+    const put = placeTake(src, { name: take.name, code }, { after: where.after });
+    return { text: splice(src, put), shift: put[0] + put[2].length - code.length };
+  }
+  /** 説明と候補を出すための、下書きの見え方。位置は、曲の中に入ったものとして数える */
+  get field(): Field {
+    const { line } = this;
+    const from = () => this.filled.shift + this.head;
+    const filled = () => this.filled;
+    return {
+      area: line,
+      get text() {
+        return filled().text;
+      },
+      get sel(): Span {
+        const d = from();
+        const [a, b] = selected(line) ?? [0, 0];
+        return [a + d, b + d];
+      },
+      offsetAt: (x, y) => {
+        const i = offsetIn(line, x, y);
+        return i === null ? null : i + from();
+      },
+      rectOf: (a, b, pos = a) => {
+        const d = from();
+        const n = line.textContent.length;
+        return pos < d || pos > d + n ? null : rectIn(line, Math.max(0, a - d), Math.min(n, b - d), pos - d);
+      },
+      replace: (a, b, text, [c, d]) => {
+        const k = from();
+        swap(line, a - k, b - k, text, [c - k, d - k]);
+      },
+    };
   }
 
   /** take を出す。null ならしまう。出し始めに、その文が見えていなければ送る */
@@ -256,7 +325,7 @@ export class Draft {
   place(): Change | null {
     const { box, editor, shown } = this;
     const src = shown && editor.read('main');
-    const c = shown && src !== null ? change(src, shown.take, this.hooks.where(src, shown.where).after) : null;
+    const c = shown && src !== null ? this.seen(src, shown) : null;
     box.classList.toggle('on', !!c);
     const here = editor.path === 'main';
     editor.mark('old', c && here ? [[c.from, c.at]] : []);
@@ -264,11 +333,18 @@ export class Draft {
       this.reserve(0);
       return null;
     }
-    if (!this.hand && (this.line.textContent !== c.now || this.line.dataset.was !== c.was || this.unfolded)) {
+    if (this.whole && !this.writing && !this.hand) {
+      this.whole = false;
+      delete this.line.dataset.was;
+    }
+    if (this.hand) {
+      // 書いている文字には触らない
+    } else if (this.whole) {
+      if (shown && this.line.textContent !== shown.take.code) this.fill();
+    } else if (this.line.textContent !== c.now || this.line.dataset.was !== c.was) {
       this.line.dataset.was = c.was;
       this.line.replaceChildren(...rowsOf(compareWords(c.was, c.now)));
     }
-    this.open(!c.was && this.hooks.free());
     const top = here ? editor.footOf(c.at) : 0;
     box.style.top = `${top}px`;
     // 書いている間に移すと焦点が外れるので、その場に留める
@@ -284,23 +360,13 @@ export class Draft {
   private get writing(): boolean {
     return document.activeElement === this.line;
   }
-  /** 広げたままの、途中まで寄せた行があるか */
-  private get unfolded(): boolean {
-    return !this.writing && !this.line.querySelector('.row');
-  }
-  /** 書き直せるようにする・やめる */
-  private open(on: boolean): void {
-    const { line } = this;
-    if (on === line.hasAttribute('contenteditable')) return;
-    if (!on) {
-      for (const k of ['contenteditable', 'role', 'aria-multiline', 'aria-label', 'title']) line.removeAttribute(k);
-      return;
-    }
-    line.setAttribute('contenteditable', 'plaintext-only');
-    line.setAttribute('role', 'textbox');
-    line.setAttribute('aria-multiline', 'true');
-    line.setAttribute('aria-label', 'The new part');
-    line.title = 'Edit it here before you keep it';
+  /** 差し替わる所。書いている途中で元の文と同じになっても、しまわずに待つ */
+  private seen(src: string, { take, where }: Shown): Change | null {
+    const { after } = this.hooks.where(src, where);
+    const c = change(src, take, after);
+    if (c || !this.writing) return c;
+    const [from, at] = placeTake(src, take, { after });
+    return { from: at, at, was: src.slice(from, at), now: take.code };
   }
   /** top に重ねると、書いている行が隠れる */
   private covers(top: number): boolean {

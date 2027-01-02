@@ -284,13 +284,14 @@ export const unlike = (wish: string, notes: string[]): string =>
     .filter(Boolean)
     .join('. ');
 
-/** 手で直した新しいパートの文が、checkTake を通らない理由 */
-export function whyNot(src: string, code: string, files?: Files): string {
+/** 手で直した文が、checkTake を通らない理由。name があればそのトラック、なければ新しいパート */
+export function whyNot(src: string, code: string, name: string | null = null, files?: Files): string {
   const { statements, errors } = parse(code);
   if (errors.length) return errors[0].message;
   const [st] = statements;
   if (statements.length !== 1 || st.type !== 'track') return 'Keep this to one track, like hook: 0 3 5 | pluck';
-  if (trackIn(src, st.name)) return `"${st.name}" is already in the tune. Use another name`;
+  if (name && st.name !== name) return `Keep the name ${name} here. You can rename the track in the code`;
+  if (!name && trackIn(src, st.name)) return `"${st.name}" is already in the tune. Use another name`;
   const found = analyze(splice(src, placeTake(src, { name: st.name, code })), null, files).errors;
   return found.find(e => !e.file && e.owner === st.name)?.message ?? 'This line makes no sound yet';
 }

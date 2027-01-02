@@ -1,5 +1,6 @@
 // 入力中の診断。打つ手が止まったら誤りと注意に線を引き、画面の下に知らせる。
 
+import type { Analysis } from '../src/lang/assist.ts';
 import type { Editor, Span } from './editor.ts';
 import type { Issue, Message } from './message.ts';
 import type { Work } from './work.ts';
@@ -85,9 +86,12 @@ export class Diagnosis {
 
   /** 開いているファイルの pos にある誤りと注意 */
   issuesAt(pos: number): (Issue & { bad?: boolean })[] {
-    const a = this.work.analysis;
-    const hit = (i: Issue) => i.from <= pos && pos < i.to;
-    const errors = a.errors.filter(hit).map(e => ({ message: e.message, from: e.from, to: e.to, bad: true }));
-    return [...errors, ...a.warnings.filter(hit)];
+    return issuesIn(this.work.analysis, pos);
   }
+}
+/** 調べた結果 a の、pos にある誤りと注意 */
+export function issuesIn(a: Analysis, pos: number): (Issue & { bad?: boolean })[] {
+  const hit = (i: Issue) => i.from <= pos && pos < i.to;
+  const errors = a.errors.filter(hit);
+  return [...errors.map(e => ({ message: e.message, from: e.from, to: e.to, bad: true })), ...a.warnings.filter(hit)];
 }

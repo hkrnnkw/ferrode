@@ -26,7 +26,7 @@ import { asking } from './errand.ts';
 import { lent, offered } from './lent.ts';
 import { sampler } from './service.ts';
 import { Chop, readChop, editChop } from './chop.ts';
-import { Diagnosis } from './diagnosis.ts';
+import { Diagnosis, issuesIn } from './diagnosis.ts';
 import { $ } from './dom.ts';
 import { Draft } from './draft.ts';
 import { Editor } from './editor.ts';
@@ -140,7 +140,8 @@ const filing = new Filing({ editor, tree, work, message, open, save, changed, se
 const placeIn = (src: string, where: Where): Where => (src === work.applied ? where : { ...where, after: null });
 const draft: Draft = new Draft(editor, {
   where: placeIn,
-  free: () => magnet.adding,
+  base: () => work.applied,
+  key: e => hints.key(e),
   edit: code => magnet.edit(code),
   checked: () => magnet.guard(),
   edited: () => void magnet.edited(),
@@ -215,6 +216,12 @@ const hints = new Hints(editor, {
     editor.replace(...e, null);
     say(`Added: import ${path}`);
   },
+});
+/** 下書きを曲に入れたつもりで調べた結果 */
+const studyDraft = () => work.suppose(draft.field.text);
+hints.attach(draft.field, {
+  analysis: studyDraft,
+  issuesAt: pos => issuesIn(studyDraft(), pos),
 });
 const diagnosis = new Diagnosis(editor, work, message, { redraw: redrawTree });
 

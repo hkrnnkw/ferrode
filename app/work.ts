@@ -22,6 +22,8 @@ export class Work {
   private readonly program: () => Program;
   /** いまの文字を調べた結果 */
   private draft: Analysis | null = null;
+  /** suppose で調べた結果 */
+  private guess: Analysis | null = null;
   /** いまの文字で、main から import をたどって届くファイル */
   private live = new Set<string>();
   private view: { of: Analysis; path: string; seen: Analysis } | null = null;
@@ -67,6 +69,12 @@ export class Work {
     if (this.view?.of !== of || this.view.path !== path)
       this.view = { of, path, seen: look(of, path === 'main' ? null : path) };
     return this.view.seen;
+  }
+  /** 反映した曲の文字が src だったとしたら。文字が同じ間は使い回す */
+  suppose(src: string): Analysis {
+    const { guess, appliedFiles } = this;
+    if (guess?.src === src && guess.files === appliedFiles) return guess;
+    return (this.guess = look(analyze(src, this.program(), appliedFiles), null));
   }
   /** main のトラックの文 */
   track(name: string): TrackSt | undefined {

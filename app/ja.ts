@@ -811,8 +811,9 @@ export const JA: Record<string, string> = {
   'New part': '新しいパート',
   'Choose another role': 'ほかの役割を選ぶ',
   'Ask the AI to think again and bring other takes': 'AI に考え直してもらい、別の案を出す',
-  'The new part': '新しいパートの文',
-  'Edit it here before you keep it': '残す前に、ここで書き直せます',
+  'Edit this before you keep it': '下書き。残す前に、ここで書き直せます',
+  'Keep the name {0} here. You can rename the track in the code':
+    '名前は {0} のままにしてください。トラックの名前は、コードの側で変えられます',
   'Keep this to one track, like hook: 0 3 5 | pluck': 'hook: 0 3 5 | pluck のように、トラック一つの文にしてください',
   '"{0}" is already in the tune. Use another name': '「{0}」という名前はもう曲にあります。別の名前にしてください',
   'This line makes no sound yet': 'この文では、まだ音が鳴りません',

@@ -31,11 +31,13 @@ export interface Song {
   draw: () => { program: Program; pos: number; live: boolean };
 }
 
-/** 中央に置いた、まだ曲にない案。引いている間は、その案を曲にあるトラックのように扱う */
+/** 曲の文の代わりに、中央に置いた文。新しいパートの案か、手で書き直したもの。引く間は、もう曲にあるように扱う */
 interface Seed {
   take: Placed;
-  /** 中央に置く前の、案の一覧と頼み */
-  was: { takes: Placed[]; asked: string | null; brief: string };
+  /** 新しいパートなら、中央に置く前の案の一覧と頼み。曲にあるトラックなら null */
+  was: { takes: Placed[]; asked: string | null; brief: string } | null;
+  /** 曲にあるトラックの、置く前の音の測り */
+  own: Heard | null;
 }
 
 /** 円の中心がここまで近づけば、案に重なったとみなす距離 */
@@ -79,18 +81,22 @@ export class Pull {
   get moved(): boolean {
     return this.near.some(n => n >= 0.03) || this.force.some(Boolean);
   }
-  /** 曲と違う音か。中央に置いた案は、円を動かさなくても曲にはない音 */
+  /** 曲と違う音か。中央に置いた文は、円を動かさなくても曲にはない音 */
   get differs(): boolean {
     return this.moved || !!this.seed;
   }
   /** まだ曲にないパートか */
   get adding(): boolean {
-    return !this.name || !!this.seed;
+    return !this.name || !!this.seed?.was;
+  }
+  /** 曲の文の代わりに、ほかの文を中央に置いているか */
+  get seeded(): boolean {
+    return !!this.seed;
   }
   /** 新しいパートの案の一覧と、選んでいる番号(なければ -1)。案を中央に置いていても変わらない */
   get choices(): { takes: readonly Placed[]; at: number; asked: string | null; brief: string } {
     const { seed } = this;
-    if (seed) return { ...seed.was, at: seed.was.takes.indexOf(seed.take) };
+    if (seed?.was) return { ...seed.was, at: seed.was.takes.indexOf(seed.take) };
     return { takes: this.takes, at: this.near.indexOf(1), asked: this.asked, brief: this.brief };
   }
   /** 引く相手の曲の文字。中央に置いた案は、もう入っているものとする */
@@ -192,7 +198,7 @@ export class Pull {
     const take = this.name === null ? this.takes[this.near.indexOf(1)] : undefined;
     if (!take) return;
     const others = this.takes.filter(t => t !== take);
-    this.seed = { take, was: { takes: this.takes, asked: this.asked, brief: this.brief } };
+    this.seed = { take, was: { takes: this.takes, asked: this.asked, brief: this.brief }, own: null };
     this.name = take.name;
     this.own = take.heard ?? null;
     this.clear(null);
@@ -210,21 +216,28 @@ export class Pull {
     this.center();
   }
   /**
-   * 選んでいる新しいパートの案を、手で直した文に替える。引いて変えた分も文に入っているので、円はその案に戻す。
+   * いまの寄せ方の文を、手で直した文に替える。引いて変えた分も文に入っているので、円は元へ戻す。
+   * 新しいパートなら選んでいる案がその文になり、曲にあるトラックならその文を中央に置く。
    * 鳴らせない文なら何も変えず、理由を返す
    */
   edit(code: string): string | null {
     const { seed } = this;
     const old = seed?.take ?? this.takes[this.nearest];
-    if (!this.adding || !old) return null;
+    const name = this.adding ? null : this.name;
+    if (!name && !old) return null;
     const src = this.song.base();
     const files = this.song.files();
-    const good = checkTake(src, { code, note: old.note }, { files, ...this.where });
-    if (!good) return whyNot(src, code, files);
+    const good = checkTake(src, { code, note: old?.note ?? '' }, { name, files, ...this.where });
+    if (!good) return whyNot(src, code, name, files);
+    if (name) {
+      this.seed = { take: { ...good, up: 1, x: 0, y: 0 }, was: null, own: seed ? seed.own : this.own };
+      this.center();
+      return null;
+    }
     const take = { ...old, ...good };
     const swap = (list: Placed[]) => list.map(t => (t === old ? take : t));
-    if (seed) {
-      this.seed = { take, was: { ...seed.was, takes: swap(seed.was.takes) } };
+    if (seed?.was) {
+      this.seed = { ...seed, take, was: { ...seed.was, takes: swap(seed.was.takes) } };
       this.name = take.name;
       this.surround(this.takes);
     } else {
@@ -233,7 +246,11 @@ export class Pull {
     }
     return null;
   }
-  /** 手で直した案を測り直す。待つ間に替わっていれば false */
+  /** 中央に置いた文が、曲の文と同じか */
+  get back(): boolean {
+    return !!this.seed && !this.seed.was && this.seed.take.code === this.song.line(this.name ?? '');
+  }
+  /** 手で直した文を測り直す。待つ間に替わっていれば false */
   async retune(): Promise<boolean> {
     const now = () => this.seed?.take ?? this.takes[this.near.indexOf(1)];
     const take = now();
@@ -250,11 +267,15 @@ export class Pull {
     this.asked = was.asked;
     this.center();
   }
-  /** 中央に置いた案を、一覧の中の選んだ案に戻す */
+  /** 中央に置いた文を外す。新しいパートなら一覧の中の選んだ案に、曲にあるトラックなら曲の文に戻る */
   uproot(): void {
     if (!this.seed) return;
-    const { take, was } = this.seed;
+    const { take, was, own } = this.seed;
     this.seed = null;
+    if (!was) {
+      this.own = own;
+      return;
+    }
     this.name = null;
     this.own = null;
     Object.assign(this, was);

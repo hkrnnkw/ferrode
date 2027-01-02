@@ -285,3 +285,29 @@ test('新しいパートの案は、残す前に書き直せる。鳴らせな�
   keep();
   assert.match(song.src, /^f: 0 3 5 \| bell\s+\| tilt [\d.]+[^]* \| gain 0\.5$/m);
 });
+
+test('曲にあるトラックも、残す前に書き直せる。書いた文が中央に来て、そこから引ける', () => {
+  const { song, pull, keep } = make('a', ['a: 0 3 | bell', 'a: 0 | pad']);
+  const [x] = frameSpan(frame);
+  pull.move(frame, x, 0);
+  const pulled = pull.text;
+  assert.equal(pull.edit('z: 0 | acid'), 'Keep the name a here. You can rename the track in the code');
+  assert.equal(pull.edit('a: . | acid'), 'This line makes no sound yet');
+  assert.equal(pull.text, pulled, '鳴らせない文では何も変わらない');
+  assert.equal(pull.edit(`${pulled} | gain 0.5`), null);
+  assert.deepEqual([pull.name, pull.adding, pull.seeded, pull.moved, pull.differs], ['a', false, true, false, true]);
+  assert.equal(pull.text, `${pulled} | gain 0.5`);
+  assert.equal(pull.takes.length, 2, '周りの案は残る');
+  assert.equal(song.src, SRC);
+
+  pull.uproot();
+  const own = lineOf(SRC, 'a') ?? '';
+  assert.deepEqual([pull.differs, pull.lineNow], [false, own], '外せば曲の文に戻る');
+  assert.equal(pull.edit(own), null);
+  assert.equal(pull.back, true, '曲の文と同じ');
+  assert.equal(pull.edit(`${own} | gain 0.4`), null);
+  assert.equal(pull.back, false);
+  keep();
+  assert.ok(song.src.includes(`${own} | gain 0.4`));
+  assert.deepEqual([pull.seeded, pull.differs], [false, false]);
+});
