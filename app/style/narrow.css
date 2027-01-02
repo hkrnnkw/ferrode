@@ -137,6 +137,9 @@
   #pull.pinned {
     font-size: 16px;
   }
+  #acts {
+    margin-right: -14px;
+  }
   #views {
     width: 84px;
   }
@@ -186,7 +189,7 @@
     background: var(--page);
   }
   #tree ul {
-    padding-bottom: calc(24px + var(--foot, 0px));
+    padding-bottom: calc(24px + var(--foot, 0px) + var(--pin, 0px));
   }
   .files #tabs .fold {
     display: block;
@@ -202,6 +205,6 @@
     inset: 0;
     width: 100%;
     border: 0;
-    padding-bottom: calc(40px + var(--foot, 0px));
+    padding-bottom: calc(40px + var(--foot, 0px) + var(--pin, 0px));
   }
 }

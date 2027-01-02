@@ -36,7 +36,9 @@ for (const [width, height, scheme] of [
     await W(p, 600);
     await check(line(p), '足した行だけ').toHaveText(/^\s*\| density 0\.\d+$/);
     await under(p, 'gain 0.75', '文のすぐ下');
-    await check(keep(p)).toBeInViewport();
+    const k = await keep(p).evaluate(e => e.getBoundingClientRect().toJSON() as DOMRect);
+    check(Math.abs(k.top - (await box(p)).top), 'Keep は差分の最初の行').toBeLessThan(2);
+    check(Math.abs(k.right - (await box(p)).right), 'Keep は右端').toBeLessThan(2);
     await shot(p, 'd1');
     await seek(p).click();
     await done(p);
@@ -47,8 +49,9 @@ for (const [width, height, scheme] of [
     await p.mouse.up();
     await W(p, 300);
     await check(line(p)).toHaveText(/toward/);
-    const rows = ((await line(p).textContent()) ?? '').split('\n').length;
-    check((await box(p)).height, '一つの行は一段に収まる').toBeLessThan(rows * 31 + 1);
+    const heights = await p.locator('#pull .clip').evaluateAll(l => l.map(e => (e as HTMLElement).offsetHeight));
+    check(heights.length, 'toward の行').toBeGreaterThan(0);
+    check(Math.max(...heights), 'toward の行は一段に収まる').toBeLessThan(32);
     await shot(p, 'd2');
     await tags(p).first().click();
     await glide(p, '100');
@@ -79,6 +82,110 @@ test('書き足しても付いていき、書いている行は隠さない', as
   await shot(p, 'd4');
   await p.keyboard.press('ArrowDown');
   await check(p.locator('#pull'), '抜けると戻る').not.toHaveClass(/pinned/);
+});
+
+/** 書いている行の下の端が、下書きより上にある */
+const clear = async (p: Page, name: string) => {
+  const gap = () =>
+    p.evaluate(() => {
+      const c = document.querySelector<HTMLTextAreaElement>('#code')!;
+      const r = document.createRange();
+      r.setStart(document.querySelector('#paint')!.firstChild!, c.selectionEnd);
+      r.collapse(true);
+      return document.querySelector('#pull')!.getBoundingClientRect().top - r.getBoundingClientRect().bottom;
+    });
+  await check.poll(gap, name).toBeGreaterThanOrEqual(-1);
+};
+test('下端に出しても、書いている行は隠さない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 800, 'light');
+  const song = Array.from({ length: 14 }, (_, i) => `t${i}: x . x | bd`).join('\n');
+  await code(p).fill(`${song}\n`);
+  await p.keyboard.press('Control+Enter');
+  await p.click('#to-magnet');
+  await pick(p, 't8');
+  await side(p, 'up').click();
+  await W(p, 600);
+  await p.focus('#code');
+  await p.keyboard.press('Control+Home');
+  for (let i = 0; i < 9; i++) await p.keyboard.press('ArrowDown');
+  await p.keyboard.type(' ');
+  await check(p.locator('#pull')).toHaveClass(/pinned/);
+  await clear(p, 'main');
+  await p.click('#more');
+  await p.click('#examples button:has(b:text-is("Dub kit"))');
+  await pick(p, 'chord');
+  await side(p, 'left').click();
+  await W(p, 500);
+  await p.click('#tree li[data-path="dub/tones"]');
+  await p.focus('#code');
+  await p.keyboard.press('Control+Home');
+  for (let i = 0; i < 12; i++) {
+    await p.keyboard.press('ArrowDown');
+    await clear(p, `ほかのファイル ${i}`);
+  }
+});
+
+test('狭い画面: 伸びた下書きは終わりまで見え、早見表を開いても Keep を押せる', async ({ openMagnet }) => {
+  const p = await openMagnet(390, 800, 'light');
+  await p.click('#to-magnet');
+  await pick(p, 'bass');
+  await seek(p).click();
+  await done(p);
+  await tags(p).first().click();
+  await glide(p, '100');
+  const over = () =>
+    p.evaluate(
+      () =>
+        document.querySelector('#pull')!.getBoundingClientRect().bottom -
+        document.querySelector('#foot')!.getBoundingClientRect().top,
+    );
+  await check.poll(over, '知らせの裏に入らない').toBeLessThanOrEqual(1);
+  await check(p.locator('#pull')).not.toHaveClass(/pinned/);
+  await shot(p, 'd7');
+  await p.click('#more');
+  await p.click('#help');
+  await shot(p, 'd8');
+  await keep(p).click();
+  await check(code(p)).toHaveValue(/xx\.xxx\.xxx\.xxX\.x/);
+});
+
+test('場面のある曲に足すパートは、場面にも加わると知らせる', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 800, 'light', 'ok', 'en');
+  await code(p).fill('a: 0 3 | acid\nb: x x | bd\n\nscene one = a b\nscene two = b\nsong one@4 two@4\n');
+  await p.keyboard.press('Control+Enter');
+  await p.click('#to-magnet');
+  await p.click('#magnet .tabs .part');
+  await p.locator('#magnet .chips button').nth(1).click();
+  await done(p);
+  await tags(p).first().click();
+  await glide(p, '100');
+  await check(p.locator('#msg')).toHaveText(/Keep also adds it to the scene "one"/);
+  await keep(p).click();
+  await check(code(p)).toHaveValue(/scene one = a b \w+\n/);
+});
+
+test('送って見えなくなれば下端に出て、そのまま Keep できる', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 800, 'light');
+  await p.click('#to-magnet');
+  await pick(p, 'bass');
+  await side(p, 'up').click();
+  await W(p, 600);
+  const scroll = (top: number) => p.locator('#editor').evaluate((e, top) => e.scrollTo(0, top), top);
+  const at = await p.locator('#editor').evaluate(e => e.scrollTop);
+  for (const top of [0, 9999]) {
+    await scroll(top);
+    await check(p.locator('#pull')).toHaveClass(/pinned/);
+    await check(keep(p)).toBeInViewport({ ratio: 1 });
+  }
+  await keep(p).focus();
+  await p.keyboard.press('Shift');
+  await check(keep(p), '焦点は外れない').toBeFocused();
+  await scroll(at);
+  await check(p.locator('#pull'), '見えれば戻る').not.toHaveClass(/pinned/);
+  await scroll(0);
+  await keep(p).click();
+  await check(code(p)).toHaveValue(/gain 0\.75\n {2}\| density 0\.\d+/);
+  await check(p.locator('#pull')).toBeHidden();
 });
 
 test('ほかのファイルを開いている間は、下端に出す', async ({ openMagnet }) => {

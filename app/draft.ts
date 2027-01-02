@@ -1,5 +1,6 @@
 // 磁石で寄せている文の下書き。Keep を押すと変わる行を、コードのその文のすぐ下に重ねて出す。曲の文字には触らない。
-// その文が見えない所(ほかのファイルを開いている、重ねると書いている行が隠れる)では、コードの下端に出す。
+// 戻す・残すのボタンも、その右端に付く。その文の下に出せないとき(ほかのファイルを開いている、送って見えない、
+// 重ねると書いている行が隠れる)は、コードの下端に出す。
 
 import { type Take, type Where, placeTake } from './ask.ts';
 import { $, el } from './dom.ts';
@@ -27,8 +28,12 @@ export function change(src: string, take: Pick<Take, 'name' | 'code'>, after: nu
 }
 
 const words = (s: string) => s.match(/\s+|[\p{L}\p{N}_.~-]+|[^\s\p{L}\p{N}]/gu) ?? [];
+interface Part {
+  text: string;
+  fresh: boolean;
+}
 /** now を、was にもある所と、新しい所(fresh)に分ける */
-export function compareWords(was: string, now: string): { text: string; fresh: boolean }[] {
+export function compareWords(was: string, now: string): Part[] {
   const a = words(was).filter(w => w.trim());
   const b = words(now);
   const solid = b.flatMap((w, j) => (w.trim() ? [j] : []));
@@ -45,7 +50,7 @@ export function compareWords(was: string, now: string): { text: string; fresh: b
     } else if (same[i + 1][j] >= same[i][j + 1]) i++;
     else j++;
   }
-  const out: { text: string; fresh: boolean }[] = [];
+  const out: Part[] = [];
   for (const [j, text] of b.entries()) {
     const last = out.at(-1);
     const fresh = text.trim() ? !kept.has(j) : !!last?.fresh;
@@ -53,6 +58,21 @@ export function compareWords(was: string, now: string): { text: string; fresh: b
     else out.push({ text, fresh });
   }
   return out;
+}
+
+/** 一行ずつの箱にする。途中まで寄せた文は案を丸ごと含んで長いので、割合と頭だけが見えるように一段に収める */
+function rowsOf(parts: Part[]): HTMLElement[] {
+  const rows: (HTMLElement | string)[][] = [[]];
+  for (const { text, fresh } of parts)
+    for (const s of text.split(/(?<=\n)/)) {
+      rows[rows.length - 1].push(fresh ? el('mark', '', s) : s);
+      if (s.endsWith('\n')) rows.push([]);
+    }
+  return rows.map(kids => {
+    const row = el('span', 'row', ...kids);
+    row.classList.toggle('clip', /^\s*\| toward /.test(row.textContent));
+    return row;
+  });
 }
 
 interface Hooks {
@@ -72,6 +92,8 @@ export class Draft {
   private readonly editor: Editor;
   private readonly hooks: Hooks;
   private shown: Shown | null = null;
+  /** 下端に出しているときの高さ。文の下なら 0 */
+  private tall = 0;
 
   constructor(editor: Editor, hooks: Hooks) {
     this.editor = editor;
@@ -79,7 +101,13 @@ export class Draft {
     this.box.append(this.line);
     // 下に隠れた文字へ、押した所が抜けないようにする。書いている所の焦点は奪わない
     this.box.addEventListener('mousedown', e => e.preventDefault());
-    document.addEventListener('selectionchange', () => this.place());
+    document.addEventListener('selectionchange', () => {
+      // 下端に出した下書きの裏で、書いている行を見失わない。手で送っている間は逆らわない
+      if (this.place() && this.tall) this.editor.clear();
+    });
+    // 狭い画面の早見表は、コードを隠す
+    new MutationObserver(() => this.place()).observe($('ref'), { attributeFilter: ['hidden'] });
+    $('editor').addEventListener('scroll', () => this.place(), { passive: true });
     new ResizeObserver(() => this.place()).observe(this.sheet);
   }
 
@@ -88,7 +116,9 @@ export class Draft {
     const first = !this.shown;
     this.shown = take && { take, where };
     const c = this.place();
-    if (first && c && take) this.look(take.name, where);
+    if (!first || !c || !take) return;
+    this.look(take.name, where);
+    this.place();
   }
   /** トラックの文か、新しいパートを差し込む所が見えるように送る */
   look(name: string, where: Where = {}): void {
@@ -99,6 +129,13 @@ export class Draft {
     this.editor.look(from, to);
   }
 
+  /** 伸びた下書きの終わりまで見えるように送る */
+  settle(): void {
+    if (!this.place() || this.tall) return;
+    const { offsetTop, offsetHeight } = this.box;
+    this.editor.stretch([offsetTop, offsetTop + offsetHeight]);
+  }
+
   /** 文字や画面の幅が変わっても、その文に付いていく */
   place(): Change | null {
     const { box, editor, shown } = this;
@@ -107,28 +144,39 @@ export class Draft {
     box.classList.toggle('on', !!c);
     const here = editor.path === 'main';
     editor.mark('old', c && here ? [[c.from, c.at]] : []);
-    if (!c) return null;
+    if (!c) {
+      this.reserve(0);
+      return null;
+    }
     if (this.line.textContent !== c.now || this.line.dataset.was !== c.was) {
       this.line.dataset.was = c.was;
-      this.line.replaceChildren(...compareWords(c.was, c.now).map(w => (w.fresh ? el('mark', '', w.text) : w.text)));
-      // 途中まで寄せた文は案を丸ごと含むので、長い。割合と頭だけが見えればよい
-      box.classList.toggle('clip', /^\s*\| toward /m.test(c.now));
+      this.line.replaceChildren(...rowsOf(compareWords(c.was, c.now)));
     }
     const top = here ? editor.footOf(c.at) : 0;
-    this.pin(!here);
-    if (!here) return c;
     box.style.top = `${top}px`;
-    const caret = editor.caretRow;
-    if (caret && caret[0] < top + box.offsetHeight - 1 && caret[1] > top + 1) this.pin(true);
+    const hidden = getComputedStyle($('desk')).visibility === 'hidden';
+    this.pin(!here || hidden || this.covers(top) || !editor.shows(top, this.tall));
     return c;
   }
-  /** コードの下端に出すか、文の下に重ねるか */
+  /** top に重ねると、書いている行が隠れる */
+  private covers(top: number): boolean {
+    const caret = this.editor.caretRow;
+    return !!caret && caret[0] < top + this.box.scrollHeight - 1 && caret[1] > top + 1;
+  }
+  /** コードの下端に出すか、文の下に重ねるか。移すと中のボタンの焦点が外れるので、替わるときだけ移す */
   private pin(on: boolean): void {
     const home = on ? $('desk') : this.sheet;
     this.box.classList.toggle('pinned', on);
-    if (on) this.box.style.top = ''; // 置き場所は CSS が決める
-    if (this.box.parentElement === home) return;
-    if (on) $('foot').before(this.box);
-    else home.append(this.box);
+    if (this.box.parentElement !== home) {
+      if (on) $('foot').before(this.box);
+      else home.append(this.box);
+    }
+    this.reserve(on ? this.box.offsetHeight : 0);
+  }
+  /** 下端に重なる高さを、コードと早見表の送りに伝える */
+  private reserve(tall: number): void {
+    if (tall === this.tall) return;
+    this.tall = tall;
+    $('halves').style.setProperty('--pin', `${tall}px`);
   }
 }

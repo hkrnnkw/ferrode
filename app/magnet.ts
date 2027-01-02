@@ -4,7 +4,7 @@
 // 置き場所は、鳴らして測った明るさ(左右)と音の数(上下)で決め、変化の多い案ほど遠くに置く。
 
 import type { Files } from '../src/lang/modules.ts';
-import { type Checked, type Take, type Where, PARTS, TAKES, wishOf } from './ask.ts';
+import { type Checked, type Take, type Where, PARTS, TAKES, joins, wishOf } from './ask.ts';
 import { dial, shape, compare, range, TURN } from './dial.ts';
 import { closest, el } from './dom.ts';
 import { listen } from './ear.ts';
@@ -49,6 +49,8 @@ interface Hooks extends Song {
   leave: () => void;
   /** いまの寄せ方を、コードの所に出す。null ならしまう */
   draft: (take: Pick<Take, 'name' | 'code'> | null, where?: Where) => void;
+  /** 円が止まった。伸びた下書きの終わりまで見えるようにする */
+  settled: () => void;
   /** トラックの文が見えるようにする */
   look: (name: string) => void;
   /** AI に頼めないと分かった */
@@ -118,7 +120,7 @@ export class Magnet implements Frame {
   private readonly level = el('output', '', '25');
   private readonly slope = el('span', 'slope', this.odd);
   private readonly seek = el('button', 'seek');
-  /* コードの上の、戻す・残す */
+  /* 下書きの右端の、戻す・残す */
   private readonly drop = el('button', 'drop');
   private readonly ok = el('button', 'keep', 'Keep');
 
@@ -166,7 +168,7 @@ export class Magnet implements Frame {
     );
   }
 
-  /** タブの右。戻す・残す */
+  /** 下書きの右端。戻す・残す */
   private buildBar(): void {
     this.drop.innerHTML = ICONS.reset;
     this.drop.title = 'Back to the current sound (Esc)';
@@ -490,6 +492,7 @@ export class Magnet implements Frame {
         e.preventDefault();
         const step = this.r * 0.45; // 案の真ん中からなら、一度では離れない
         this.to(this.pull.p[0] + d[0] * step, this.pull.p[1] + d[1] * step);
+        this.hooks.settled();
         me.scrollIntoView({ block: 'nearest' }); // 低い枠では、舞台の続きが隠れている
       }
       if (e.key === 'Enter' && e.target === me && !e.ctrlKey && !e.metaKey) {
@@ -513,8 +516,10 @@ export class Magnet implements Frame {
   }
   /** 円を離した。その場の音のまま残る。新しいパートには、まだ動かす音がない */
   private release(): void {
-    if (this.moved) this.hooks.wake();
-    else if (!this.pull.takes.length) this.glide([0, 0], 260);
+    if (this.moved) {
+      this.hooks.wake();
+      this.hooks.settled();
+    } else if (!this.pull.takes.length) this.glide([0, 0], 260);
   }
   /** 端の言葉を押した。もう一方の軸はそのままで、その方向へ少しずつ進む */
   private nudge(side: Side): void {
@@ -547,6 +552,7 @@ export class Magnet implements Frame {
       const [x, y] = goal();
       this.to(a + (x - a) * e, b + (y - b) * e);
       if (k < 1) this.run = requestAnimationFrame(f);
+      else this.hooks.settled();
     };
     this.run = requestAnimationFrame(f);
   }
@@ -622,7 +628,6 @@ export class Magnet implements Frame {
     const pulled = top >= 0.03;
     const on = this.moved && !this.pull.unread;
     const name = this.pull.track;
-    this.bar.hidden = !on;
     this.ok.disabled = this.drop.disabled = !this.moved;
     this.hooks.draft(on && name !== null ? { name, code: this.pull.text } : null, this.pull.where);
     this.pct.textContent = pulled ? String(Math.round(top * 100)) : '';
@@ -655,7 +660,10 @@ export class Magnet implements Frame {
     }
     const { came, left } = compare(this.pull.before(0), this.pull.sound(0));
     const change = `${Math.round(top * 100)}%. ${came} in, ${left} out`;
-    return this.small ? change : `${this.pull.takes[this.pull.nearest].note || 'Take'}: ${change}`;
+    const said = this.small ? change : `${this.pull.takes[this.pull.nearest].note || 'Take'}: ${change}`;
+    const { scene } = this.pull.where;
+    const more = joins(this.hooks.base(), this.pull.track ?? '', scene);
+    return more ? join([said, `Keep also adds it to the scene "${scene}"`]) : said;
   }
   private colors(): Colors {
     if (this.c) return this.c;

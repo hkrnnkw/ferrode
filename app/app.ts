@@ -169,6 +169,7 @@ const magnet = new Magnet($('magnet'), $('acts'), {
     (star?.offsetParent ? star : $('to-magnet')).focus(quietly);
   },
   draft: (take, where) => draft.show(take, where),
+  settled: () => draft.settle(),
   look: name => draft.look(name),
   lost: () => {
     connect.lost();
@@ -546,8 +547,9 @@ if (opening.stuck)
     true,
   );
 // 知らせの後ろに隠れる行も、送れば見えるようにする
-new ResizeObserver(([{ target }]) =>
-  $('halves').style.setProperty('--foot', `${(target as HTMLElement).offsetHeight}px`),
-).observe($('foot'));
+new ResizeObserver(([{ target }]) => {
+  $('halves').style.setProperty('--foot', `${(target as HTMLElement).offsetHeight}px`);
+  draft.place();
+}).observe($('foot'));
 void document.fonts?.ready.then(() => editor.sync());
 requestAnimationFrame(frame);

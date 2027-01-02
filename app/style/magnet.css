@@ -276,11 +276,13 @@
   cursor: default;
 }
 #pull.on {
-  display: block;
+  display: flow-root;
 }
 /* その文が見えないとき。知らせの上に出す */
 #pull.pinned {
+  top: auto !important; /* 文の下に出すときの場所は、draft.ts が書く */
   bottom: var(--foot, 0px);
+  z-index: 5;
   max-height: 50%;
   overflow: auto;
   border-top: var(--w) solid var(--line);
@@ -292,7 +294,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-#pull.clip .line {
+#pull .row {
+  display: block;
+}
+#pull .clip {
   overflow: hidden;
   white-space: pre;
   text-overflow: ellipsis;
@@ -301,30 +306,37 @@
   background: none;
   color: var(--mark);
 }
+/* 最初の行の右端。下の行の文字は、その下まで広がる */
 #acts {
-  flex: none;
+  float: right;
   display: flex;
-  border-left: var(--w) solid var(--line);
+  height: 1.8em;
+  margin: 0 -20px 0 14px;
 }
-#acts[hidden] {
-  display: none;
+#acts button {
+  min-height: 0;
+  padding: 0;
 }
 #acts .drop {
-  width: 52px;
+  width: 44px;
 }
-#acts .drop .icon {
+#acts .icon {
   margin: auto;
 }
 #acts .keep {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 0 18px;
-  border-left: var(--w) solid var(--line);
+  gap: 8px;
+  padding: 0 16px;
   font-size: 15px;
   background: var(--hot);
   color: var(--on-hot);
 }
 #acts .keep:hover {
   background: var(--hot-over);
+}
+@media (pointer: coarse) {
+  #acts {
+    height: 44px;
+  }
 }
