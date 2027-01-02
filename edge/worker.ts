@@ -125,8 +125,8 @@ async function take(
         reasoning_effort: 'low', // 考える長さも枠を使う
       })
       .catch((e: unknown) => {
-        // 答えられなかった分は、その人の回数に入れない
-        after.waitUntil(giveBack(tally, page).catch((e: unknown) => console.error(e)));
+        // 答えられなかった分は、その人の回数に入れない。全員分の枠が切れた後は、頼み直しても同じなので戻さない
+        if (whyOf(e) !== 'spent') after.waitUntil(giveBack(tally, page).catch((e: unknown) => console.error(e)));
         throw e;
       });
     return new Response(answer, { headers: { ...HEADERS, 'content-type': 'text/event-stream' } });

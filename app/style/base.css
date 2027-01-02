@@ -284,6 +284,43 @@ h1 {
   display: block;
   font: 800 expanded 16px/1.35 var(--slab);
 }
+#ai {
+  position: relative;
+}
+#ai .about button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: auto;
+  place-content: center;
+  width: 56px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#ai .about .icon {
+  grid-row: 1;
+  width: 20px;
+  height: 20px;
+}
+#ai .about span {
+  position: absolute;
+  z-index: 1;
+  top: 52px;
+  left: 18px;
+  right: 18px;
+  padding: 10px 12px;
+  border: var(--w) solid var(--line);
+  background: var(--page);
+  font: 500 14px/1.5 var(--ui);
+  pointer-events: none; /* 下の欄を押せるように */
+  visibility: hidden;
+}
+#ai .about button:is(:hover, :focus) + span {
+  visibility: visible;
+}
 #ai form {
   display: grid;
   gap: 12px;

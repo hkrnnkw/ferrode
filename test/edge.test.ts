@@ -101,6 +101,17 @@ test('AI が答えられなかった分は、回数に入れない', async t => 
   assert.deepEqual(await error(await call(post(order), env)), [429, 'yours']);
 });
 
+test('全員分の枠が切れた後は、回数を戻さず、頼み直しで控えに書き続けない', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { env } = pretend(() => {
+    throw new Error('3036: You have used up your daily free allocation of 10,000 neurons');
+  });
+  jobs.length = 0;
+  for (let i = 0; i < DAILY; i++) assert.deepEqual(await error(await call(post(order), env)), [429, 'spent']);
+  assert.deepEqual(await error(await call(post(order), env)), [429, 'yours']);
+  assert.equal(jobs.length, 0);
+});
+
 test('IPv6 は、前半が同じなら同じ人とみなす', () => {
   assert.equal(homeOf('192.0.2.1'), '192.0.2.1');
   assert.equal(homeOf('2001:db8:0:1:2:3:4:5'), '2001:db8:0:1');
