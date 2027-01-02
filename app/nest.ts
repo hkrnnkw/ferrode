@@ -1,6 +1,7 @@
-// 文字の欄に添える、入れ子の候補。欄のすぐ下に開き、中のある項目は横へ続きを開く。
+// 欄に添える候補の一覧。欄のすぐ下に開き、中のある項目は横へ続きを開く。
 //
-// 欄には、いつでもそのまま書ける。焦点は欄に置いたままにし、打てば、合うものだけを入れ子にせずに並べる
+// 欄は二通り。文字の欄(input)には、いつでもそのまま書けて、打てば、合うものだけを入れ子にせずに並べる。
+// 押す欄(button)は、候補から選ぶだけ。どちらも焦点は欄に置いたままにし、選んだものは欄の value に入れる
 
 import { closest, el } from './dom.ts';
 import type { Choice } from './models.ts';
@@ -14,10 +15,10 @@ const holds = (c: Choice, id: string): boolean => c.id === id || c.kids.some(k =
 const finger = (e: Event) => e instanceof PointerEvent && e.pointerType === 'touch';
 
 export class Nest {
-  /** 欄の右端の矢印。候補があるときだけ出す */
+  /** 文字の欄の右端に置く矢印。候補があるときだけ出す */
   readonly arrow = el('button', 'arrow');
   readonly root = el('ul', 'nest');
-  private readonly field: HTMLInputElement;
+  private readonly field: HTMLInputElement | HTMLButtonElement;
   /** 候補から選んで、欄を書き換えた */
   private readonly picked: () => void;
   private choices: Choice[] = [];
@@ -26,32 +27,42 @@ export class Nest {
   private at: HTMLElement | null = null;
   private slope = 0;
 
-  constructor(field: HTMLInputElement, label: string, picked: () => void) {
+  constructor(field: HTMLInputElement | HTMLButtonElement, label: string, picked: () => void) {
     this.field = field;
     this.picked = picked;
     const { root, arrow } = this;
     root.id = `${field.id}-nest`;
     root.popover = 'manual';
-    root.role = 'tree';
+    const popup = this.writes ? 'tree' : 'listbox';
+    root.role = popup;
     root.ariaLabel = arrow.ariaLabel = label;
     arrow.type = 'button';
     arrow.tabIndex = -1; // キーボードでは、欄の中の ↓ で開く
     field.role = 'combobox';
-    field.autocomplete = 'off';
-    field.setAttribute('aria-autocomplete', 'list');
-    field.setAttribute('aria-haspopup', 'tree');
+    field.setAttribute('aria-haspopup', popup);
     field.setAttribute('aria-controls', root.id);
     this.offer([]);
 
-    field.addEventListener('click', e => !finger(e) && this.toggle()); // 指では、文字を打つ用意だけをする
-    field.addEventListener('input', e => !(e as InputEvent).isComposing && this.match());
-    field.addEventListener('compositionend', () => this.match());
-    field.addEventListener('keydown', e => this.key(e));
-    field.addEventListener('blur', () => this.close());
-    arrow.onclick = e => {
+    const press = (e: Event) => {
       if (!finger(e)) field.focus();
       this.toggle();
     };
+    if (field instanceof HTMLInputElement) {
+      field.autocomplete = 'off';
+      field.setAttribute('aria-autocomplete', 'list');
+      field.addEventListener('click', e => !finger(e) && this.toggle()); // 指では、文字を打つ用意だけをする
+      field.addEventListener('input', e => !(e as InputEvent).isComposing && this.match());
+      field.addEventListener('compositionend', () => this.match());
+      arrow.onclick = press;
+    } else {
+      field.addEventListener('click', press);
+      // 押す欄の Space は、離したときにも押したことになる
+      field.onkeyup = e => {
+        if (e.key === ' ') e.preventDefault();
+      };
+    }
+    field.onkeydown = e => this.key(e);
+    field.addEventListener('blur', () => this.close());
     // 欄の焦点を奪わない
     for (const x of [root, arrow]) x.addEventListener('mousedown', e => e.preventDefault());
     root.addEventListener('pointermove', e => this.hover(e));
@@ -74,6 +85,10 @@ export class Nest {
     addEventListener('toggle', e => e.target !== root && !field.checkVisibility() && this.close(), true);
   }
 
+  /** 文字の欄か */
+  private get writes(): boolean {
+    return this.field instanceof HTMLInputElement;
+  }
   get empty(): boolean {
     return !this.choices.length;
   }
@@ -117,12 +132,14 @@ export class Nest {
     this.root.scrollTop = 0;
     this.field.ariaExpanded = 'true';
     this.settle();
+    const now = this.writes ? null : this.root.querySelector<HTMLElement>('[aria-current]');
+    if (now) this.go(now);
   }
   private rows(list: Choice[], above: string): HTMLElement[] {
     return list.map((c, i) => {
       const li = el('li', '', el('span', '', c.label));
       li.id = `${above}-${i}`;
-      li.role = 'treeitem';
+      li.role = this.writes ? 'treeitem' : 'option';
       if (this.field.value && holds(c, this.field.value.trim())) li.ariaCurrent = 'true';
       this.meant.set(li, c);
       if (c.kids.length) {
@@ -182,6 +199,8 @@ export class Nest {
     const used = (): boolean => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return this.step(e.key === 'ArrowDown' ? 1 : -1);
       if (e.key === 'Escape' && open) return (this.close(), true);
+      if (!this.writes && /^(Enter| )$/.test(e.key)) return (at ? this.take(at) : this.toggle(), true);
+      if (!this.writes && e.key.length === 1) return this.leap(e.key);
       if (!at) return false; // まだ選び始めていなければ、左右も Enter も欄のもの
       if (at.ariaExpanded !== null && (e.key === 'ArrowRight' || e.key === 'Enter'))
         return (this.go(at, true), this.step(1, at));
@@ -196,12 +215,26 @@ export class Nest {
   }
   /** 同じ段の次へ移る。閉じていれば開く。into を渡すと、その続きの先頭へ入る */
   private step(by: number, into?: HTMLElement): boolean {
-    if (!this.open) this.show(this.choices);
+    const { open } = this;
+    if (!open) this.show(this.choices);
+    if (!open && this.at) return true; // 開いたときに、いまのものを選んである
     const box = into ? into.querySelector(':scope > ul') : (this.at?.parentElement ?? this.root);
     const rows = [...(box?.children ?? [])] as HTMLElement[];
     if (!rows.length) return false;
     const now = into || !this.at ? (by > 0 ? -1 : 0) : rows.indexOf(this.at);
     this.go(rows[(now + by + rows.length) % rows.length]);
+    return true;
+  }
+
+  /** 押す欄で打った文字から始まる、次の項目へ移る */
+  private leap(letter: string): boolean {
+    if (!this.open) this.show(this.choices);
+    const rows = [...this.root.children] as HTMLElement[];
+    const from = this.at ? rows.indexOf(this.at) + 1 : 0;
+    const next = [...rows.slice(from), ...rows.slice(0, from)].find(li =>
+      li.textContent.toLowerCase().startsWith(letter.toLowerCase()),
+    );
+    if (next) this.go(next);
     return true;
   }
 

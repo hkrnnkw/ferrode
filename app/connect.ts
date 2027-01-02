@@ -39,10 +39,14 @@ export class Connect {
 
   private readonly head = el('button', '', el('b', '', 'AI'));
   private readonly state = el('span');
-  private readonly service = el('select');
+  private readonly service = el('button', 'choice');
   private readonly base = el('input');
   private readonly key = el('input');
   private readonly model = el('input');
+  private readonly services = new Nest(Object.assign(this.service, { id: 'service' }), 'Service', () => {
+    this.touched();
+    this.move();
+  });
   private readonly nest = new Nest(Object.assign(this.model, { id: 'model' }), 'List of models', () => this.touched());
   private readonly go = el('button', 'go-ai', 'Connect');
   private readonly off = el('button', 'off', 'Disconnect');
@@ -52,6 +56,7 @@ export class Connect {
     'form',
     '',
     el('label', '', 'Service', this.service),
+    this.services.root,
     this.where,
     el('label', '', 'API key', this.key),
     el('label', '', 'Model', this.model, this.nest.arrow),
@@ -66,15 +71,14 @@ export class Connect {
     this.head.append(this.state);
     this.head.type = this.off.type = 'button';
     this.head.onclick = () => this.unfold(!!this.form.hidden);
-    this.service.append(new Option('Choose', ''));
-    for (const [id, { name }] of Object.entries(SERVICES)) this.service.append(new Option(name, id));
+    Object.assign(this.service, { type: 'button', ariaLabel: 'Service' });
+    this.services.offer(Object.entries(SERVICES).map(([id, { name }]) => ({ id, label: name, kids: [] })));
     Object.assign(this.key, { type: 'password', autocomplete: 'off' });
-    this.service.required = true;
     Object.assign(this.model, { ariaLabel: 'Model', required: true }); // 見出しの中に矢印も入るので、名前を分けておく
     Object.assign(this.base, { autocomplete: 'off', placeholder: 'https://…/v1' });
     this.base.title = 'A server that speaks the same way as OpenAI';
     for (const i of [this.base, this.key, this.model]) i.spellcheck = false;
-    this.service.onchange = this.base.onchange = () => this.move();
+    this.base.onchange = () => this.move();
     this.key.onchange = () => void this.list();
     this.form.oninput = () => this.touched();
     addEventListener('storage', e => {
@@ -84,6 +88,13 @@ export class Connect {
     this.form.onsubmit = e => {
       e.preventDefault();
       void this.connect();
+    };
+    this.go.onclick = e => {
+      // 押す欄は、ブラウザが空かどうかを確かめてくれない
+      if (this.service.value) return;
+      e.preventDefault();
+      this.service.focus();
+      this.tell('Choose a service', 'bad');
     };
     this.off.onclick = () => this.forget();
     this.fill();
@@ -134,6 +145,7 @@ export class Connect {
     void this.list();
   }
   private arrange(): void {
+    this.service.textContent = SERVICES[this.service.value]?.name ?? 'Choose';
     this.where.hidden = this.service.value !== 'other';
     this.base.required = !this.where.hidden;
     this.key.required = this.where.hidden; // 手元のサーバーには、キーの要らないものが多い

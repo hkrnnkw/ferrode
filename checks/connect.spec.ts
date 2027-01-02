@@ -32,7 +32,12 @@ async function serve(p: Page): Promise<string[][]> {
   });
   return calls;
 }
-const field = (p: Page, name: string) => p.locator('#ai label', { hasText: name }).locator('input, select');
+const field = (p: Page, name: string) => p.locator('#ai label', { hasText: name }).locator('input, .choice');
+const choose = async (p: Page, service: string) => {
+  await field(p, 'Service').click();
+  await item(p, service).click();
+  await check(field(p, 'Service')).toHaveText(service);
+};
 const told = (p: Page) => p.locator('#ai output');
 /** トラックの横の星。AI に頼めるときだけ出る */
 const star = (p: Page) => spark(p, 'kick');
@@ -47,7 +52,7 @@ const ready = async (open: (w: number, h: number, c: 'light' | 'dark', o?: Openi
 test('使えるキーとモデルをつないだときだけ、AI の機能が出る', async ({ open }) => {
   const { p, calls } = await ready(open);
   await check(star(p)).toBeHidden();
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await field(p, 'API key').fill('bad');
   await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
@@ -83,11 +88,11 @@ test('使えるキーとモデルをつないだときだけ、AI の機能が�
 
 test('提供元を変えたら、前のキーを送らない', async ({ open }) => {
   const { p, calls } = await ready(open);
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await field(p, 'API key').fill('good');
   await field(p, 'Model').fill('large');
   await check.poll(() => calls.length).toBe(1);
-  await field(p, 'Service').selectOption('Anthropic');
+  await choose(p, 'Anthropic');
   await check(field(p, 'API key')).toHaveValue('');
   await check(field(p, 'Model')).toHaveValue('');
   await p.waitForTimeout(300);
@@ -97,7 +102,7 @@ test('提供元を変えたら、前のキーを送らない', async ({ open }) 
 test('自分のサーバーは、安全なアドレスだけ', async ({ open }) => {
   const { p, calls } = await ready(open, 390);
   await check(field(p, 'Address')).toBeHidden();
-  await field(p, 'Service').selectOption('Other');
+  await choose(p, 'Other');
   await field(p, 'Address').fill('http://example.com/v1');
   await field(p, 'API key').fill('good');
   await field(p, 'Model').fill('large');
@@ -175,7 +180,7 @@ test('相手を選ぶまで、キーをどこにも送らない', async ({ open 
   await field(p, 'API key').blur();
   await p.waitForTimeout(200);
   check(calls).toEqual([]);
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await check(field(p, 'API key'), '先に書いたキーは残す').toHaveValue('good');
   await check(p.locator('#ai .arrow')).toBeVisible();
   check(calls.map(c => c[0])).toEqual(['api.openai.com']);
@@ -191,11 +196,11 @@ test('確かめている間に書き換えたら、前の結果は使わない',
       return r;
     };
   });
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await field(p, 'API key').fill('good');
   await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
-  await field(p, 'Service').selectOption('Anthropic');
+  await choose(p, 'Anthropic');
   await p.waitForTimeout(900);
   await check(star(p)).toBeHidden();
   await check(told(p)).toContainText('The key stays');
@@ -205,7 +210,7 @@ test('確かめている間に書き換えたら、前の結果は使わない',
 
 test('ほかのタブで外したら、こちらでも外れ、キーは戻らない', async ({ open }) => {
   const { p } = await ready(open);
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await field(p, 'API key').fill('good');
   await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
@@ -244,7 +249,7 @@ test('どの欄からでも書けて、分かったところから候補が出�
   await check(model).toHaveAttribute('placeholder', 'Choose a service to see the list');
   await model.fill('large');
   await field(p, 'API key').fill('good');
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await check(model, '先に書いた名前').toHaveValue('large');
   await check(p.locator('#ai .arrow')).toBeVisible();
   await p.click('#ai .go-ai');
@@ -260,7 +265,7 @@ const item = (p: Page, name: string) => p.locator('.nest li', { has: p.locator(`
 /** OpenRouter を選び、候補が来るのを待つ */
 const offered = async (open: Parameters<typeof ready>[0], width?: number) => {
   const { p, calls } = await ready(open, width);
-  await field(p, 'Service').selectOption('OpenRouter');
+  await choose(p, 'OpenRouter');
   await check(p.locator('#ai .arrow')).toBeVisible();
   return { p, calls, model: field(p, 'Model') };
 };
@@ -268,11 +273,11 @@ const offered = async (open: Parameters<typeof ready>[0], width?: number) => {
 test('キーの要らない一覧は、提供元を選べば出る', async ({ open }) => {
   const { p, calls } = await ready(open);
   const model = field(p, 'Model');
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await check(model).toHaveAttribute('placeholder', 'Enter the key to see the list');
   await check(p.locator('#ai .arrow'), '候補がないのに、選べる印を出さない').toBeHidden();
   check(calls, 'キーを入れる前').toEqual([]);
-  await field(p, 'Service').selectOption('OpenRouter');
+  await choose(p, 'OpenRouter');
   await check(model).toHaveAttribute('placeholder', 'Choose or type a name');
   check(calls).toEqual([['openrouter.ai', '', '']]);
 });
@@ -310,6 +315,54 @@ test('横の続きへ斜めに向かう間は、途中の項目を開かない',
   await p.mouse.move(x + way * 12, y + 12, { steps: 3 }); // 隣の Zed に入る
   check(await shown(p)).toEqual(['> Abc', 'X', 'Zed']);
   await check.poll(() => shown(p), 'そこで止まれば開く').toEqual(['Abc', '> Zed', 'Fox', 'Owl 1']);
+});
+
+test('Service も同じ一覧から選ぶ。入れ子はない', async ({ open }) => {
+  const { p, calls } = await ready(open);
+  const service = field(p, 'Service');
+  const press = async (...keys: string[]) => {
+    for (const k of keys) await p.keyboard.press(k);
+    return shown(p);
+  };
+  const all = ['Anthropic', 'OpenAI', 'Google', 'OpenRouter', 'Other'];
+  const at = (name: string) => all.map(x => (x === name ? `> ${x}` : x));
+  await service.click();
+  check(await shown(p)).toEqual(all);
+  await shot(p, 'service');
+  const [a, b] = [(await service.boundingBox())!, (await p.locator('#service-nest').boundingBox())!];
+  check([b.x, b.width], '欄と同じ幅').toEqual([a.x, a.width]);
+  await service.click();
+  check(await shown(p), 'もう一度押せば閉じる').toEqual([]);
+
+  check(await press('ArrowDown')).toEqual(at('Anthropic'));
+  check(await press('o'), '頭文字で移る').toEqual(at('OpenAI'));
+  check(await press('o')).toEqual(at('OpenRouter'));
+  check(await press('Escape')).toEqual([]);
+  await check(service, 'まだ選んでいない').toHaveText('Choose');
+  check(await press('Enter', 'g', 'Enter')).toEqual([]);
+  await check(service).toHaveText('Google');
+  check(await press('Space'), 'いまのものから始まる').toEqual(at('Google'));
+  check(await press('ArrowUp', 'Space')).toEqual([]);
+  await check(service).toHaveText('OpenAI');
+  await check(service).toBeFocused();
+  await service.click();
+  await field(p, 'Model').click();
+  check(await shown(p), 'ほかの欄へ移れば閉じる').toEqual([]);
+  check(calls).toEqual([]);
+});
+
+test('Service を選ばずに Connect を押したら、選ぶところへ戻す', async ({ open }) => {
+  const { p, calls } = await ready(open);
+  await field(p, 'API key').fill('good');
+  await field(p, 'Model').fill('large');
+  await p.keyboard.press('Enter');
+  await check(told(p)).toHaveText('Choose a service');
+  await check(field(p, 'Service')).toBeFocused();
+  check(calls).toEqual([]);
+  await choose(p, 'OpenAI');
+  await check(told(p), '選べば消える').not.toHaveText('Choose a service');
+  await p.click('#ai .go-ai');
+  await check(told(p)).toHaveText('Connected');
 });
 
 test('候補は、キーボードだけでも選べる。欄にはいつでも書ける', async ({ open }) => {
@@ -376,7 +429,7 @@ test('長い候補でも、選んでいる所が見えている', async ({ open 
   await p.route('https://openrouter.ai/**', r =>
     r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { data } }),
   );
-  await field(p, 'Service').selectOption('OpenRouter');
+  await choose(p, 'OpenRouter');
   await p.click('#ai .arrow');
   for (let i = 0; i < 41; i++) await p.keyboard.press('ArrowDown');
   await check(item(p, 'M40')).toHaveAttribute('aria-selected', 'true');
@@ -394,7 +447,7 @@ test('候補が取れなければ知らせる。名前を書けばつながる',
   await p.click('#ai > button');
   const model = field(p, 'Model');
   await check(model).toHaveAttribute('placeholder', '提供元を選ぶと、候補が出ます');
-  await field(p, 'Service').selectOption('OpenAI');
+  await choose(p, 'OpenAI');
   await field(p, 'API key').fill('good');
   await field(p, 'API key').blur();
   await check(told(p)).toHaveText('候補を取れませんでした。名前を書けば、そのまま使えます');
