@@ -4,7 +4,7 @@ import { type PartName, PARTS } from '../dsp/parts.ts';
 import { type Analysis, type Meaning, listContents, STANDARD } from './analyze.ts';
 import { collectSounds, usesPitch } from './lint.ts';
 import { DEFS, findFiles } from './modules.ts';
-import { findPart, getNewName, getOldArgs, getStageRoot } from './names.ts';
+import { findPart, getNewName, getOldArgs } from './names.ts';
 import { getEntry, convertNoteToMidi } from './parser.ts';
 import {
   type Definition,
@@ -72,11 +72,6 @@ export const getFuncParams = (name: string): { name: string; value: number | und
 const listParams = (part: PartName | null) =>
   part ? PARTS[part].params.map(([n, value]: readonly [string, number?]) => ({ name: n, value })) : [];
 
-/** 変換かパラメータの、辞書での名前。同じ名前を自分で音色などに付けていれば null */
-export const findStageWord = ({ program: pg }: Analysis, name: string): string | null =>
-  name !== getStageRoot(name) && (pg.params.has(name) || pg.synths.has(name) || pg.fx.has(name))
-    ? null
-    : getNewName('stage', name);
 /** 定義を引く。標準のものは、前の名前でも引ける */
 export const findMeaning = (a: Analysis, type: Kind, name: string): Meaning | undefined => {
   const own = a.words[type].get(name);
@@ -140,12 +135,10 @@ export function makeTrackCard(a: Analysis, name: string): Card | null {
 }
 /** 「| 名前」の説明。compile と同じ順で名前を探す */
 function makeStageCard(a: Analysis, name: string, sounds: Iterable<string> = []): Card | null {
-  const word = findStageWord(a, name);
-  if (word !== null) {
-    const note = noteOld(name, word);
-    if (has(STAGE_WORDS, word)) return { ...makeCard('transform', STAGE_WORDS[word]), note };
-    if (has(PARAM_WORDS, word)) return { ...makeCard('parameter', PARAM_WORDS[word]), note };
-  }
+  const word = getNewName('stage', name);
+  const note = noteOld(name, word);
+  if (has(STAGE_WORDS, word)) return { ...makeCard('transform', STAGE_WORDS[word]), note };
+  if (has(PARAM_WORDS, word)) return { ...makeCard('parameter', PARAM_WORDS[word]), note };
   if (a.program.params.has(name)) {
     const owner = [...sounds].find(s => makeArgCard(a, 'synth', s, name));
     if (owner) return makeArgCard(a, 'synth', owner, name);
@@ -261,7 +254,7 @@ function describeTrack(a: Analysis, st: TrackLine, tk: Token): Card | null {
   const type = findMeaning(a, 'synth', stage) ? 'synth' : 'fx';
   if (tk.type === 'name' && f.place === 'arg' && src[tk.to] === '=') return makeArgCard(a, type, stage, tk.text);
   const signal = getNewName('signal', tk.text);
-  if (has(SIGNAL_WORDS, signal) && !a.program.synths.has(tk.text))
+  if (has(SIGNAL_WORDS, signal))
     return { ...makeCard('moving value', SIGNAL_WORDS[signal]), note: noteOld(tk.text, signal) };
   if (f.place === 'head') {
     if (tk.type === 'note') {

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, describe, complete } from '../src/lang/assist.ts';
-import { getNewName } from '../src/lang/names.ts';
 import { STAGES } from '../src/lang/parser.ts';
 import { PARAMS, SCALES, builtinSynths, builtinFns, builtinFx } from '../src/lang/compile.ts';
 import type { Program } from '../src/lang/program.ts';
@@ -52,9 +51,8 @@ const checkWarned = (src: string, at: string, msg: RegExp) => {
 test('言葉には、すべて説明がある', () => {
   const checkSame = (table: object, names: readonly string[]) =>
     assert.deepEqual(Object.keys(table).sort(), [...names].sort());
-  const rename = (names: string[]) => names.map(n => getNewName('stage', n));
-  checkSame(W.STAGE_WORDS, rename(Object.keys(STAGES)));
-  checkSame(W.PARAM_WORDS, rename(PARAMS));
+  checkSame(W.STAGE_WORDS, Object.keys(STAGES));
+  checkSame(W.PARAM_WORDS, PARAMS);
   checkSame(W.FUNC_WORDS, [...PART_NAMES]);
   checkSame(W.SCALE_WORDS, Object.keys(SCALES));
   const a = analyze('');

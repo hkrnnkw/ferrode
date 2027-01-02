@@ -2,16 +2,9 @@
 
 import { PART_NAMES, PARTS } from '../dsp/parts.ts';
 import { type Analysis, listContents } from './analyze.ts';
-import {
-  findMeaning,
-  findStageWord,
-  getFuncParams,
-  formatSignature,
-  collectTrackSounds,
-  makeTrackCard,
-} from './describe.ts';
+import { findMeaning, getFuncParams, formatSignature, collectTrackSounds, makeTrackCard } from './describe.ts';
 import { DEFS, PARAMS } from './modules.ts';
-import { getStageRoot, listFormerNames } from './names.ts';
+import { listFormerNames } from './names.ts';
 import { getEntry, ROUTES, STAGES } from './parser.ts';
 import type { Track } from './program.ts';
 import {
@@ -236,11 +229,7 @@ function findTrackCandidates(
   if (f.place === 'name') {
     const bus = pg.tracks.get(st.name)?.bus || /^\s*in\s*(\||$)/.test(a.src.slice(st.body, st.end));
     const top = !f.chain;
-    /** 同じ名前を自分で音色などに付けていれば、組み込みのほうは前の名前で出す */
-    const pickName = (it: Item): Item =>
-      findStageWord(a, it.label) === null ? { ...it, label: getStageRoot(it.label) } : it;
     const stages = makeWordItems('transform', STAGE_WORDS)
-      .map(pickName)
       .filter(it => (top || !ROUTES.includes(it.label)) && (!bus || ROUTES.includes(it.label)))
       .map(it =>
         CHAIN.includes(it.label)
@@ -250,7 +239,7 @@ function findTrackCandidates(
             }
           : it.label === 'chop'
             ? { ...it, insert: 'chop 8 ¦' }
-            : STAGES[getStageRoot(it.label)].length
+            : STAGES[it.label].length
               ? appendSpace(it, rest)
               : it,
       );
@@ -263,7 +252,7 @@ function findTrackCandidates(
     ].filter(n => !PARAMS.includes(n));
     const params = [
       ...own.map(label => ({ label, kind: 'argument', text: getEntry(ARG_WORDS, label) ?? '' })),
-      ...makeWordItems('parameter', PARAM_WORDS).map(pickName),
+      ...makeWordItems('parameter', PARAM_WORDS),
     ].map(it => appendSpace(it, rest));
     const sounds = [...listDefs('synth', 'sound'), ...collectWaiting(a, ['synth'])];
     // 音色を選んだ後や ( ) の中では、次に欲しいのはたいてい音色以外
@@ -291,7 +280,7 @@ function findTrackCandidates(
       ? { eager: true, items: Object.entries(ARP_WORDS).map(([label, text]) => ({ label, kind: 'order', text })) }
       : null;
   const { stage } = f;
-  if (!stage || (findStageWord(a, stage) !== null && has(STAGES, getStageRoot(stage)))) return findSignalItems(f);
+  if (!stage || has(STAGES, stage)) return findSignalItems(f);
   const type = pg.params.has(stage) ? null : pg.synths.has(stage) ? 'synth' : pg.fx.has(stage) ? 'fx' : null;
   const args = type
     ? (findMeaning(a, type, stage)?.params ?? [])
@@ -308,16 +297,14 @@ function findTrackCandidates(
 const WRAP: Record<string, string> = {
   every: 'every 4 (¦)',
   copy: 'copy 1/8 (¦)',
-  off: 'off 1/8 (¦)',
   maybe: 'maybe 0.3 (¦)',
   sides: 'sides (¦)',
-  jux: 'jux (¦)',
   toward: 'toward 0.5 (¦)',
 };
 
 /** 動く値を書けるのは、パターンを受け取る所だけ */
 const findSignalItems = (f: Spot): Found =>
-  getEntry(STAGES, getStageRoot(f.stage ?? ''))?.every(k => !k.startsWith('pat'))
+  getEntry(STAGES, f.stage ?? '')?.every(k => !k.startsWith('pat'))
     ? null
     : { items: makeWordItems('moving value', SIGNAL_WORDS).map(it => ({ ...it, insert: `${it.label}(¦)` })) };
 

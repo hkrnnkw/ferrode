@@ -285,8 +285,7 @@ export const JA: Record<string, string> = {
   'The depth and time of duck must be numbers': 'duck の深さと時間は数で書きます',
   'duck needs a track that plays sound': 'duck の相手には、音を鳴らすトラックを書きます',
   '{0} is now called {1}. The old name still works': '{0} は {1} という名前になりました。前の名前でも動きます',
-  '{0} is also built in. Here it means yours, and {1} means the built-in one':
-    '{0} は組み込みの言葉でもあります。このファイルでは自分で付けたほうを指し、組み込みのほうは {1} で呼べます',
+  '"{0}" is already a moving value, so it cannot name a sound': '「{0}」は動く値の名前なので、音色名には使えません',
   '{0} is the old name of {1}': '{0} は {1} の前の名前です',
   'The arp order is one of {0}': 'arp の順番は {0} のどれかです',
   '{0} is a parameter, so write just the value: {1} 0.5': '{0} はパラメータなので、{0} 0.5 のように値だけを書きます',

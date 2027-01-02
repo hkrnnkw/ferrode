@@ -6,7 +6,7 @@ import type { Def, Expr } from '../dsp/protocol.ts';
 import type { Compiled } from './compile.ts';
 import { Pool, weigh } from './load.ts';
 import { type Module, PARAMS } from './modules.ts';
-import { getArgName, getNewName, getStageRoot, RENAMED } from './names.ts';
+import { getArgName, getNewName } from './names.ts';
 import { STAGES } from './parser.ts';
 import type { Program, Track } from './program.ts';
 import {
@@ -144,8 +144,8 @@ const mute = (text: string): Vain => ({ text, silent: true });
 const CONSTANT: Record<string, (v: number) => string | Vain | false> = {
   fast: v => (v <= 0 ? mute('Zero or less makes no sound') : v === 1 && `A factor of 1 ${NOTHING}`),
   slow: v => (v <= 0 ? mute('Zero or less makes no sound') : v === 1 && `A factor of 1 ${NOTHING}`),
-  ply: v => Math.round(v) <= 1 && `Playing it once ${NOTHING}`,
-  step: v => v <= 0 && mute('Zero or less makes no sound'),
+  roll: v => Math.round(v) <= 1 && `Playing it once ${NOTHING}`,
+  grid: v => v <= 0 && mute('Zero or less makes no sound'),
   shift: v => v === 0 && `Shifting by 0 ${NOTHING}`,
   toward: v => (v <= 0 ? `An amount of 0 ${NOTHING}` : v >= 1 && 'An amount of 1 or more plays only the other pattern'),
   tilt: v => v === 0 && `A tilt of 0 ${NOTHING}`,
@@ -241,36 +241,32 @@ function lintTwice(statements: Statement[], warn: Warn): void {
   }
 }
 
-/** 前の名前を使っている所。いまの名前を自分で別のものに付けていれば、前の名前が正しいので知らせない */
+/** 前の名前を使っている所 */
 function lintOldNames(statements: Statement[], pg: Known & Pick<Program, 'fns'>, warn: Warn): void {
   const tell = (old: string, now: string, from: number, to: number) => {
     if (old !== now) warn(`${old} is now called ${now}. The old name still works`, from, to);
   };
-  const isTaken = (name: string) => pg.params.has(name) || pg.synths.has(name) || pg.fx.has(name);
   const checkLeaves = (arg: Arg | undefined) => {
     for (const l of collectLeaves(arg))
-      if (l.k === 'signal') {
-        if (!pg.synths.has(l.v)) tell(l.word, l.v, l.from, l.from + l.word.length);
-      } else if (l.k === 'word') {
+      if (l.k === 'signal') tell(l.word, l.v, l.from, l.from + l.word.length);
+      else if (l.k === 'word') {
         const def = pg.synths.get(l.v);
-        if (def && pg.synths.get(def.name) === def) tell(l.v, def.name, l.from, l.to);
+        if (def) tell(l.v, def.name, l.from, l.to);
       }
   };
   const checkScale = (mode: { v: string | number; from: number; to: number } | undefined) => {
     if (mode) tell(String(mode.v), getNewName('scale', String(mode.v)), mode.from, mode.to);
   };
   const checkStage = (s: Stage, sounds: Def[]) => {
-    const now = getNewName('stage', s.word);
     const kind = getKind(s.name, pg);
-    if (!isTaken(now)) tell(s.word, now, s.from, s.nameTo);
+    tell(s.word, s.name, s.from, s.nameTo);
     if (kind === 'param' && !sounds.some(d => d.params.some(p => p.name === s.name))) {
-      const arg = sounds.map(d => getArgName(d, s.name)).find(n => n !== s.name && pg.params.has(n));
+      const arg = sounds.map(d => getArgName(d, s.name)).find(n => n !== s.name);
       if (arg) tell(s.word, arg, s.from, s.nameTo);
     }
-    const table = kind === 'synth' ? pg.synths : kind === 'fx' ? pg.fx : null;
-    const def = table?.get(s.name);
+    const def = kind === 'synth' ? pg.synths.get(s.name) : kind === 'fx' ? pg.fx.get(s.name) : undefined;
     if (def && !def.broken) {
-      if (table?.get(def.name) === def) tell(s.word, def.name, s.from, s.nameTo);
+      tell(s.word, def.name, s.from, s.nameTo);
       for (const a of s.named) tell(a.name, getArgName(def, a.name), a.from, a.to);
     }
     if (s.name === 'scale') checkScale(s.args[1] as Word | undefined);
@@ -307,23 +303,6 @@ function lintOldNames(statements: Statement[], pg: Known & Pick<Program, 'fns'>,
     else if (isDef(st)) checkExpr(st.body, new Set(st.params.map(p => p.name)));
     else if (st.type === 'set' && st.key === 'scale') checkScale(st.args[1]);
 }
-/** 組み込みの言葉と同じ名前を、自分の音色・fx・引数に付けている所。組み込みのほうは、前の名前で呼ぶ */
-function lintTakenNames(statements: Statement[], warn: Warn): void {
-  const signals = Object.entries(RENAMED.signal);
-  for (const st of statements) {
-    if (st.type !== 'synth' && st.type !== 'fx') continue;
-    const names = [
-      { name: st.name, from: st.nameFrom, to: st.nameTo, signal: st.type === 'synth' },
-      ...(st.type === 'synth' ? st.params.map(p => ({ ...p, signal: false })) : []),
-    ];
-    for (const { name, from, to, signal } of names) {
-      const root = getStageRoot(name);
-      const old = root === name ? signal && signals.find(([, now]) => now === name)?.[0] : root;
-      if (old) warn(`${name} is also built in. Here it means yours, and ${old} means the built-in one`, from, to);
-    }
-  }
-}
-
 /** main 以外のファイル。どこからも使われていない定義は、置いてあるだけかもしれないので知らせない */
 export function lintModule({ statements, errors, ...scope }: Module): Warning[] {
   const out: Warning[] = [];
@@ -332,7 +311,6 @@ export function lintModule({ statements, errors, ...scope }: Module): Warning[] 
   lintTwice(statements, warn);
   lintDefs(statements, warn, used);
   lintOldNames(statements, scope, warn);
-  lintTakenNames(statements, warn);
   if (!errors.length) lintImports(statements, warn, used);
   return out.sort((a, b) => a.from - b.from);
 }
@@ -355,7 +333,6 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
     pg,
     warn,
   );
-  lintTakenNames(statements, warn);
 
   /* 場面と曲 */
   const song = pickType('song').at(-1);
@@ -437,7 +414,7 @@ function lintNumbers(s: Stage, warn: Warn): void {
         l.from,
         l.to,
       );
-    if (s.name === 'beat' && l.v === 0) warn(`In ${s.word}, 0 is a hit too. Write "." for a rest`, l.from, l.to);
+    if (s.name === 'rhythm' && l.v === 0) warn(`In ${s.word}, 0 is a hit too. Write "." for a rest`, l.from, l.to);
   }
 }
 /** chop の断片の番号 */
@@ -488,7 +465,7 @@ const collectSetters = (all: Nested[], top: number, pg: Program): Setter[] =>
   all.flatMap(([s, d], i): Setter[] => {
     const kind = getKind(s.name, pg);
     if (kind === 'param') return [{ name: s.name, d, by: s.word, from: s.from, to: s.to }];
-    if (s.name === 'jux') return [{ name: 'pan', d, by: s.word, self: true }];
+    if (s.name === 'sides') return [{ name: 'pan', d, by: s.word, self: true }];
     return kind === 'synth' && i >= top
       ? s.named.map(a => ({
           name: a.name,

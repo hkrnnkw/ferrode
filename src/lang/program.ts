@@ -226,12 +226,12 @@ export class Program {
         if (v !== undefined) p[getArgName(synth, k)] = v;
       }
     const midi = (c.note ?? convertDegreeToMidi(c.deg ?? 0, c.scale ?? this.scale)) + (c.semi ?? 0) + 12 * (c.oct ?? 0);
-    const len = Array.isArray(p.len) ? p.len[0] : (p.len ?? 1);
+    const gate = Array.isArray(p.gate) ? p.gate[0] : (p.gate ?? 1);
     return {
       track: tr.name,
       on,
       cycle: ev.w.b,
-      dur: Math.max(0.001, ev.w.e.sub(ev.w.b).valueOf() * Math.max(0.01, len)),
+      dur: Math.max(0.001, ev.w.e.sub(ev.w.b).valueOf() * Math.max(0.01, gate)),
       synth,
       midi,
       freq: Math.min(18000, 440 * 2 ** ((midi - 69) / 12)),

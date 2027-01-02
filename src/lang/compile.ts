@@ -6,7 +6,7 @@ import { guesses, parts } from '../core/meter.ts';
 import * as P from '../core/pattern.ts';
 import { build } from './build.ts';
 import { type Full, MOST, Pool, weigh } from './load.ts';
-import { type Files, type Modules, BUILTIN, define, link, makeLister, NONE, pointOut, findReached } from './modules.ts';
+import { type Files, type Modules, BUILTIN, define, link, NONE, pointOut, findReached } from './modules.ts';
 import { LETTERS, parse, LangError, suggest } from './parser.ts';
 import { Program } from './program.ts';
 import type { Route, Track } from './program.ts';
@@ -45,9 +45,9 @@ export interface Compiled {
 export function compile(src: string, prev: Program | null = null, files: Files = NONE): Compiled {
   guesses.fill(GUESS);
   parts.fill(PARTS);
-  const modules = link(files, prev?.modules);
-  const { statements: written, errors } = parse(src, makeLister(modules, files));
+  const { statements: written, errors } = parse(src);
   const pickType = <T extends Statement['type']>(type: T) => filterByType(written, type);
+  const modules = link(files, prev?.modules);
   if (prev && src.length > LETTERS) return { program: prev, errors, statements: written, modules }; // 一行も読んでいない
   const pg = new Program();
   const defined = define({ statements: written, errors, prev, get: p => modules.get(p), files });

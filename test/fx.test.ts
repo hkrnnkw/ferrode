@@ -365,7 +365,7 @@ test('発散した fx は、引数を直しただけでも戻る', () => {
   assert.ok(measureRms(L, 1.5 * SR) > 0.01);
 });
 test('pos は小節の位置に合う', () => {
-  const { left: x } = renderAudio(`${TONE}fx gate = in * (frac(pos*4) < 0.5)\na: 0/9 | one | gate`, 2);
+  const { left: x } = renderAudio(`${TONE}fx stutter = in * (frac(pos*4) < 0.5)\na: 0/9 | one | stutter`, 2);
   for (const beat of [1, 2, 5, 7]) {
     assert.ok(x[beat * 24000 + 600] > 0.3, `${beat} 拍目`);
     assert.ok(Math.abs(x[beat * 24000 + 12600]) < 1e-6);

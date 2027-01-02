@@ -1,19 +1,15 @@
 // 名前を変えた言葉の、前の名前。前に書いた曲も読めるように、どちらの名前でも同じ意味になる。
-// 前の名前には注意(lint.ts)を出し、説明と候補は新しい名前で見せる。
-//
-// 前に書いた曲では、いまの名前を、音色や引数の名前として自分で付けていることがある。
-// その曲の中では、いつも自分で付けたほうを指す。組み込みのものは、前の名前で呼べる
+// 読んだ所でいまの名前にそろえるので、その先で前の名前を見るのは、注意(lint.ts)と説明、候補だけ。
 
 import { type PartName, isPart } from '../dsp/parts.ts';
 import type { Def } from '../dsp/protocol.ts';
 
 type Names = Readonly<Record<string, string>>;
 
-/** 変換とパラメータ。構文木の中では、ずっと前の名前で呼ぶ(自分で付けた gate などと取り違えないため)。書いてあった名前は Stage の word にある */
-const STAGE: Names = { len: 'gate', beat: 'rhythm', ply: 'roll', jux: 'sides', off: 'copy', step: 'grid' };
-/** 前の名前 → いまの名前。変換とパラメータのほかは、読んだ所でいまの名前にそろえる */
+/** 前の名前 → いまの名前 */
 export const RENAMED = {
-  stage: STAGE,
+  /** 変換とパラメータ */
+  stage: { len: 'gate', beat: 'rhythm', ply: 'roll', jux: 'sides', off: 'copy', step: 'grid' } as Names,
   signal: { perlin: 'drift' } as Names,
   part: { sin: 'sine', sqr: 'square', mem: 'prev', super: 'supersaw', sh: 'hold' } as Names,
   synth: { shk: 'shaker' } as Names,
@@ -31,10 +27,6 @@ const ARGS: Readonly<Record<string, Names>> = {
 /** いまの名前。変えていなければ、そのまま */
 export const getNewName = (group: Group, name: string): string =>
   Object.hasOwn(RENAMED[group], name) ? RENAMED[group][name] : name;
-const STAGE_ROOTS = new Map(Object.entries(STAGE).map(([old, now]) => [now, old]));
-/** 変換とパラメータの、構文木の中での名前 */
-export const getStageRoot = (word: string): string => STAGE_ROOTS.get(word) ?? word;
-
 /** 部品の、いまの名前。部品でなければ null */
 export const findPart = (name: string): PartName | null => {
   const now = getNewName('part', name);

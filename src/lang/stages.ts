@@ -5,7 +5,7 @@ import { type Fraction, F } from '../core/fraction.ts';
 import * as P from '../core/pattern.ts';
 import type { Def } from '../dsp/protocol.ts';
 import { type Tone, rejectBrokenSynth, build } from './build.ts';
-import { getArgName, getNewName } from './names.ts';
+import { getArgName } from './names.ts';
 import { LangError, STAGES, suggest } from './parser.ts';
 import { digest } from './resolve.ts';
 import { type TrackCx, applyRoute } from './route.ts';
@@ -65,7 +65,7 @@ export function applyStages(src: Notes, stages: Stage[], cx: TrackCx, top: boole
         st.nameTo,
       );
     const q = applyStage(p, st, cx);
-    return q.steps === p.steps || st.name === 'beat' ? q : new P.Pattern(q.query, p.steps);
+    return q.steps === p.steps || st.name === 'rhythm' ? q : new P.Pattern(q.query, p.steps);
   }, src);
 }
 
@@ -78,7 +78,7 @@ function applyStage(src: Notes, st: Stage, cx: TrackCx): Notes {
   if (def) return useSynth(src, def, st, cx);
   rejectBrokenSynth({ v: name, from: st.from, to: st.nameTo }, cx);
   throw new LangError(
-    `No transform, sound, fx or parameter named "${name}"${suggest(name, [...[...Object.keys(STAGES), ...cx.params].map(n => getNewName('stage', n)), ...cx.synths.keys(), ...cx.fx.keys()])}`,
+    `No transform, sound, fx or parameter named "${name}"${suggest(name, [...Object.keys(STAGES), ...cx.params, ...cx.synths.keys(), ...cx.fx.keys()])}`,
     st.from,
     st.nameTo,
     { name, kinds: ['synth', 'fx'] },
@@ -86,11 +86,11 @@ function applyStage(src: Notes, st: Stage, cx: TrackCx): Notes {
 }
 
 /** 「| cut 800」のように、値を 1 つ取るもの */
-function setParam(src: Notes, { name, word, args, named, from, nameTo }: Stage, cx: TrackCx): Notes {
+function setParam(src: Notes, { name, args, named, from, nameTo }: Stage, cx: TrackCx): Notes {
   if (named.length)
-    throw new LangError(`${word} is a parameter, so write just the value: ${word} 0.5`, named[0].from, named[0].to);
+    throw new LangError(`${name} is a parameter, so write just the value: ${name} 0.5`, named[0].from, named[0].to);
   const value = args[0] as Seq | Stack | undefined;
-  if (!value?.items.length) throw new LangError(`${word} needs a value, for example ${word} 0.5`, from, nameTo);
+  if (!value?.items.length) throw new LangError(`${name} needs a value, for example ${name} 0.5`, from, nameTo);
   return attachParam(src, name, build(value, 'num', cx));
 }
 
@@ -131,9 +131,9 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
       return P.applyPerCycle([buildN(0)], k => P.slowDown(k, src));
     case 'rev':
       return P.reverse(src);
-    case 'ply':
+    case 'roll':
       return P.applyPerCycle([buildN(0)], k => P.applyPly(k, src));
-    case 'step':
+    case 'grid':
       return P.applyPerCycle([buildN(0)], k => P.speedUp(F(k).div(F(src.steps)), src));
     case 'shift':
       return P.applyPerCycle([buildN(0)], k => P.shift(k, src));
@@ -176,11 +176,11 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
       const [rest, some] = P.divide(buildN(0), src, cx.drawSeed());
       return P.stack([rest, applyChain(1, some)]);
     }
-    case 'off': {
+    case 'copy': {
       const q = applyChain(1);
       return P.stack([src, P.applyPerCycle([buildN(0)], k => P.shift(k, q))]);
     }
-    case 'jux': {
+    case 'sides': {
       const makePan = (v: number) => P.makePure(v);
       return P.stack([attachParam(src, 'pan', makePan(-0.7)), attachParam(applyChain(0), 'pan', makePan(0.7))]);
     }
@@ -192,7 +192,7 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
     }
     case 'density':
       return P.changeDensity(buildN(0), src, cutParams, moveParams);
-    case 'beat':
+    case 'rhythm':
       return P.applyStructure(build(getNode(0), 'beat', cx), src, (c, v) => ({
         ...c,
         vel: (c.vel ?? 1) * (v > 0 && v !== 1 ? v : 1),
