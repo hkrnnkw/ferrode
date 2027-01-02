@@ -329,6 +329,48 @@ test('キーだけで使っても、焦点を見失わない', async ({ openMagn
   await check(lift(p, name), 'Ctrl+Enter で残した後').toBeFocused();
 });
 
+test('試聴が遅れて譜面を描き直しても、焦点は Part に残る', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await button(p).click();
+  await role(p, 'Any').click();
+  await over(p);
+  // 続けて鳴らす分は、少し後に回る。案を選んだのと同じ処理の中で戻せば、描き直しは必ず焦点を移した後になる
+  const then = await p.evaluate(() => {
+    document.querySelector<HTMLElement>('#parts .take')!.click();
+    const drop = document.querySelector<HTMLElement>('#acts button')!;
+    drop.focus();
+    const held = document.activeElement === drop;
+    drop.click();
+    return {
+      held,
+      moved: !!document.activeElement?.matches('#lanes .part'),
+      waiting: !!document.querySelector('#lanes .trial'),
+    };
+  });
+  check(then, '焦点を移した時点では、まだ描き直していない').toEqual({ held: true, moved: true, waiting: true });
+  await check(trial(p), '描き直した').toHaveCount(0);
+  await check(button(p)).toBeFocused();
+});
+
+test('譜面のボタンに焦点を置いて反映しても、同じボタンに残る', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await p.locator('#lanes .chop').first().click(); // 刻みの道具も並べる
+  await check(p.locator('#lanes .grid').first()).toBeVisible();
+  const lost = await p.evaluate(() => {
+    const all = () => [...document.querySelectorAll<HTMLButtonElement>('#lanes button')];
+    return all().flatMap((_, i) => {
+      const was = all()[i];
+      if (was.disabled) return [];
+      was.focus();
+      was.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+      const name = `${was.closest('li')?.dataset.name} ${was.className} ${was.value}`;
+      if (was.isConnected) return [`${name} 描き直していない`];
+      return document.activeElement === all()[i] ? [] : [name];
+    });
+  });
+  check(lost, '焦点を失ったボタン').toEqual([]);
+});
+
 test('上限で断られたら、前の案は残る', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'light');
   await button(p).click();
