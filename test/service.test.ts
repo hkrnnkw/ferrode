@@ -201,3 +201,28 @@ test('モデルの一覧と、つながるかの確かめ', async t => {
   serve(t, () => new Response('', { status: 404 }));
   assert.equal(await code(probe(link('openai'), signal)), 'missing');
 });
+test('明らかにほかの提供元のキーは、送らずに知らせる', async t => {
+  const calls = serve(t, () => flow(data(chat('a', 'stop'), { type: 'message_stop' })));
+  const why = (l: Link) =>
+    ask(l).then(
+      () => '',
+      (e: unknown) => faultOf(e).message,
+    );
+  const keys = [
+    ['anthropic', 'Anthropic', 'sk-ant-api03-x'],
+    ['openrouter', 'OpenRouter', 'sk-or-v1-x'],
+    ['openai', 'OpenAI', 'sk-proj-x'],
+    ['google', 'Google', 'AIzaSyx'],
+    ['google', 'Google', 'AQ.x'],
+  ];
+  for (const [owner, name, key] of keys) {
+    for (const service of ['anthropic', 'openrouter', 'openai', 'google']) {
+      const said = await why(link(service, { key }));
+      if (service === owner) assert.equal(said, '');
+      else assert.ok(said.startsWith(`This looks like a key for ${name}, so it was not sent to `), said);
+    }
+    // 中継のサーバーなら、どの提供元のキーでも使うことがある
+    assert.equal(await why(link('other', { base: 'https://example.com/v1', key })), '');
+  }
+  assert.equal(calls.length, 2 * keys.length);
+});

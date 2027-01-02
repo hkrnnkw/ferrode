@@ -2,9 +2,9 @@
 
 import { $, el } from './dom.ts';
 import { ICONS } from './icons.ts';
-import { type Choice, choices } from './models.ts';
+import { type Choice, type Listed, choices } from './models.ts';
 import { Nest } from './nest.ts';
-import { type Link, SERVICES, faultOf, models, probe } from './service.ts';
+import { type Link, SERVICES, faultOf, models, ownerOf, probe, strayOf } from './service.ts';
 import { recall, remember, forget } from './storage.ts';
 import { tr } from './say.ts';
 
@@ -44,8 +44,8 @@ export class Connect {
   private readonly key = el('input');
   private readonly model = el('input');
   private readonly services = new Nest(Object.assign(this.service, { id: 'service' }), 'Service', () => {
-    this.touched();
     this.move();
+    this.touched();
   });
   private readonly nest = new Nest(Object.assign(this.model, { id: 'model' }), 'List of models', () => this.touched());
   private readonly go = el('button', 'go-ai', 'Connect');
@@ -136,12 +136,15 @@ export class Connect {
     const { service, base } = this.written;
     return service === 'other' ? (URL.parse(base)?.origin ?? '') : service;
   }
-  /** 提供元やアドレスを変えた。前の相手のキーを、ほかへ送ってしまわないように消す */
+  /** 提供元やアドレスを変えた。前の相手のキーを、ほかへ送ってしまわないように消す。今度の相手のキーなら残す */
   private move(): void {
     const { place } = this;
     this.place = this.at;
     this.arrange();
-    if (place && place !== this.at) this.key.value = this.model.value = '';
+    if (place && place !== this.at) {
+      this.model.value = '';
+      if (ownerOf(this.key.value.trim()) !== this.service.value) this.key.value = '';
+    }
     void this.list();
   }
   private arrange(): void {
@@ -160,7 +163,10 @@ export class Connect {
     this.told.dataset.say = text;
     this.told.textContent = tr(text);
   }
+  /** いつもの説明。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
   private hint(): void {
+    const stray = strayOf(this.written);
+    if (stray) return this.tell(stray.message, 'bad');
     this.tell('The key stays in this browser. The key and the tune are sent only to the service you choose');
   }
 
@@ -176,10 +182,10 @@ export class Connect {
     // 相手を選ぶまでは、キーをどこにも送らない
     if (!l.service) return show('Choose a service to see the list');
     if (l.service === 'other' && !l.base) return show('Type a name');
-    if (!l.key && !SERVICES[l.service].open) return show('Enter the key to see the list');
+    if ((!l.key || strayOf(l)) && !SERVICES[l.service].open) return show('Enter the key to see the list');
     show('Getting the list');
     try {
-      const found = choices(l.service, await models(l, ctl.signal));
+      const found = choices(l.service, await this.ask(l, ctl.signal));
       if (ctl.signal.aborted) return;
       show(found.length ? 'Choose or type a name' : 'Type a name', found);
     } catch (e) {
@@ -192,6 +198,17 @@ export class Connect {
     }
   }
 
+  /** キーなしで見られるかもしれない一覧には、キーを付けずに頼む。だめなら、もうつないだことのある相手にだけ付ける */
+  private async ask(l: Link, signal: AbortSignal): Promise<Listed[]> {
+    if (!SERVICES[l.service].open) return models(l, signal);
+    return models({ ...l, key: '' }, signal).catch((e: unknown) => {
+      const { link } = this;
+      const met = link?.service === l.service && link.base === l.base && link.key === l.key;
+      if (!met || !l.key) throw e;
+      return models(l, signal);
+    });
+  }
+
   private async connect(): Promise<void> {
     if (this.trying) return;
     const ctl = (this.trying = new AbortController());
@@ -202,6 +219,7 @@ export class Connect {
       await probe(l, AbortSignal.any([ctl.signal, AbortSignal.timeout(SLOW)]));
       if (ctl.signal.aborted) return;
       this.tell(this.keep({ ...l, on: true }) ? 'Connected' : 'Connected, but this browser cannot save the key');
+      if (this.nest.empty) void this.list(); // つないだ後なら、見られるものもある
     } catch (e) {
       if (!ctl.signal.aborted) this.tell(faultOf(e).message, 'bad');
     } finally {

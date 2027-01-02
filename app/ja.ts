@@ -701,6 +701,7 @@ export const JA: Record<string, string> = {
   'Type a name': '名前を書いてください',
   'Could not get the list. You can still type a name': '候補を取れませんでした。名前を書けば、そのまま使えます',
   'The API key was not accepted': 'API キーが通りませんでした',
+  'This looks like a key for {0}, so it was not sent to {1}': '{0} のキーのようなので、{1} には送りませんでした',
   'The account of this API key has a payment problem': 'この API キーのアカウントは、支払いに問題があります',
   'The model was not found. Check its name': 'モデルが見つかりません。名前を確かめてください',
   'The service refused this request. Check the limits and permissions of your account':

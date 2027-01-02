@@ -66,12 +66,30 @@ const WHY: Record<Code, string> = {
 /** しくじり。message は、画面に出せる言葉 */
 export class Fault extends Error {
   readonly code: Code;
-  constructor(code: Code) {
-    super(WHY[code]);
+  constructor(code: Code, why = WHY[code]) {
+    super(why);
     this.code = code;
   }
 }
 export const faultOf = (e: unknown): Fault => (e instanceof Fault ? e : new Fault('failed'));
+
+/** キーの頭の文字と、それを出す提供元。先にあるものから見る */
+const MARKS: [mark: string, service: string][] = [
+  ['sk-ant-', 'anthropic'],
+  ['sk-or-', 'openrouter'],
+  ['sk-', 'openai'],
+  ['AIza', 'google'],
+  ['AQ.', 'google'],
+];
+/** キーを出した提供元。見分けられなければ undefined */
+export const ownerOf = (key: string): string | undefined => MARKS.find(([mark]) => key.startsWith(mark))?.[1];
+/** 選んだ相手とは明らかに違う提供元のキーなら、そのしくじり。Other は中継のサーバーかもしれないので、問わない */
+export function strayOf({ service, key }: Link): Fault | null {
+  const owner = ownerOf(key);
+  if (!owner || !service || owner === service || service === 'other') return null;
+  const [from, to] = [owner, service].map(s => SERVICES[s].name);
+  return new Fault('rejected', `This looks like a key for ${from}, so it was not sent to ${to}`);
+}
 
 const wireOf = (l: Link): Wire => (Object.hasOwn(SERVICES, l.service) ? SERVICES[l.service].wire : 'chat');
 /** 呼び先。キーを平文で外へ流さないように、https か、この端末の中だけにする */
@@ -86,6 +104,8 @@ function addressOf({ service, base }: Link, path: string): string {
 function headersOf(l: Link): Record<string, string> {
   if (!l.key && SERVICES[l.service]?.open) return {}; // キーの要らないサーバーもある
   if (!/^[\x21-\x7e]+$/.test(l.key)) throw new Fault('rejected'); // 見出しに書けない文字
+  const stray = strayOf(l);
+  if (stray) throw stray;
   return wireOf(l) === 'anthropic'
     ? {
         'x-api-key': l.key,

@@ -46,4 +46,8 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
   ])
     for (const m of said(src)) assert.match(m, kana, src);
   assert.equal(toJa('my own comment'), 'my own comment');
+  assert.equal(
+    toJa('This looks like a key for A, so it was not sent to B'),
+    'A のキーのようなので、B には送りませんでした',
+  );
 });

@@ -18,11 +18,12 @@ async function serve(p: Page): Promise<string[][]> {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
     const key = q.headers().authorization?.replace('Bearer ', '') ?? q.headers()['x-api-key'] ?? '';
+    const good = key === 'good' || key.endsWith('-good');
     const body = q.postDataJSON() as { model: string } | null;
     const { host } = new URL(q.url());
     calls.push([host, key, body?.model ?? '']);
     if (host === 'openrouter.ai' && !body) return r.fulfill({ headers: cors, json: { data: OPEN } });
-    if (key !== 'good') return r.fulfill({ status: 401, headers: cors });
+    if (!good) return r.fulfill({ status: 401, headers: cors });
     if (!body) return r.fulfill({ headers: cors, json: { data: [{ id: 'small' }, { id: 'large' }] } });
     if (body.model !== 'large') return r.fulfill({ status: 404, headers: cors });
     return r.fulfill({
@@ -184,6 +185,58 @@ test('相手を選ぶまで、キーをどこにも送らない', async ({ open 
   await check(field(p, 'API key'), '先に書いたキーは残す').toHaveValue('good');
   await check(p.locator('#ai .arrow')).toBeVisible();
   check(calls.map(c => c[0])).toEqual(['api.openai.com']);
+});
+
+test('ほかの提供元のキーは送らずに知らせ、正しい提供元を選び直せばそのまま使える', async ({ open }) => {
+  const { p, calls } = await ready(open);
+  const key = 'sk-ant-good';
+  await field(p, 'API key').fill(key);
+  await field(p, 'API key').blur();
+  await check(told(p), '提供元を選ぶ前').toContainText('The key stays');
+  await choose(p, 'OpenRouter');
+  await check(told(p)).toHaveText('This looks like a key for Anthropic, so it was not sent to OpenRouter');
+  await check(field(p, 'Model'), 'キーの要らない候補は出す').toHaveAttribute('placeholder', 'Choose or type a name');
+  await field(p, 'Model').fill('ow');
+  await check(told(p), '名前を書いても、知らせは消えない').toHaveClass('bad');
+  await shot(p, 'stray');
+  await choose(p, 'OpenAI');
+  await check(field(p, 'API key'), 'どちらのものでもなければ、残さない').toHaveValue('');
+  await check(told(p)).toContainText('The key stays');
+  await field(p, 'API key').fill(key);
+  await field(p, 'Model').fill('large');
+  await check(told(p)).toHaveText('This looks like a key for Anthropic, so it was not sent to OpenAI');
+  await p.click('#ai .go-ai');
+  await check(told(p)).toHaveText('This looks like a key for Anthropic, so it was not sent to OpenAI');
+  check(calls, 'どこにも送っていない').toEqual([['openrouter.ai', '', '']]);
+
+  await choose(p, 'Anthropic');
+  await check(field(p, 'API key')).toHaveValue(key);
+  await check(field(p, 'Model')).toHaveAttribute('placeholder', 'Choose or type a name');
+  check(calls.slice(1)).toEqual([['api.anthropic.com', key, '']]);
+});
+
+test('Other では、Connect を押すまでキーを送らない', async ({ open }) => {
+  const { p, calls } = await ready(open);
+  await choose(p, 'Other');
+  await field(p, 'API key').fill('good');
+  await field(p, 'Address').fill('https://typo.example/v1');
+  await field(p, 'Address').blur();
+  await check.poll(() => calls, '打ち間違えた相手').toEqual([['typo.example', '', '']]);
+  await field(p, 'Address').fill('https://own.example/v1');
+  await field(p, 'API key').fill('good');
+  await field(p, 'Model').fill('large');
+  await check.poll(() => calls.length).toBe(3);
+  check(calls.filter(c => c[1])).toEqual([]);
+  await check(p.locator('#ai .arrow'), 'まだ候補はない').toBeHidden();
+  await p.click('#ai .go-ai');
+  await check(told(p)).toHaveText('Connected');
+  await check(p.locator('#ai .arrow'), 'つないだ後は候補が出る').toBeVisible();
+  check(new Set(calls.filter(c => c[1]).map(c => c[0]))).toEqual(new Set(['own.example']));
+
+  await p.reload();
+  await p.click('#more');
+  await p.click('#ai > button');
+  await check(p.locator('#ai .arrow'), '次に開いたとき').toBeVisible();
 });
 
 test('確かめている間に書き換えたら、前の結果は使わない', async ({ open }) => {
