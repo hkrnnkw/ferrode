@@ -250,9 +250,9 @@ test('誤りの伝え方', () => {
     assert.match(getOnlyError(src), msg, src);
 });
 test('音色の引数も名前付きで渡せる', () => {
-  const pg = compileOk('a: 0 | acid cut=300 reso=<0.2 0.9>');
+  const pg = compileOk('a: 0 | acid cut=300 squelch=<0.2 0.9>');
   const e = pg.listEvents(F(0), F(1));
-  assert.deepEqual([e[0].p.cut, e[0].p.reso], [300, 0.2]);
+  assert.deepEqual([e[0].p.cut, e[0].p.squelch], [300, 0.2]);
 });
 test('書き損じた fx は前の定義のまま、経路も保たれる', () => {
   const makeSrc = (b: string) => `fx f = in*${b}\nrev: in | f\na: bd | send rev | f`;

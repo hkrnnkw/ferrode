@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, describe, complete } from '../src/lang/assist.ts';
+import { getNewName } from '../src/lang/names.ts';
 import { STAGES } from '../src/lang/parser.ts';
 import { PARAMS, SCALES, builtinSynths, builtinFns, builtinFx } from '../src/lang/compile.ts';
 import type { Program } from '../src/lang/program.ts';
@@ -51,8 +52,9 @@ const checkWarned = (src: string, at: string, msg: RegExp) => {
 test('言葉には、すべて説明がある', () => {
   const checkSame = (table: object, names: readonly string[]) =>
     assert.deepEqual(Object.keys(table).sort(), [...names].sort());
-  checkSame(W.STAGE_WORDS, Object.keys(STAGES));
-  checkSame(W.PARAM_WORDS, PARAMS);
+  const rename = (names: string[]) => names.map(n => getNewName('stage', n));
+  checkSame(W.STAGE_WORDS, rename(Object.keys(STAGES)));
+  checkSame(W.PARAM_WORDS, rename(PARAMS));
   checkSame(W.FUNC_WORDS, [...PART_NAMES]);
   checkSame(W.SCALE_WORDS, Object.keys(SCALES));
   const a = analyze('');
@@ -167,7 +169,7 @@ test('選ぶと、続きが書ける形で入る', () => {
 test('候補を選んだ結果は、そこが原因の誤りにならない', () => {
   for (const [s, fill] of [
     ['k: x\nr: in\na: 0 | ¦', '0.5'],
-    ['k: x\nr: in\na: 0 | off 1/8 (¦)', '0.5'],
+    ['k: x\nr: in\na: 0 | copy 1/8 (¦)', '0.5'],
   ])
     for (const it of offer(s)!.items) {
       const [src, pos] = splitCursor(accept(s, it.label));
@@ -181,7 +183,7 @@ test('候補を選んだ結果は、そこが原因の誤りにならない', ()
       );
     }
 });
-const CHAINS = new Set(['every', 'off', 'maybe', 'jux', 'toward']);
+const CHAINS = new Set(['every', 'copy', 'maybe', 'sides', 'toward']);
 
 test('効かない書き方を知らせる', () => {
   for (const [src, at, msg] of [
@@ -192,7 +194,7 @@ test('効かない書き方を知らせる', () => {
     ['a: bd hh | pluck', 'bd', null],
     ['a: 0 | gain 0.5 | gain 0.8', 'gain 0.5', /Overridden/],
     ['a: 0 | acid cut=300 | cut 900', 'cut=300', /Overridden/],
-    ['a: 0 | pan 0.5 | jux (rev)', 'pan 0.5', /jux/],
+    ['a: 0 | pan 0.5 | sides (rev)', 'pan 0.5', /sides/],
     ['a: 0 | fast 1', 'fast 1', /changes nothing/],
     ['a: 0 | chop 4 0 1 2 3', 'chop 4 0 1 2 3', /changes nothing/],
     ['a: 0 | chop 4 0 1 . 9', '9', /wraps around to 1/],
@@ -205,7 +207,7 @@ test('効かない書き方を知らせる', () => {
     ['a: 0 | pan 3', '3', /same as 1/],
     ['a: 0 | lpf 0.5', '0.5', /Hz/],
     ['a: 0 | res 0.5', 'res 0.5', /without one/],
-    ['a: 0 | beat 1 0 1 1', '0', /0 is a hit/],
+    ['a: 0 | rhythm 1 0 1 1', '0', /0 is a hit/],
     ['a: . .', 'a', /Never plays/],
     ['a:', 'a', /No pattern/],
     ['a: 0 | mask 0', 'a', /Never plays/],
@@ -217,7 +219,7 @@ test('効かない書き方を知らせる', () => {
     ['fn f(x) = x\na: 0', 'f', /not used anywhere/],
     ['synth s(k=1) = saw(freq)\na: 0 | s', 'k', /never used/],
     ['fn f(x) = y = x; x\nsynth s = f(1)\na: 0 | s', 'y', /never used/],
-    ['fx f = sin(200)\na: 0 | f', 'f', /thrown away/],
+    ['fx f = sine(200)\na: 0 | f', 'f', /thrown away/],
     ['a: 0\nscene s = a', 'scene s', /no song line/],
     ['a: 0\nb: 0\nscene s = a\nsong s', 'b', /Not in any scene/],
     ['a: 0\nscene s = a\nscene u = a\nsong s', 'u', /this scene is not used/],
@@ -229,11 +231,11 @@ test('意味のある書き方には何も言わない', () => {
   for (const src of [
     'k: x | bd | gain 0.5 0.8',
     'k: 0 0 0 | bd',
-    'a: 0 | acid | cut 300 | reso 0.5',
+    'a: 0 | acid | cut 300 | squelch 0.5',
     'a: 0 | every 4 (gain 0.5) | room 0.2',
     'a: bd 0 | cut 300',
-    'a: 0 | off 1/8 ()',
-    'a: 0 | off 0 (add 7)',
+    'a: 0 | copy 1/8 ()',
+    'a: 0 | copy 0 (add 7)',
     'a: <. . . . . . . x>',
     'a: 0?0.05',
     'a: 0 | lpf 500 | res 0.4',
@@ -241,14 +243,14 @@ test('意味のある書き方には何も言わない', () => {
     'a: 0 | gain <0 1>',
     '-a: 0 | pluck',
     '!a: 0\nb: 3',
-    'a: 0 | jux (pluck | cut 200)',
+    'a: 0 | sides (pluck | cut 200)',
     'synth s = saw(freq)\na: 0 | toward 0.5 (s 3 | s)',
     'a: 0 | toward saw(0, 1, 8) (0 3 | acid) | cut 300',
     'fn g(x) = x*2\nsynth s = saw(freq) | g\na: 0 | s',
-    'synth bd = sin(50)\nk: bd',
+    'synth bd = sine(50)\nk: bd',
     'echo 1/8\na: 0 | every 2 (echo 0.4)',
     'fx f(k=1) = in*k\na: 0 | f k=0.5',
-    'synth s(freq=3) = sin(freq)\na: 0 | s',
+    'synth s(freq=3) = sine(freq)\na: 0 | s',
   ])
     assert.deepEqual(listWarnings(src), [], src);
   for (const e of EXAMPLES)

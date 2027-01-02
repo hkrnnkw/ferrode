@@ -12,17 +12,17 @@ export interface Part {
 }
 
 const TABLE = {
-  sin: { params: [['freq'], ['phase', 0]] },
+  sine: { params: [['freq'], ['phase', 0]] },
   saw: { params: [['freq']] },
   tri: { params: [['freq']] },
-  sqr: { params: [['freq']] },
+  square: { params: [['freq']] },
   pulse: { params: [['freq'], ['width', 0.5]] },
-  super: { params: [['freq'], ['detune', 0.3]] },
+  supersaw: { params: [['freq'], ['detune', 0.3]] },
   noise: { params: [] },
-  sh: { params: [['rate']] },
+  hold: { params: [['rate']] },
   string: { note: true, params: [['freq'], ['bright', 0.5], ['time', 2]] },
 
-  mem: { params: [['in']] },
+  prev: { params: [['in']] },
   // バッファの大きさは、音が鳴る前に決まっていなければならない
   delay: { params: [['in'], ['time'], ['max', 1]], constant: ['max'] },
 

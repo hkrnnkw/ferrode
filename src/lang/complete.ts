@@ -2,8 +2,16 @@
 
 import { PART_NAMES, PARTS } from '../dsp/parts.ts';
 import { type Analysis, listContents } from './analyze.ts';
-import { getFuncParams, formatSignature, collectTrackSounds, makeTrackCard } from './describe.ts';
+import {
+  findMeaning,
+  findStageWord,
+  getFuncParams,
+  formatSignature,
+  collectTrackSounds,
+  makeTrackCard,
+} from './describe.ts';
 import { DEFS, PARAMS } from './modules.ts';
+import { getStageRoot, listFormerNames } from './names.ts';
 import { getEntry, ROUTES, STAGES } from './parser.ts';
 import type { Track } from './program.ts';
 import {
@@ -73,6 +81,7 @@ function match(items: Item[], q: string, meaning: boolean, say: Say): Item[] {
   const computeScore = (it: Item) => {
     const n = it.label.toLowerCase();
     if (n.startsWith(s)) return 0;
+    if (s.length > 1 && listFormerNames(n.replace(/=$/, '')).some(old => old.startsWith(s))) return 1;
     if (s.length > 1 && n.includes(s)) return 1;
     if (meaning && s.length > 2 && ` ${it.text ?? ''}`.toLowerCase().includes(` ${s}`)) return 2;
     if (meaning && s.length > 1 && /[^\x00-\x7f]/.test(s) && say(it.text ?? '').includes(s)) return 2;
@@ -227,7 +236,11 @@ function findTrackCandidates(
   if (f.place === 'name') {
     const bus = pg.tracks.get(st.name)?.bus || /^\s*in\s*(\||$)/.test(a.src.slice(st.body, st.end));
     const top = !f.chain;
+    /** 同じ名前を自分で音色などに付けていれば、組み込みのほうは前の名前で出す */
+    const pickName = (it: Item): Item =>
+      findStageWord(a, it.label) === null ? { ...it, label: getStageRoot(it.label) } : it;
     const stages = makeWordItems('transform', STAGE_WORDS)
+      .map(pickName)
       .filter(it => (top || !ROUTES.includes(it.label)) && (!bus || ROUTES.includes(it.label)))
       .map(it =>
         CHAIN.includes(it.label)
@@ -237,18 +250,20 @@ function findTrackCandidates(
             }
           : it.label === 'chop'
             ? { ...it, insert: 'chop 8 ¦' }
-            : STAGES[it.label].length
+            : STAGES[getStageRoot(it.label)].length
               ? appendSpace(it, rest)
               : it,
       );
     const fx = top ? [...listDefs('fx', 'effect'), ...collectWaiting(a, ['fx'])] : [];
     if (bus) return { eager: true, items: [...fx, ...stages] };
     const own = [
-      ...new Set([...collectTrackSounds(a, st)].flatMap(n => a.words.synth.get(n)?.params ?? []).map(p => p.name)),
+      ...new Set(
+        [...collectTrackSounds(a, st)].flatMap(n => findMeaning(a, 'synth', n)?.params ?? []).map(p => p.name),
+      ),
     ].filter(n => !PARAMS.includes(n));
     const params = [
       ...own.map(label => ({ label, kind: 'argument', text: getEntry(ARG_WORDS, label) ?? '' })),
-      ...makeWordItems('parameter', PARAM_WORDS),
+      ...makeWordItems('parameter', PARAM_WORDS).map(pickName),
     ].map(it => appendSpace(it, rest));
     const sounds = [...listDefs('synth', 'sound'), ...collectWaiting(a, ['synth'])];
     // 音色を選んだ後や ( ) の中では、次に欲しいのはたいてい音色以外
@@ -276,10 +291,10 @@ function findTrackCandidates(
       ? { eager: true, items: Object.entries(ARP_WORDS).map(([label, text]) => ({ label, kind: 'order', text })) }
       : null;
   const { stage } = f;
-  if (!stage || has(STAGES, stage)) return findSignalItems(f);
+  if (!stage || (findStageWord(a, stage) !== null && has(STAGES, getStageRoot(stage)))) return findSignalItems(f);
   const type = pg.params.has(stage) ? null : pg.synths.has(stage) ? 'synth' : pg.fx.has(stage) ? 'fx' : null;
   const args = type
-    ? (a.words[type].get(stage)?.params ?? [])
+    ? (findMeaning(a, type, stage)?.params ?? [])
         .filter(p => !f.named.includes(p.name))
         .map(p => ({
           label: `${p.name}=`,
@@ -292,15 +307,17 @@ function findTrackCandidates(
 /** ( ) の中に変換を書くものの、書き出し */
 const WRAP: Record<string, string> = {
   every: 'every 4 (¦)',
+  copy: 'copy 1/8 (¦)',
   off: 'off 1/8 (¦)',
   maybe: 'maybe 0.3 (¦)',
+  sides: 'sides (¦)',
   jux: 'jux (¦)',
   toward: 'toward 0.5 (¦)',
 };
 
 /** 動く値を書けるのは、パターンを受け取る所だけ */
 const findSignalItems = (f: Spot): Found =>
-  getEntry(STAGES, f.stage ?? '')?.every(k => !k.startsWith('pat'))
+  getEntry(STAGES, getStageRoot(f.stage ?? ''))?.every(k => !k.startsWith('pat'))
     ? null
     : { items: makeWordItems('moving value', SIGNAL_WORDS).map(it => ({ ...it, insert: `${it.label}(¦)` })) };
 

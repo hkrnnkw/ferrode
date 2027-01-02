@@ -20,7 +20,8 @@ export interface Item {
 export type Seq = { k: 'seq'; items: Item[] } & At;
 export type Stack = { k: 'stack'; items: Seq[] } & At;
 export type Word = { k: 'word'; v: string } & At;
-export type Signal = { k: 'signal'; v: string; args: number[] } & At;
+/** word は、書いてあった名前 */
+export type Signal = { k: 'signal'; v: string; word: string; args: number[] } & At;
 export type Node =
   | ({ k: 'rest' } & Somewhere)
   | ({ k: 'hit' | 'num' | 'note'; v: number } & At)
@@ -50,7 +51,10 @@ export interface Named extends At {
 }
 /** 「| 名前 引数」。args の形は、parser.ts の STAGES にある読み方で決まる */
 export interface Stage extends At {
+  /** 変換とパラメータは、names.ts にある、構文木の中での名前 */
   name: string;
+  /** 書いてあった名前 */
+  word: string;
   nameTo: number;
   args: Arg[];
   named: Named[];

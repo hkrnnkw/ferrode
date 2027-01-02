@@ -1,9 +1,10 @@
 // 言葉の説明の札と、その言葉が書かれている所
 
-import { isPart, PARTS } from '../dsp/parts.ts';
-import { type Analysis, listContents } from './analyze.ts';
+import { type PartName, PARTS } from '../dsp/parts.ts';
+import { type Analysis, type Meaning, listContents, STANDARD } from './analyze.ts';
 import { collectSounds, usesPitch } from './lint.ts';
 import { DEFS, findFiles } from './modules.ts';
+import { findPart, getNewName, getOldArgs, getStageRoot } from './names.ts';
 import { getEntry, convertNoteToMidi } from './parser.ts';
 import {
   type Definition,
@@ -67,32 +68,54 @@ export const formatSignature = (name: string, params: Params): string =>
     : name;
 /** 組み込みの関数の引数 */
 export const getFuncParams = (name: string): { name: string; value: number | undefined }[] =>
-  isPart(name) ? PARTS[name].params.map(([n, value]) => ({ name: n, value })) : [];
+  listParams(findPart(name));
+const listParams = (part: PartName | null) =>
+  part ? PARTS[part].params.map(([n, value]: readonly [string, number?]) => ({ name: n, value })) : [];
+
+/** 変換かパラメータの、辞書での名前。同じ名前を自分で音色などに付けていれば null */
+export const findStageWord = ({ program: pg }: Analysis, name: string): string | null =>
+  name !== getStageRoot(name) && (pg.params.has(name) || pg.synths.has(name) || pg.fx.has(name))
+    ? null
+    : getNewName('stage', name);
+/** 定義を引く。標準のものは、前の名前でも引ける */
+export const findMeaning = (a: Analysis, type: Kind, name: string): Meaning | undefined => {
+  const own = a.words[type].get(name);
+  return own || type === 'fn' ? own : STANDARD[type].get(getNewName(type, name));
+};
+const noteOld = (old: string, now: string) => (old === now ? '' : `${old} is the old name of ${now}`);
+/** 引数の、いまの名前 */
+const findArgName = (d: Meaning, owner: string, name: string): string =>
+  getEntry({ ...getOldArgs(owner, !d.line) }, name) ?? name;
 
 const makeCard = (kind: string, [title, text, example]: Entry): Card => ({ kind, title, text, example });
 /** 音色・fx・部品 */
 function makeDefCard(a: Analysis, type: Kind, name: string): Card | null {
-  const d = a.words[type].get(name);
+  const d = findMeaning(a, type, name);
   if (!d) return null;
+  const now = d.line || type === 'fn' ? name : getNewName(type, name);
   const kind = { synth: 'sound', fx: 'effect', fn: 'function' }[type];
   const args =
     type === 'fn' ? [] : d.params.map(p => ({ name: p.name, value: p.value, text: getEntry(ARG_WORDS, p.name) ?? '' }));
   const where = d.file && d.file !== a.file ? `Defined in ${d.file}, line ${d.line}` : `Defined on line ${d.line}`;
   return {
     kind,
-    title: formatSignature(name, d.params),
+    title: formatSignature(now, d.params),
     text: d.doc || (d.line ? `${where}. Write a # comment right above it and it shows up here` : ''),
     args,
-    note: d.doc && d.line ? where : '',
+    note: d.doc && d.line ? where : noteOld(name, now),
   };
 }
 function makeArgCard(a: Analysis, type: Kind, owner: string, name: string): Card | null {
-  const p = a.words[type].get(owner)?.params.find(q => q.name === name);
+  const now = type === 'fn' ? owner : getNewName(type, owner);
+  const d = findMeaning(a, type, owner);
+  const arg = d && findArgName(d, now, name);
+  const p = d?.params.find(q => q.name === arg);
   return p
     ? {
         kind: `argument of ${owner}`,
-        title: `${name}=${p.value}`,
-        text: `${getEntry(ARG_WORDS, name) ?? 'Used inside the expression'}. Defaults to ${p.value}`,
+        title: `${p.name}=${p.value}`,
+        note: noteOld(name, p.name),
+        text: `${getEntry(ARG_WORDS, p.name) ?? 'Used inside the expression'}. Defaults to ${p.value}`,
       }
     : null;
 }
@@ -117,10 +140,14 @@ export function makeTrackCard(a: Analysis, name: string): Card | null {
 }
 /** 「| 名前」の説明。compile と同じ順で名前を探す */
 function makeStageCard(a: Analysis, name: string, sounds: Iterable<string> = []): Card | null {
-  if (has(STAGE_WORDS, name)) return makeCard('transform', STAGE_WORDS[name]);
-  if (has(PARAM_WORDS, name)) return makeCard('parameter', PARAM_WORDS[name]);
+  const word = findStageWord(a, name);
+  if (word !== null) {
+    const note = noteOld(name, word);
+    if (has(STAGE_WORDS, word)) return { ...makeCard('transform', STAGE_WORDS[word]), note };
+    if (has(PARAM_WORDS, word)) return { ...makeCard('parameter', PARAM_WORDS[word]), note };
+  }
   if (a.program.params.has(name)) {
-    const owner = [...sounds].find(s => a.words.synth.get(s)?.params.some(p => p.name === name));
+    const owner = [...sounds].find(s => makeArgCard(a, 'synth', s, name));
     if (owner) return makeArgCard(a, 'synth', owner, name);
     const who = [...a.words.synth].filter(([, d]) => d.params.some(p => p.name === name)).map(([n]) => n);
     return {
@@ -231,9 +258,11 @@ function describeTrack(a: Analysis, st: TrackLine, tk: Token): Card | null {
     return makeMarkCard(tk);
   if (f.place === 'name') return makeStageCard(a, tk.text, collectTrackSounds(a, st));
   const stage = f.stage ?? '';
-  const type = a.words.synth.has(stage) ? 'synth' : 'fx';
+  const type = findMeaning(a, 'synth', stage) ? 'synth' : 'fx';
   if (tk.type === 'name' && f.place === 'arg' && src[tk.to] === '=') return makeArgCard(a, type, stage, tk.text);
-  if (has(SIGNAL_WORDS, tk.text)) return makeCard('moving value', SIGNAL_WORDS[tk.text]);
+  const signal = getNewName('signal', tk.text);
+  if (has(SIGNAL_WORDS, signal) && !a.program.synths.has(tk.text))
+    return { ...makeCard('moving value', SIGNAL_WORDS[signal]), note: noteOld(tk.text, signal) };
   if (f.place === 'head') {
     if (tk.type === 'note') {
       const [, letter, mark, octave] = /(.)([#b]?)(-?\d)/.exec(tk.text) ?? [];
@@ -274,11 +303,11 @@ function makeMarkCard(tk: Token): Card | null {
   };
 }
 const makeScaleCard = (name: string, index: number): Card | null =>
-  index === 0
-    ? { kind: 'root', title: name, text: 'Degree 0 of the scale' }
-    : has(SCALE_WORDS, name)
-      ? { kind: 'scale', title: name, text: SCALE_WORDS[name], note: `In semitones: ${SCALES[name].join(' ')}` }
-      : null;
+  index === 0 ? { kind: 'root', title: name, text: 'Degree 0 of the scale' } : makeModeCard(getNewName('scale', name));
+const makeModeCard = (name: string): Card | null =>
+  has(SCALE_WORDS, name)
+    ? { kind: 'scale', title: name, text: SCALE_WORDS[name], note: `In semitones: ${SCALES[name].join(' ')}` }
+    : null;
 
 /** 設定・scene・song の行 */
 function describeLine(a: Analysis, st: Line, tk: Token): Card | null {
@@ -335,12 +364,18 @@ const makeLocalCard = (type: Kind, p: Params[number]): Card => ({
   text:
     getEntry(ARG_WORDS, p.name) ?? (type === 'fn' ? 'Passed in to this function' : 'Can be changed where it is used'),
 });
-const makeFuncCard = (a: Analysis, name: string): Card | null =>
-  a.words.fn.has(name)
-    ? makeDefCard(a, 'fn', name)
-    : isPart(name)
-      ? { kind: 'built-in', title: formatSignature(name, getFuncParams(name)), text: FUNC_WORDS[name] }
-      : null;
+function makeFuncCard(a: Analysis, name: string): Card | null {
+  if (a.words.fn.has(name)) return makeDefCard(a, 'fn', name);
+  const part = findPart(name);
+  return (
+    part && {
+      kind: 'built-in',
+      title: formatSignature(part, getFuncParams(part)),
+      text: FUNC_WORDS[part],
+      note: noteOld(name, part),
+    }
+  );
+}
 
 /** 式の数字が、どの関数の何番目の引数か */
 function makeCallCard(a: Analysis, d: Definition, pos: number): Card | null {

@@ -7,6 +7,7 @@ import type { ChannelSpec, Config, Curve, Def, DuckSpec } from '../dsp/protocol.
 import type { Tone } from './build.ts';
 import { type Full, Pool, WHOLE, WORK, weigh } from './load.ts';
 import { type Own, type Scope, BUILTIN, Modules } from './modules.ts';
+import { getArgName } from './names.ts';
 import { sumTiltAt } from './route.ts';
 import { type Scale, convertDegreeToMidi, SCALES } from './scales.ts';
 import type { At } from './syntax.ts';
@@ -217,15 +218,15 @@ export class Program {
 
   finish(tr: Track, ev: P.Note<Tone>, on: boolean, curves: boolean): Sounding {
     const c = ev.v;
+    const synth = tr.synths.get(c.sound ?? 'pluck') ?? (BUILTIN.synths.get('pluck') as Def);
     const p: Sounding['p'] = {};
     if (curves)
       for (const [k, { arg, b, e }] of Object.entries(c.p ?? {})) {
         const v = P.sampleCurve(arg, b, e);
-        if (v !== undefined) p[k] = v;
+        if (v !== undefined) p[getArgName(synth, k)] = v;
       }
     const midi = (c.note ?? convertDegreeToMidi(c.deg ?? 0, c.scale ?? this.scale)) + (c.semi ?? 0) + 12 * (c.oct ?? 0);
     const len = Array.isArray(p.len) ? p.len[0] : (p.len ?? 1);
-    const synth = tr.synths.get(c.sound ?? 'pluck') ?? (BUILTIN.synths.get('pluck') as Def);
     return {
       track: tr.name,
       on,

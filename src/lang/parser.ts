@@ -1,5 +1,6 @@
 // Ferrode の構文解析。文(行)ごとに独立して読むので、1 行の誤りが他の行を止めない。
 
+import { getNewName, getStageRoot } from './names.ts';
 import { guesses } from '../core/meter.ts';
 import type {
   Arg,
@@ -49,14 +50,14 @@ const NUM = /-?(?:\d+(?:\.\d+)?|\.\d+)/y;
 const NOTE = /([a-gA-G])([#b]?)(-?\d)(?![\p{L}\p{N}])/uy;
 const GRID = /(?=\.*[xX])[xX.]{2,}(?![\p{L}\p{N}])/uy;
 const PATH = /[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*/uy;
-const SIGNALS = new Set(['sine', 'tri', 'saw', 'square', 'rand', 'perlin']);
+const SIGNALS = new Set(['sine', 'tri', 'saw', 'square', 'rand', 'drift']);
 const SETTINGS = new Set(['tempo', 'meter', 'scale', 'echo', 'room', 'master']);
 
 /** 表を引く。constructor のように、どの object も元から持つ名前を、表にあるものと取り違えない */
 export const getEntry = <T>(table: Record<string, T>, name: string): T | undefined =>
   Object.hasOwn(table, name) ? table[name] : undefined;
 
-/** 変換ごとの引数の読み方 */
+/** 変換ごとの引数の読み方。名前は、構文木の中でのもの(names.ts) */
 export const STAGES: Record<string, string[]> = {
   fast: ['num'],
   slow: ['num'],
@@ -101,7 +102,15 @@ const TALL = 256; // 入れ子と、音に付けた修飾と、つなげた変�
 // [[x!256]!256]!256 のように入れ子にすると、短い文字でも写しが掛け算で増えるので、これも読む段階で止める
 const LONG = 16384; // 一つの文に並ぶ音や数。! で並べた写しも一つずつ数える
 
+/** 自分で付けた名前。names.ts にある組み込みの名前より先に選ぶ。all は引数の名前も含む */
+interface Taken {
+  all: Set<string>;
+  sounds: Set<string>;
+}
+const makeTaken = (): Taken => ({ all: new Set(), sounds: new Set() });
+
 class Reader {
+  readonly taken: Taken;
   readonly src: string;
   readonly end: number;
   pos: number;
@@ -114,7 +123,8 @@ class Reader {
   private height = 0;
   /** ここまでに並んだ数 */
   private count = 0;
-  constructor(src: string, pos: number, end: number) {
+  constructor(src: string, pos: number, end: number, taken: Taken) {
+    this.taken = taken;
     this.src = src;
     this.pos = pos;
     this.end = end;
@@ -351,23 +361,24 @@ function readAtom(r: Reader): Node | Range {
   if (note) return { k: 'note', v: convertNoteToMidi(note[1], note[2], note[3]), from, to: r.pos };
   const name = r.matchRe(NAME);
   if (name) {
-    const v = name[0];
+    const word = name[0];
+    const v = r.taken.sounds.has(word) ? word : getNewName('signal', word);
     const to = r.pos;
     if (v === 'x' || v === 'X') return { k: 'hit', v: v === 'X' ? 1.3 : 1, from, to };
-    if (SIGNALS.has(v)) {
+    if (SIGNALS.has(v) && !r.taken.sounds.has(word)) {
       const args: number[] = [];
       if (r.eat('(')) {
         do {
           r.skipWs();
           const f = r.pos;
           const n = r.matchRe(NUM);
-          if (!n) r.fail(`${v}(low, high, bars) takes numbers`, f);
+          if (!n) r.fail(`${word}(low, high, bars) takes numbers`, f);
           args.push(Number(n[0]));
           r.skipWs();
         } while (r.eat(','));
-        r.expect(')', `to close ${v}( )`);
+        r.expect(')', `to close ${word}( )`);
       }
-      return { k: 'signal', v, args, from, to: r.pos };
+      return { k: 'signal', v, word, args, from, to: r.pos };
     }
     return { k: 'word', v, from, to };
   }
@@ -429,14 +440,14 @@ function readArg(r: Reader, n: Spot, kind: string): Arg | null {
   }
 }
 /** 名前付きの引数 size=0.9 を、あるだけ読む */
-function readNamed(r: Reader, n: Spot): Named[] {
+function readNamed(r: Reader, n: Spot, name: string): Named[] {
   const named: Named[] = [];
   for (;;) {
     const from = r.skipWs().pos;
     const m = r.matchRe(NAMED);
     if (!m) return named;
     const to = r.pos - 1;
-    if (Object.hasOwn(STAGES, n.v)) r.fail(`${n.v} takes no named arguments (${formatUsage(n.v)})`, from, to);
+    if (Object.hasOwn(STAGES, name)) r.fail(`${n.v} takes no named arguments (${formatUsage(n.v)})`, from, to);
     if (named.some(a => a.name === m[1])) r.fail(`${m[1]} appears twice`, from, to);
     const at = r.skipWs().pos;
     if (!r.ch || '|)'.includes(r.ch)) r.fail(`${m[1]}= needs a value`, from, to);
@@ -452,17 +463,18 @@ function readStages(r: Reader, stop?: string): Stage[] {
     if (!r.eat('|') && !(stop && !out.length)) r.fail(`"${r.ch}" does not belong here. Transforms are joined with "|"`);
     const n = r.readName('a transform or sound after "|"');
     r.wrap(n.from); // 変換は前の全部を包むので、( ) の中の変換も足していく
-    const args = (getEntry(STAGES, n.v) ?? ['pat?']).flatMap(kind => readArg(r, n, kind) ?? []);
-    const named = readNamed(r, n);
-    out.push({ name: n.v, args, named, from: n.from, to: r.done, nameTo: n.to });
+    const name = r.taken.all.has(n.v) ? n.v : getStageRoot(n.v);
+    const args = (getEntry(STAGES, name) ?? ['pat?']).flatMap(kind => readArg(r, n, kind) ?? []);
+    const named = readNamed(r, n, name);
+    out.push({ name, word: n.v, args, named, from: n.from, to: r.done, nameTo: n.to });
   }
 }
 
 const USAGE: Record<string, string> = {
   every: 'every 4 (rev)',
-  off: 'off 1/8 (add 7)',
+  copy: 'copy 1/8 (add 7)',
   maybe: 'maybe 0.3 (fast 2)',
-  jux: 'jux (rev)',
+  sides: 'sides (rev)',
   toward: 'toward 0.5 (0 . 3 | acid)',
   duck: 'duck kick 0.8',
   scale: 'scale a minor',
@@ -471,14 +483,17 @@ const USAGE: Record<string, string> = {
   level: 'level 0.8',
   tilt: 'tilt -0.4',
   density: 'density 0.4',
-  beat: 'beat x..x..x.',
+  rhythm: 'rhythm x..x..x.',
   add: 'add 0 3',
-  step: 'step 16',
+  grid: 'grid 16',
   swing: 'swing 0.3',
   arp: 'arp up 16',
   chop: 'chop 8 0 1 2 3 3 . 6 7',
 };
-const formatUsage = (n: string) => `for example ${USAGE[n] ?? `${n} 2`}`;
+const formatUsage = (n: string) => {
+  const now = getNewName('stage', n);
+  return `for example ${getEntry(USAGE, now) ?? `${now} 2`}`;
+};
 
 /* ---------- 音色の式 ---------- */
 
@@ -688,15 +703,47 @@ function findOwner(r: Reader): string | null {
 /** 一つのファイルの文字数の上限。1 行 50 字で 5000 行ほど */
 export const LETTERS = 1 << 18;
 
-export function parse(src: string): { statements: Statement[]; errors: LangError[] } {
+/** 自分で付けた名前を集める。listBrought は、import が取り込む音色と fx を返す */
+function collectTaken(statements: Statement[], errors: LangError[], listBrought: ListBrought): Taken {
+  const taken = makeTaken();
+  const add = (kind: string, name: string) => {
+    taken.all.add(name);
+    if (kind === 'synth') taken.sounds.add(name);
+  };
+  for (const st of statements)
+    if (st.type === 'synth' || st.type === 'fx') {
+      add(st.type, st.name);
+      if (st.type === 'synth') for (const p of st.params) taken.all.add(p.name);
+    } else if (st.type === 'import')
+      for (const d of listBrought(st)) {
+        add(d.kind, d.name);
+        for (const p of d.params) taken.all.add(p);
+      }
+  for (const { owner } of errors) {
+    const [kind, name] = owner?.split(' ') ?? [];
+    if (name && kind !== 'fn') add(kind, name); // 書きかけの定義
+  }
+  return taken;
+}
+/** import が取り込む音色と fx。params は、音色の引数の名前 */
+export type ListBrought = (st: ImportSt) => Iterable<{ kind: 'synth' | 'fx'; name: string; params: string[] }>;
+
+export function parse(
+  src: string,
+  listBrought: ListBrought = () => [],
+): { statements: Statement[]; errors: LangError[] } {
   const statements: Statement[] = [];
   const errors: LangError[] = [];
   if (src.length > LETTERS) {
     errors.push(new LangError(`This file is too long. A file goes up to ${LETTERS} characters`, 0, 1));
     return { statements, errors };
   }
-  for (const { from, end } of split(src)) {
-    const r: Reader = new Reader(src, from, end);
+  const lines = split(src).map(line => ({
+    ...line,
+    track: new Reader(src, line.from, line.end, makeTaken()).matchRe(TRACK) !== null,
+  }));
+  const readLine = ({ from, end }: { from: number; end: number }, taken: Taken): void => {
+    const r: Reader = new Reader(src, from, end, taken);
     try {
       const m = r.matchRe(TRACK);
       if (m) {
@@ -716,7 +763,7 @@ export function parse(src: string): { statements: Statement[]; errors: LangError
           to: end,
           nameFrom,
         });
-        continue;
+        return;
       }
       const kw = r.readName('"name:" or a setting at the start of a line');
       if (kw.v === 'synth' || kw.v === 'fn' || kw.v === 'fx') {
@@ -775,9 +822,16 @@ export function parse(src: string): { statements: Statement[]; errors: LangError
       }
     } catch (e) {
       if (!(e instanceof LangError)) throw e;
-      e.owner = findOwner(new Reader(src, from, end));
+      e.owner = findOwner(new Reader(src, from, end, taken));
       errors.push(e);
     }
-  }
+  };
+  // 自分で付けた名前が分かってからでないと、トラックの行は読めない
+  const none = makeTaken();
+  for (const line of lines) if (!line.track) readLine(line, none);
+  const taken = collectTaken(statements, errors, listBrought);
+  for (const line of lines) if (line.track) readLine(line, taken);
+  statements.sort((a, b) => a.from - b.from);
+  errors.sort((a, b) => a.from - b.from);
   return { statements, errors };
 }

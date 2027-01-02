@@ -5,6 +5,7 @@ import { type Fraction, F } from '../core/fraction.ts';
 import * as P from '../core/pattern.ts';
 import type { Def } from '../dsp/protocol.ts';
 import { type Tone, rejectBrokenSynth, build } from './build.ts';
+import { getArgName, getNewName } from './names.ts';
 import { LangError, STAGES, suggest } from './parser.ts';
 import { digest } from './resolve.ts';
 import { type TrackCx, applyRoute } from './route.ts';
@@ -77,7 +78,7 @@ function applyStage(src: Notes, st: Stage, cx: TrackCx): Notes {
   if (def) return useSynth(src, def, st, cx);
   rejectBrokenSynth({ v: name, from: st.from, to: st.nameTo }, cx);
   throw new LangError(
-    `No transform, sound, fx or parameter named "${name}"${suggest(name, [...Object.keys(STAGES), ...cx.params, ...cx.synths.keys(), ...cx.fx.keys()])}`,
+    `No transform, sound, fx or parameter named "${name}"${suggest(name, [...[...Object.keys(STAGES), ...cx.params].map(n => getNewName('stage', n)), ...cx.synths.keys(), ...cx.fx.keys()])}`,
     st.from,
     st.nameTo,
     { name, kinds: ['synth', 'fx'] },
@@ -85,11 +86,11 @@ function applyStage(src: Notes, st: Stage, cx: TrackCx): Notes {
 }
 
 /** 「| cut 800」のように、値を 1 つ取るもの */
-function setParam(src: Notes, { name, args, named, from, nameTo }: Stage, cx: TrackCx): Notes {
+function setParam(src: Notes, { name, word, args, named, from, nameTo }: Stage, cx: TrackCx): Notes {
   if (named.length)
-    throw new LangError(`${name} is a parameter, so write just the value: ${name} 0.5`, named[0].from, named[0].to);
+    throw new LangError(`${word} is a parameter, so write just the value: ${word} 0.5`, named[0].from, named[0].to);
   const value = args[0] as Seq | Stack | undefined;
-  if (!value?.items.length) throw new LangError(`${name} needs a value, for example ${name} 0.5`, from, nameTo);
+  if (!value?.items.length) throw new LangError(`${word} needs a value, for example ${word} 0.5`, from, nameTo);
   return attachParam(src, name, build(value, 'num', cx));
 }
 
@@ -101,13 +102,14 @@ function useSynth(src: Notes, def: Def, { name, args, named }: Stage, cx: TrackC
   const own = def.params.map(q => q.name);
   return named.reduce<Notes>(
     (p, a) => {
-      if (!own.includes(a.name))
+      const arg = getArgName(def, a.name);
+      if (!own.includes(arg))
         throw new LangError(
           `Sound "${name}" has no argument ${a.name}${suggest(a.name, own) || `. Available: ${own.join(' ')}`}`,
           a.from,
           a.to,
         );
-      return attachParam(p, a.name, build(a.node, 'num', cx));
+      return attachParam(p, arg, build(a.node, 'num', cx));
     },
     src.map((c): Tone => ({ ...c, sound: name })),
   );

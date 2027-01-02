@@ -8,7 +8,8 @@
 
 import { makeCounter } from '../core/counter.ts';
 import { Meter, meter } from '../core/meter.ts';
-import { parse, LangError, STAGES, suggest } from './parser.ts';
+import { getOldArgs, isStandard, markStandard, RENAMED } from './names.ts';
+import { type ListBrought, parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
 import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
 import { type At, type DefSt, type Given, type ImportSt, type Kind, type Statement, filterByType } from './syntax.ts';
@@ -94,10 +95,48 @@ export const BUILTIN: { fns: Fns; fx: Map<string, Def>; synths: Map<string, Def>
   for (const s of pickType('fn')) fns.set(s.name, defineFn(s, fns));
   return {
     fns,
-    fx: new Map(pickType('fx').map(s => [s.name, defineSynth(s, fns)])),
-    synths: new Map(pickType('synth').map(s => [s.name, defineSynth(s, fns)])),
+    fx: new Map(pickType('fx').map(s => [s.name, markStandard(defineSynth(s, fns))])),
+    synths: new Map(pickType('synth').map(s => [s.name, markStandard(defineSynth(s, fns))])),
   };
 })();
+
+/** 前の名前でも引ける表。同じ名前を自分で定義していても、前の名前は標準のものを指す */
+const addOldNames = (table: Map<string, Def>, names: Readonly<Record<string, string>>): Map<string, Def> =>
+  new Map([
+    ...table,
+    ...Object.entries(names).flatMap(([old, now]): [string, Def][] => {
+      const def = table.get(now);
+      return def ? [[old, def]] : [];
+    }),
+  ]);
+const RENEWED: readonly string[] = [
+  ...Object.values(RENAMED.synth),
+  ...Object.values(RENAMED.fx),
+  ...[...BUILTIN.synths.keys()].flatMap(n => Object.values(getOldArgs(n, true))),
+];
+/** 名前を変えた標準のもののうち、自分で付けた名前とぶつかるものを外す。どれも前の名前で使える */
+function yieldNames(scope: Scope, fx: Iterable<string>): void {
+  const mine = new Set(fx);
+  for (const [n, d] of scope.fx) if (!isStandard(d)) mine.add(n);
+  for (const n of RENEWED) {
+    if (mine.has(n) && isStandard(scope.synths.get(n))) scope.synths.delete(n);
+    const isNamed = [...scope.synths].some(([s, d]) => !isStandard(d) && (s === n || d.params.some(p => p.name === n)));
+    if (isNamed && isStandard(scope.fx.get(n))) scope.fx.delete(n);
+  }
+}
+/** トラックに書けるパラメータの名前。標準の音色の、名前を変えた引数は、同じ名前の音色や fx を自分で作っていれば入れない */
+function collectParams({ synths, fx }: Scope, mine: Iterable<string>): Set<string> {
+  const taken = new Set(mine);
+  const params = new Set(PARAMS);
+  for (const s of synths.values()) {
+    const olds = getOldArgs(s.name, isStandard(s));
+    for (const old of Object.keys(olds)) params.add(old);
+    const renewed = Object.values(olds);
+    for (const { name } of s.params)
+      if (!renewed.includes(name) || !(synths.has(name) || fx.has(name) || taken.has(name))) params.add(name);
+  }
+  return params;
+}
 
 /** f の中の誤りを集める。owner は誤りのある定義やトラックで、前の版を引き継ぐ相手になる */
 const makeAttempt =
@@ -128,8 +167,8 @@ export function define({ statements, errors, prev, get, files }: Source): Define
   const pickType = <T extends Statement['type']>(t: T) => filterByType(statements, t);
   const scope: Scope = {
     fns: new Map(BUILTIN.fns),
-    synths: new Map(BUILTIN.synths),
-    fx: new Map(BUILTIN.fx),
+    synths: addOldNames(BUILTIN.synths, RENAMED.synth),
+    fx: addOldNames(BUILTIN.fx, RENAMED.fx),
     broken: new Set(),
   };
   const own: Own = { fn: new Map(), synth: new Map(), fx: new Map() };
@@ -183,8 +222,9 @@ export function define({ statements, errors, prev, get, files }: Source): Define
     } else scope.synths.set(n, def);
   }
 
-  const params = new Set(PARAMS);
-  for (const s of scope.synths.values()) for (const p of s.params) params.add(p.name);
+  const mineFx = [...pickType('fx').map(s => s.name), ...listLost('fx')];
+  yieldNames(scope, mineFx);
+  const params = collectParams(scope, mineFx);
 
   for (const st of filterByType(linked, 'import'))
     attempt(null, () => {
@@ -206,11 +246,29 @@ export function define({ statements, errors, prev, get, files }: Source): Define
         [st.name, st.nameFrom, st.nameTo],
         ...st.params.map((p): [string, number, number] => [p.name, p.from, p.to]),
       ];
-      const hit = names.find(([n]) => BUILTIN.fx.has(n) && !pickType('fx').some(f => f.name === n));
+      const hit = names.find(
+        ([n]) =>
+          (Object.hasOwn(RENAMED.fx, n) || (BUILTIN.fx.has(n) && !RENEWED.includes(n))) &&
+          !pickType('fx').some(f => f.name === n),
+      );
       if (hit) throw new LangError(`"${hit[0]}" is already a built-in fx`, hit[1], hit[2]);
     });
   return { ...scope, statements: linked, params, own, failed, attempt };
 }
+
+/** import が取り込む音色と fx を並べる。トラックの行を読む前に、自分で付けた名前を知るために使う */
+export const makeLister =
+  (modules: Modules, files: Files): ListBrought =>
+  ({ path, names }) => {
+    const picked = names && new Set(names.map(n => n.v));
+    return findFiles(files, path).flatMap(p =>
+      (['synth', 'fx'] as const).flatMap(kind =>
+        [...(modules.get(p)?.own[kind] ?? [])]
+          .filter(([name]) => !picked || picked.has(name))
+          .map(([name, d]) => ({ kind, name, params: kind === 'synth' && !d.broken ? d.params.map(q => q.name) : [] })),
+      ),
+    );
+  };
 
 /** import が指すファイル。フォルダなら、中のファイルすべて */
 export const findFiles = (files: Files, path: string): string[] =>

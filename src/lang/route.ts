@@ -5,6 +5,7 @@ import type { Amount } from '../core/pattern.ts';
 import { type BuildCx, build } from './build.ts';
 import { type Scope, BUILTIN, defineSynth } from './modules.ts';
 import type { Def } from '../dsp/protocol.ts';
+import { getArgName } from './names.ts';
 import type { Broken } from './resolve.ts';
 import { LangError, parse, ROUTES, STAGES, suggest } from './parser.ts';
 import type { Fx, Link, Program, Route, Track } from './program.ts';
@@ -25,7 +26,7 @@ export interface TrackCx extends SharedCx, BuildCx {
 /** tilt の中身。暗い側は低い音だけを残し、明るい側は低音を絞って高い音を持ち上げる。明るさだけが変わるように、音量は元の音に合わせ続ける */
 export const TILT = defineSynth(
   parse(
-    'fx tilter(amount=0) = low = max(0, 0 - amount); high = max(0, amount); x = in | lpf(18000 * pow(2, 0 - low*5)) | hpf(15 * pow(2, high*4)); y = x + (x - mem(x))*high*4; y * min(16, (smooth(abs(mono(in)), 0.12) + 0.0001) / (smooth(abs(mono(y)), 0.12) + 0.0001))',
+    'fx tilter(amount=0) = low = max(0, 0 - amount); high = max(0, amount); x = in | lpf(18000 * pow(2, 0 - low*5)) | hpf(15 * pow(2, high*4)); y = x + (x - prev(x))*high*4; y * min(16, (smooth(abs(mono(in)), 0.12) + 0.0001) / (smooth(abs(mono(y)), 0.12) + 0.0001))',
   ).statements[0] as DefSt,
   BUILTIN.fns,
 );
@@ -51,16 +52,17 @@ function useFx(st: Stage, def: Def | Broken, cx: TrackCx): Fx {
     throw new LangError(`The definition of fx "${name}" has an error, so it cannot be used`, st.from, st.nameTo);
   const params: Fx['params'] = Object.fromEntries(def.params.map(p => [p.name, p.value]));
   for (const a of st.named) {
-    if (!Object.hasOwn(params, a.name))
+    const own = getArgName(def, a.name);
+    if (!Object.hasOwn(params, own))
       throw new LangError(
         `fx "${name}" has no argument ${a.name}${suggest(a.name, Object.keys(params)) || (def.params.length ? `. Available: ${Object.keys(params).join(' ')}` : '')}`,
         a.from,
         a.to,
       );
-    params[a.name] = buildControl(a.node, cx);
+    params[own] = buildControl(a.node, cx);
   }
-  const n = cx.route.fx.filter(f => f.def.name === name).length;
-  return { key: `${name}#${n}`, def, mix: blend?.items.length ? buildControl(blend, cx) : 1, params };
+  const n = cx.route.fx.filter(f => f.def.name === def.name).length;
+  return { key: `${def.name}#${n}`, def, mix: blend?.items.length ? buildControl(blend, cx) : 1, params };
 }
 
 /** fx・send・to・level・duck。音の並びではなく、トラックの通り道を変える。当てはまらなければ false */

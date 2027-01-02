@@ -86,7 +86,7 @@ const RULES = `- A take is one complete track statement: a name, a colon, a patt
 - Inside < > a run such as x..x is split into single steps, one per bar. To alternate whole bars, wrap each in brackets: <[x..x ....] [x... ..x.]>.
 - Numbers are scale degrees, so they are always in key. Write rests as a dot. Never write ~ or note lengths such as 4n.
 - Bass usually needs | oct -2, or | oct -3 for a sub. Typical gain is 0.3 to 1.
-- Any argument listed with a sound or an fx can be set, and the most useful ones move: cut=perlin(300, 1500, 4) or | cut perlin(300, 1500, 4).
+- Any argument listed with a sound or an fx can be set, and the most useful ones move: cut=drift(300, 1500, 4) or | cut drift(300, 1500, 4).
 - Use only the sounds, fx and buses listed here, defined in the tune, or brought in by its import lines. Do not define new ones.`;
 
 /** 頼む文面。notes は一言の説明を書く言語。name があればその変奏、なければ新しいパート。brief は文字に書いてあった注文 */
