@@ -56,7 +56,8 @@ h1 {
 .card,
 .offers,
 .nest,
-#menu {
+#menu,
+#deeds {
   background: var(--pane);
   -webkit-backdrop-filter: blur(14px) saturate(1.7);
   backdrop-filter: blur(14px) saturate(1.7);
@@ -68,7 +69,8 @@ h1 {
   background: none;
 }
 .offers li:hover,
-#menu button:hover {
+#menu button:hover,
+#deeds button:not([aria-checked='true']):hover {
   background: var(--hi);
 }
 /* 狭い画面の早見表はコードの上に開くので、透けて重ならないように下を隠す */
@@ -85,7 +87,8 @@ h1 {
   .card,
   .offers,
   .nest,
-  #menu {
+  #menu,
+  #deeds {
     background: var(--page);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

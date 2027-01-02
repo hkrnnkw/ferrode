@@ -103,6 +103,11 @@ export const blanks = (p: Page, step: number) =>
     send('pointerup', 20 * step);
     return out;
   }, step);
+/** トラックのメニューから選ぶ */
+export const deed = async (p: Page, track: string, what: 'chop' | 'duplicate' | 'delete') => {
+  await p.click(`li[data-name="${track}"] .more`);
+  await p.click(`#deeds .${what}`);
+};
 /** 題が name の曲例を開く。説明文は見ない */
 export const example = async (p: Page, name: string) => {
   await p.click('#more');

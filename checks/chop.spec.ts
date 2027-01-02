@@ -1,6 +1,6 @@
 // 刻みの帯と、上のボタン、書き出し
 import type { Page } from '@playwright/test';
-import { apply, check, code, DUE, msg, note, test, W } from './kit.ts';
+import { apply, check, code, deed, DUE, msg, note, test, W } from './kit.ts';
 
 /** 曲を書き換えて、すぐに反映する */
 const set = async (p: Page, s: string) => {
@@ -16,7 +16,7 @@ test('断片を消す・入れ替える・写す・連打する', async ({ open 
   const p = await open(1280, 900, 'light', { lang: 'en' });
   const slices = p.locator('#slices button');
   const band = p.locator('#slices');
-  const chop = (track: string) => p.locator(`[aria-label="Chop ${track}"]`);
+  const more = (track: string) => p.locator(`[aria-label="Menu of ${track}"]`);
   const grid = (n: number) => p.locator(`.grid[value="${n}"]`);
   /** 空でない n 行目が w になる */
   const reads = (name: string, n: number, w: string) =>
@@ -50,7 +50,7 @@ test('断片を消す・入れ替える・写す・連打する', async ({ open 
     'kick: x... x... | bd # four\nmel: 0 2 4 7\n  | pluck\n  | gain 0.5\nh: hh*8 | chop 8 <0 1> 1 2 3 4 5 6 7\nr: in | hall\nmel2: 0 | send r 0.3\n',
   );
   await p.click('#play');
-  await chop('kick').click();
+  await deed(p, 'kick', 'chop');
   await reads('開くだけでは書かない', 0, 'kick: x... x... | bd # four');
   await click(4);
   await reads('消す', 0, 'kick: x... x... | bd | chop 8 0 1 2 3 . 5 6 7 # four');
@@ -89,7 +89,7 @@ test('断片を消す・入れ替える・写す・連打する', async ({ open 
   await p.keyboard.press('Control+z');
   await reads('取り消し', 0, 'kick: x... x... | bd | chop 8 2 . 3 0*2 4 0*3 6 7 # four');
 
-  await chop('mel').click();
+  await deed(p, 'mel', 'chop');
   await grid(16).click();
   await check(grid(16), '切り分ける前でも焦点が残る').toBeFocused();
   await W(p, 60);
@@ -103,19 +103,19 @@ test('断片を消す・入れ替える・写す・連打する', async ({ open 
   await check
     .poll(mel, '複数行から外す')
     .toEqual(['mel: 0 2 4 7', '  | pluck', '  | gain 0.5', 'h: hh*8 | chop 8 <0 1> 1 2 3 4 5 6 7']);
-  await chop('h').click();
+  await deed(p, 'h', 'chop');
   await check(slices, '手書きは帯にしない').toHaveCount(0);
   note('手書きの知らせ', `${await msg(p).textContent()} / Reset 使える: ${await p.isEnabled('.clear')}`);
-  await check(chop('r'), 'バスには出さない').toHaveCount(0);
-  await chop('h').click();
+  await check(more('r'), 'バスには出さない').toHaveCount(0);
+  await deed(p, 'h', 'chop');
   await check(band, '閉じる').toBeHidden();
-  await chop('mel2').click();
+  await deed(p, 'mel2', 'chop');
   await click(0);
   await reads('send の後ろでも効く', 6, 'mel2: 0 | send r 0.3 | chop 8 . 1 2 3 4 5 6 7');
   await p.keyboard.press('Escape');
-  await check(chop('mel2'), 'Esc で閉じて元のボタンへ').toBeFocused();
+  await check(more('mel2'), 'Esc で閉じて元のボタンへ').toBeFocused();
   await set(p, 'meter 7/8\nk: x.x.x.. | bd\n');
-  await chop('k').click();
+  await deed(p, 'k', 'chop');
   await check(p.locator('.grid'), '7/8 の刻み').toHaveText(['7', '14', '28']);
   await set(p, 'hi: x.\n');
   await check(band, 'トラックが消えたら閉じる').toBeHidden();
