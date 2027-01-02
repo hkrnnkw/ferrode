@@ -66,7 +66,7 @@ export class Alarm {
               this.box.hidden = true;
             }),
           ];
-    const backup = button('Save files', 'Every file in one ZIP, as a backup', this.hooks.backup);
+    const backup = button('Save files', 'Every file in one ZIP', this.hooks.backup);
     backup.className = 'backup';
     this.box.replaceChildren(text, backup, ...choices);
   }
