@@ -49,7 +49,7 @@ export class Parts {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       const { magnet } = this;
-      if (magnet.moved) magnet.choose(null);
+      if (magnet.differs) magnet.choose(null);
       else this.toggle();
     });
   }
@@ -64,12 +64,12 @@ export class Parts {
   toggle(): void {
     const { magnet } = this;
     if (this.shown) {
-      if (magnet.moved) magnet.choose(null);
+      if (magnet.differs) magnet.choose(null);
       this.turn(false);
       this.hooks.left();
       return;
     }
-    if (magnet.name !== null || (!magnet.takes.length && !magnet.busy)) magnet.show();
+    if (!magnet.adding || (!magnet.choices.takes.length && !magnet.busy)) magnet.show();
     this.again = false;
     this.turn(true);
     this.box.querySelector('button')?.focus({ preventScroll: true });
@@ -87,13 +87,14 @@ export class Parts {
   refresh(): void {
     if (!this.shown) return;
     const { magnet } = this;
-    if (magnet.name !== null || !magnet.able) {
+    if (!magnet.adding || !magnet.able) {
       this.turn(false);
       return;
     }
-    const { takes, near, busy, asked, brief } = magnet;
+    const { takes, at, asked, brief } = magnet.choices;
+    const { busy } = magnet;
     const choosing = this.again || (!busy && !takes.length);
-    const drawn = JSON.stringify([choosing, busy, asked, brief, takes.map((t, i) => [t.code, near[i] === 1])]);
+    const drawn = JSON.stringify([choosing, busy, asked, brief, takes.map(t => t.code), at]);
     if (drawn === this.drawn) return;
     this.drawn = drawn;
     const had = this.box.contains(document.activeElement)
@@ -106,15 +107,16 @@ export class Parts {
   }
 
   private roles(): HTMLElement[] {
-    const { busy, asked } = this.magnet;
+    const { busy, choices } = this.magnet;
     return PARTS.map(([label, wish]) => {
       const b = el('button', 'role', label);
       b.dataset.key = `role ${label}`;
-      b.setAttribute('aria-pressed', String(busy && asked === label));
+      b.setAttribute('aria-pressed', String(busy && choices.asked === label));
       b.onclick = () => {
         const { magnet } = this;
         this.again = false;
-        if (magnet.brief) magnet.show(); // 注釈から頼んだ内容を、役割の頼みに混ぜない
+        if (magnet.choices.at >= 0) magnet.choose(null); // 磁石の中央に置いた案も、ここで外れる
+        if (magnet.choices.brief) magnet.show(); // 注釈から頼んだ内容を、役割の頼みに混ぜない
         void magnet.ask(label, wish);
       };
       return b;
@@ -123,7 +125,7 @@ export class Parts {
 
   private list(): HTMLElement[] {
     const { magnet } = this;
-    const { takes, near, asked, brief } = magnet;
+    const { takes, at, asked, brief } = magnet.choices;
     const busy = magnet.busy && takes.length < TAKES; // そろった後は、答えの残りを待たせない
     const back = el('button', 'back');
     back.dataset.key = 'back';
@@ -135,7 +137,7 @@ export class Parts {
       this.refresh();
     };
     const cards = takes.map((t, i) => {
-      const on = near[i] === 1;
+      const on = i === at;
       const b = el('button', 'take', el('b', '', t.name), el('span', '', t.note));
       b.insertAdjacentHTML('beforeend', picture(shape(t.program, t.name, 0)));
       b.dataset.key = `take ${i}`;
@@ -146,12 +148,20 @@ export class Parts {
     });
     // 待っている間は、これから届く案の場所を空けておき、届くたびに並びが動かないようにする
     const empty = busy ? Array.from({ length: TAKES - takes.length }, () => el('i', 'empty')) : [];
+    const again = el('button', 'again');
+    again.dataset.key = 'again';
+    again.innerHTML = ICONS.spark;
+    again.append(el('span', '', 'Again'));
+    again.title = 'Ask the AI to think again and bring other takes';
+    again.setAttribute('aria-label', 'Again');
+    again.disabled = magnet.busy;
+    again.onclick = () => void magnet.again();
     const end = el('button', 'end');
     end.dataset.key = 'end';
     end.innerHTML = busy ? ICONS.close : ICONS.magnet;
-    end.title = busy ? 'Stop asking' : 'Mix the takes by pulling the disc';
+    end.title = busy ? 'Stop asking' : 'Pull and mix the takes with the magnets';
     end.setAttribute('aria-label', end.title);
     end.onclick = () => (busy ? magnet.cancel() : this.hooks.mix());
-    return [back, el('div', 'cards', ...cards, ...empty), end];
+    return [back, el('div', 'cards', ...cards, ...empty), again, end];
   }
 }

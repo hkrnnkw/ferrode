@@ -138,8 +138,16 @@ const filing = new Filing({ editor, tree, work, message, open, save, changed, se
 
 /** 反映待ちの文字の中では、注釈の次という場所は当てにできない */
 const placeIn = (src: string, where: Where): Where => (src === work.applied ? where : { ...where, after: null });
-const draft = new Draft(editor, { where: placeIn });
-const magnet = new Magnet($('magnet'), $('acts'), {
+const draft: Draft = new Draft(editor, {
+  where: placeIn,
+  free: () => magnet.adding,
+  edit: code => magnet.edit(code),
+  checked: () => magnet.guard(),
+  edited: () => void magnet.edited(),
+  keep: () => magnet.keep(),
+  say,
+});
+const magnet: Magnet = new Magnet($('magnet'), $('acts'), {
   base: () => work.applied,
   files: () => work.appliedFiles,
   imported: () => work.imported,
@@ -163,11 +171,12 @@ const magnet = new Magnet($('magnet'), $('acts'), {
   },
   leave: () => {
     view(false);
-    const from = magnet.name ? lane(magnet.name, 'magnet') : partButton();
+    const from = magnet.adding ? partButton() : lane(magnet.name ?? '', 'magnet');
     // Part のボタンは、AI につないでいなければ隠れている
     (from?.offsetParent ? from : ($('lanes').querySelector<HTMLElement>('.magnet') ?? $('code'))).focus(quietly);
   },
   draft: (take, where) => draft.show(take, where),
+  stuck: () => draft.stuck,
   settled: () => draft.settle(),
   look: name => draft.look(name),
   lost: () => {
@@ -185,6 +194,7 @@ const parts: Parts = new Parts($('parts'), {
   },
   left: () => partButton()?.focus(quietly),
   mix: () => {
+    magnet.plant();
     view(true);
     magnet.me.focus(quietly);
   },
@@ -248,7 +258,7 @@ const bar = () => F(Math.floor(position()));
 function stage(next: Program): void {
   chop.sync();
   const { track } = magnet;
-  const was = audition.base && magnet.moved && track ? { program: audition.base, name: track } : null;
+  const was = audition.base && magnet.differs && track ? { program: audition.base, name: track } : null;
   score.setProgram(next, chop, { quiet: player.quiet, adding: parts.open, was });
 }
 
@@ -466,7 +476,10 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
   if (shiftKey && (key === '>' || code === 'Period')) return () => loop.toggle();
   if (key === '.') return () => flow.play();
   if (shiftKey || altKey) return undefined;
-  if (key.toLowerCase() === 'z' && !document.activeElement?.matches('input:not([type=range]), textarea'))
+  if (
+    key.toLowerCase() === 'z' &&
+    !document.activeElement?.matches('input:not([type=range]), textarea, [contenteditable]')
+  )
     return () => flow.undo(); // コードの欄では editor.ts が、ほかの欄ではブラウザが受け持つ
   if (key.toLowerCase() === 'i') return askHere;
   if (key.toLowerCase() === 'b') return () => tree.show(!tree.shown, true);

@@ -4,7 +4,7 @@
 // 置き場所は、鳴らして測った明るさ(左右)と音の数(上下)で決め、変化の多い案ほど遠くに置く。
 
 import type { Files } from '../src/lang/modules.ts';
-import { type Checked, type Take, type Where, PARTS, TAKES, joins, wishOf } from './ask.ts';
+import { type Checked, type Take, type Where, PARTS, TAKES, joins, unlike, wishOf } from './ask.ts';
 import { dial, shape, compare, range, TURN } from './dial.ts';
 import { closest, el } from './dom.ts';
 import { listen } from './ear.ts';
@@ -49,6 +49,8 @@ interface Hooks extends Song {
   leave: () => void;
   /** いまの寄せ方を、コードの所に出す。null ならしまう */
   draft: (take: Pick<Take, 'name' | 'code'> | null, where?: Where) => void;
+  /** 下書きが、まだ鳴らせない書きかけか */
+  stuck: () => boolean;
   /** 円が止まった。伸びた下書きの終わりまで見えるようにする */
   settled: () => void;
   /** トラックの文が見えるようにする */
@@ -90,6 +92,8 @@ export class Magnet implements Frame {
   private run = 0;
   /** 新しいパートを残したときの、それまでのトラック。取り消してこの並びに戻れば、パートに戻る */
   private earlier: string | null = null;
+  /** 同じ頼みで出て、選ばれなかった案の説明 */
+  private passed: string[] = [];
   /** 採用した文を書き込んでいる途中 */
   private keeping = false;
   /** 舞台の寸法 */
@@ -209,15 +213,17 @@ export class Magnet implements Frame {
   get name(): string | null {
     return this.pull.name;
   }
-  get brief(): string {
-    return this.pull.brief;
+  /** 曲と違う音を鳴らしているか */
+  get differs(): boolean {
+    return this.pull.differs;
   }
-  /** 届いている案と、それぞれへの近さ */
-  get takes(): readonly Placed[] {
-    return this.pull.takes;
+  /** まだ曲にないパートを扱っているか */
+  get adding(): boolean {
+    return this.pull.adding;
   }
-  get near(): readonly number[] {
-    return this.pull.near;
+  /** 新しいパートの案の一覧 */
+  get choices(): Pull['choices'] {
+    return this.pull.choices;
   }
   /** いまの寄せ方で鳴るトラック。新しいパートなら、いちばん近い案の名前 */
   get track(): string | null {
@@ -226,10 +232,6 @@ export class Magnet implements Frame {
   /** 答えを待っているか */
   get busy(): boolean {
     return !!this.errand;
-  }
-  /** 最後に頼んだもの */
-  get asked(): string | null {
-    return this.pull.asked;
   }
 
   /** 磁石を出した・しまった。しまっても、寄せた音はそのまま鳴り続ける */
@@ -249,6 +251,7 @@ export class Magnet implements Frame {
       return;
     }
     this.stop();
+    this.pull.uproot();
     this.home();
     this.earlier = null;
     this.pull.start(name, brief, after);
@@ -262,6 +265,7 @@ export class Magnet implements Frame {
   /** 曲の側が変わった。試聴は終わっているので中央に戻し、案は新しい曲に合わせて置き直す */
   settle(): void {
     if (this.keeping) return;
+    this.pull.uproot();
     this.home(true);
     const names = this.hooks.names();
     // 書き損じただけなら前の内容のまま鳴っているので、案を残して、直るのを待つ
@@ -286,7 +290,7 @@ export class Magnet implements Frame {
   /** 中央へ戻す。quiet なら音はもう戻っている */
   private home(quiet = false): void {
     cancelAnimationFrame(this.run);
-    if (this.pull.center() && !quiet) this.hooks.hear(null);
+    if (this.pull.center() && !quiet) this.hear();
     this.told();
   }
   /** AI に頼めるか */
@@ -316,15 +320,32 @@ export class Magnet implements Frame {
 
   /* ---------- 頼む ---------- */
 
+  /** 新しいパートを、同じ頼みで考え直してもらう。案が一つも来なければ、前の案に戻す */
+  async again(): Promise<void> {
+    const { pull } = this;
+    const was = pull.choices;
+    if (this.busy || !was.asked) return;
+    const { asked } = was;
+    const passed = [...this.passed, ...was.takes.flatMap(t => t.note || [])].slice(-2 * TAKES);
+    pull.uproot();
+    this.home();
+    const wish = PARTS.find(([label]) => label === asked)?.[1] ?? '';
+    await this.ask(asked, unlike(wish, passed), passed);
+    if (this.busy || !pull.adding || pull.takes.length || pull.asked !== asked) return;
+    pull.restore(was);
+    this.list();
+    this.layout();
+  }
+
   /** 引数がなければ、いまの円の位置が頼みになる */
-  async ask(label = 'Takes', wish = wishOf(...this.pull.force, this.strange)): Promise<void> {
+  async ask(label = 'Takes', wish = wishOf(...this.pull.force, this.strange), passed: string[] = []): Promise<void> {
     const { sample } = this;
     if (!sample) {
       this.hooks.invite();
       return;
     }
     if (this.busy) {
-      const same = this.asked === label;
+      const same = this.pull.asked === label;
       this.cancel();
       if (same) return;
     }
@@ -334,7 +355,8 @@ export class Magnet implements Frame {
     }
     if (this.pull.takes.length || !this.name) this.home(); // 案を待つ間は、いま作った音のまま聞いていられる
     const errand = (this.errand = new Errand());
-    const src = this.hooks.base();
+    this.passed = passed;
+    const src = this.pull.base;
     const scene = this.hooks.scene();
     this.pull.clear(label);
     const where = (this.pull.where = { ...this.pull.where, scene });
@@ -349,7 +371,7 @@ export class Magnet implements Frame {
         files: this.hooks.imported(),
         name: this.name,
         wish,
-        brief: this.brief,
+        brief: this.pull.brief,
         scene,
         count: TAKES + 1,
         notes: lang() === 'ja' ? 'Japanese' : 'English',
@@ -357,7 +379,7 @@ export class Magnet implements Frame {
       {
         check: raw => {
           const t = this.pull.check(raw, src, where);
-          return t && t.code !== this.hooks.line(t.name) ? t : null;
+          return t && t.code !== this.pull.lineNow ? t : null;
         },
         full: () => this.pull.takes.length >= TAKES,
         place: t => this.place(t, errand),
@@ -566,10 +588,49 @@ export class Magnet implements Frame {
   /** 寄せ方が変わったので、伝えて鳴らす */
   private sounded(): void {
     this.told();
-    if (!this.pull.unread) this.hooks.hear(this.moved ? this.pull.text : null, this.pull.track, this.pull.where);
+    this.hear();
+  }
+  private hear(): void {
+    const { pull } = this;
+    if (!pull.unread) this.hooks.hear(pull.differs ? pull.text : null, pull.track, pull.where);
+  }
+  /** 新しいパートの案を選んでいれば、それを中央に置き、いまの音として引けるようにする */
+  plant(): void {
+    if (this.pull.choices.at < 0 || !this.pull.adding) return;
+    this.stop();
+    this.pull.plant();
+    this.list();
+    this.layout();
+    this.hooks.say('Pull the disc');
+  }
+  /** 新しいパートの案を、手で直した文にする。鳴らせない文なら音は変えず、理由を返す */
+  edit(code: string): string | null {
+    const was = this.name;
+    cancelAnimationFrame(this.run);
+    const fault = this.pull.edit(code);
+    if (fault) return fault;
+    if (this.busy && was !== this.name) this.stop(); // 前の名前で頼んだ案は、もう重ねられない
+    this.list();
+    this.layout();
+    this.hear();
+    this.hooks.wake();
+    return null;
+  }
+  /** 直し終えた。明るさや音の数が変わっているので、測って並べ直す */
+  async edited(): Promise<void> {
+    if (await this.pull.retune()) this.layout();
   }
   /** i 番目の案にする。null なら元の音へ戻す。舞台が見えていなければ、滑らせずにすぐ替える */
   choose(i: number | null): void {
+    // 中央に置いた案は、円を戻した後にもう一度戻すか、一覧から選び直すと外れる
+    if (this.pull.adding && this.name && !(this.shown && this.moved)) {
+      this.stop();
+      this.pull.uproot();
+      this.home();
+      this.list();
+      this.layout();
+      if (i === null) return;
+    }
     if (this.shown) {
       this.glide(i === null ? [0, 0] : this.pull.takes[i]);
       return;
@@ -603,11 +664,11 @@ export class Magnet implements Frame {
     };
     this.run = requestAnimationFrame(f);
   }
-  private keep(): void {
+  keep(): void {
     const { pull } = this;
     const name = pull.track;
-    if (!this.moved || name === null || pull.unread) return;
-    const earlier = pull.name ? this.earlier : this.hooks.names().join();
+    if (!pull.differs || name === null || pull.unread || this.hooks.stuck()) return;
+    const earlier = pull.adding ? this.hooks.names().join() : this.earlier;
     const before = {
       code: pull.lineNow ?? '',
       note: lang() === 'ja' ? '前の形' : 'Before',
@@ -641,25 +702,25 @@ export class Magnet implements Frame {
           b.title = 'A new part from the AI';
         }
         b.dataset.key = n === null ? 'part' : `track ${n}`;
-        b.setAttribute('aria-pressed', String(n === this.name));
+        b.setAttribute('aria-pressed', String(this.adding ? n === null : n === this.name));
         b.onclick = () => this.show({ name: n });
         return b;
       }),
     );
-    const wishes = this.brief ? [['Again', '']] : this.name ? [] : PARTS;
+    const wishes = this.pull.brief ? [['Again', '']] : this.name ? [] : PARTS;
     this.chips.replaceChildren(
       ...wishes.map(([label, wish]) => {
         const b = el('button', '', label);
         b.dataset.key = `ask ${label}`;
-        b.setAttribute('aria-pressed', String(this.asked === label && !!this.busy));
+        b.setAttribute('aria-pressed', String(this.pull.asked === label && this.busy));
         b.onclick = () => this.ask(label, wish);
         return b;
       }),
     );
     for (const { b } of this.compass) {
-      b.hidden = !this.name || !!this.brief;
+      b.hidden = !this.name || !!this.pull.brief;
     }
-    this.seek.hidden = !this.name || !!this.brief;
+    this.seek.hidden = !this.name || !!this.pull.brief;
     this.seek.innerHTML = this.busy ? ICONS.close : ICONS.spark;
     this.seek.append(this.busy ? 'Stop' : 'Takes');
     this.seek.title = this.busy ? 'Stop asking' : 'Ask the AI for four takes in the direction of the disc (Enter)';
@@ -676,10 +737,11 @@ export class Magnet implements Frame {
   private told(): void {
     const { top, near } = this.pull;
     const pulled = top >= 0.03;
-    const on = this.moved && !this.pull.unread;
+    const on = this.differs && !this.pull.unread;
     const name = this.pull.track;
-    this.ok.disabled = this.drop.disabled = !this.moved;
+    this.drop.disabled = !this.differs;
     this.hooks.draft(on && name !== null ? { name, code: this.pull.text } : null, this.pull.where);
+    this.guard();
     this.pct.textContent = pulled ? String(Math.round(top * 100)) : '';
     this.me.setAttribute('aria-label', pulled ? `${Math.round(top * 100)}%` : 'Current sound');
     [...this.labels.children].forEach((b, i) => b.classList.toggle('near', near[i] >= 0.5));
@@ -693,6 +755,10 @@ export class Magnet implements Frame {
     if (this.moved) this.hooks.say(this.story(top));
     this.hooks.changed();
   }
+  /** 曲と同じか、下書きが書きかけで鳴らせない間は、残せない */
+  guard(): void {
+    this.ok.disabled = !this.differs || this.hooks.stuck();
+  }
   private get unreadable(): string {
     return `The line of ${this.name} has an error. Fix it and apply to pull it again`;
   }
@@ -702,19 +768,20 @@ export class Magnet implements Frame {
     const quiet = this.hooks.silent(this.name);
     if (quiet !== null)
       return `${this.name} is silent in ${quiet ? `the scene "${quiet}"` : 'this mix'}, so you will not hear it here`;
+    const { scene } = this.pull.where;
+    const added = joins(this.hooks.base(), this.pull.track ?? '', scene) && `Keep also adds it to the scene "${scene}"`;
     if (top < 0.03) {
       const [x, y] = this.pull.force;
       return join([
         x && `${WORDS[x > 0 ? 'right' : 'left']} ${Math.round(Math.abs(x) * 100)}%`,
         y && `${WORDS[y > 0 ? 'up' : 'down']} ${Math.round(Math.abs(y) * 100)}%`,
+        added,
       ]);
     }
     const { came, left } = compare(this.pull.before(0), this.pull.sound(0));
     const change = `${Math.round(top * 100)}%. ${came} in, ${left} out`;
     const said = this.small ? change : `${this.pull.takes[this.pull.nearest].note || 'Take'}: ${change}`;
-    const { scene } = this.pull.where;
-    const more = joins(this.hooks.base(), this.pull.track ?? '', scene);
-    return more ? join([said, `Keep also adds it to the scene "${scene}"`]) : said;
+    return added ? join([said, added]) : said;
   }
   private colors(): Colors {
     if (this.c) return this.c;
@@ -747,7 +814,7 @@ export class Magnet implements Frame {
     const Y = this.h / 2;
     const { takes, near } = this.pull;
     const poles = takes.map((t, i): Pole => [X + t.x, Y + t.y, (0.75 + near[i] * 1.1) * t.up, near[i], this.r]);
-    if (!this.name || poles.length || this.brief) return poles;
+    if (!this.name || poles.length || this.pull.brief) return poles;
     // 案がまだなければ、四辺が弱い磁石になる。引いた分だけ強く、青くなる。待っている間は、頼んだ方向がゆっくり脈を打つ
     const [fx, fy] = this.pull.force;
     const still = !fx && !fy;

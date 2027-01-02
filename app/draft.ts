@@ -1,6 +1,7 @@
 // 磁石で寄せている文の下書き。Keep を押すと変わる行を、コードのその文のすぐ下に重ねて出す。曲の文字には触らない。
 // 戻す・残すのボタンも、その右端に付く。その文の下に出せないとき(ほかのファイルを開いている、送って見えない、
 // 重ねると書いている行が隠れる)は、コードの下端に出す。
+// 新しいパートの下書きは、その場で書き直せる。打つ手が止まると鳴り、鳴らせない書きかけの間は、前の音のまま待つ。
 
 import { type Take, type Where, placeTake } from './ask.ts';
 import { $, el } from './dom.ts';
@@ -78,6 +79,28 @@ function rowsOf(parts: Part[]): HTMLElement[] {
 interface Hooks {
   /** main の文字 src の中での、差し込む場所 */
   where: (src: string, where: Where) => Where;
+  /** いまの下書きを書き直せるか */
+  free: () => boolean;
+  /** 書き直した文を鳴らす。鳴らせなければ、その理由を返す */
+  edit: (code: string) => string | null;
+  /** 残せるかどうか(stuck)が変わったかもしれない */
+  checked: () => void;
+  /** 書き終えた */
+  edited: () => void;
+  /** 書きかけのまま、Ctrl+Enter で残す */
+  keep: () => void;
+  say: (text: string) => void;
+}
+
+const PAUSE = 300; // 打つ手がこれだけ止まったら鳴らす(ミリ秒)
+/** 手で書いている文字 */
+interface Hand {
+  /** この文字が表す案の文。まだ確かめていなければ、書き始める前の文 */
+  code: string;
+  /** まだ鳴らしていない変更があるか */
+  late: boolean;
+  /** 鳴らせない理由 */
+  fault: string | null;
 }
 /** いま出しているもの */
 interface Shown {
@@ -94,13 +117,20 @@ export class Draft {
   private shown: Shown | null = null;
   /** 下端に出しているときの高さ。文の下なら 0 */
   private tall = 0;
+  private hand: Hand | null = null;
+  private timer = 0;
+  /** 書き直した文を渡している途中 */
+  private editing = false;
 
   constructor(editor: Editor, hooks: Hooks) {
     this.editor = editor;
     this.hooks = hooks;
     this.box.append(this.line);
     // 下に隠れた文字へ、押した所が抜けないようにする。書いている所の焦点は奪わない
-    this.box.addEventListener('mousedown', e => e.preventDefault());
+    this.box.addEventListener('mousedown', e => {
+      if (!this.line.isContentEditable || !this.line.contains(e.target as Node)) e.preventDefault();
+    });
+    this.write();
     document.addEventListener('selectionchange', () => {
       // 下端に出した下書きの裏で、書いている行を見失わない。手で送っている間は逆らわない
       if (this.place() && this.tall) this.editor.clear();
@@ -111,10 +141,96 @@ export class Draft {
     new ResizeObserver(() => this.place()).observe(this.sheet);
   }
 
+  /** 下書きを、その場で書き直せるようにする */
+  private write(): void {
+    const { line } = this;
+    line.spellcheck = false;
+    line.addEventListener('focus', () => {
+      // 折りたたんだ行は、広げてから書く
+      if (!line.querySelector('.clip')) return;
+      this.fill(line.textContent);
+      getSelection()?.selectAllChildren(line);
+      getSelection()?.collapseToEnd();
+    });
+    line.addEventListener('input', e => {
+      this.hand = { code: this.shown?.take.code ?? '', late: true, fault: this.hand?.fault ?? null };
+      clearTimeout(this.timer);
+      // 変換の途中の文字は鳴らさない。決まったときに、もう一度知らせが来る
+      if (!(e as InputEvent).isComposing) this.timer = window.setTimeout(() => this.flush(), PAUSE);
+    });
+    line.addEventListener('compositionend', () => {
+      if (this.hand?.late) this.timer = window.setTimeout(() => this.flush(), PAUSE);
+    });
+    line.addEventListener('blur', () => {
+      this.flush();
+      if (this.hand && !this.hand.fault) {
+        this.hand = null;
+        this.hooks.edited();
+      }
+      this.place();
+    });
+    line.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        // 鳴らせない書きかけは捨てて、最後に鳴った文に戻す
+        e.preventDefault();
+        e.stopPropagation();
+        this.flush();
+        if (this.hand?.fault) this.forget();
+        this.box.querySelector<HTMLElement>('.keep')?.focus({ preventScroll: true });
+      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.flush();
+        this.hooks.keep();
+      }
+    });
+    // Keep は、打ったばかりの文字を鳴らすのを待たずに押せる
+    this.box.addEventListener('click', () => this.flush(), true);
+  }
+  /** 打った文字を、待たずに鳴らす */
+  private flush(): void {
+    clearTimeout(this.timer);
+    const { hand } = this;
+    if (!hand?.late) return;
+    hand.late = false;
+    hand.fault = null; // edit の中から、残せるかを尋ねられる
+    this.editing = true;
+    hand.fault = this.hooks.edit(this.line.textContent);
+    this.editing = false;
+    hand.code = this.shown?.take.code ?? '';
+    this.line.classList.toggle('bad', !!hand.fault);
+    this.hooks.checked();
+    if (hand.fault) this.hooks.say(hand.fault);
+  }
+  /** 書きかけを捨てて、いま鳴っている文に戻す */
+  private forget(): void {
+    clearTimeout(this.timer);
+    this.hand = null;
+    this.line.classList.remove('bad');
+    delete this.line.dataset.was;
+    this.place();
+    this.hooks.checked();
+  }
+  /** 鳴らせない書きかけか */
+  get stuck(): boolean {
+    return !!this.hand?.fault;
+  }
+  private fill(text: string): void {
+    this.line.replaceChildren(el('mark', '', text));
+  }
+
   /** take を出す。null ならしまう。出し始めに、その文が見えていなければ送る */
   show(take: Shown['take'] | null, where: Where = {}): void {
     const first = !this.shown;
     this.shown = take && { take, where };
+    // ほかの案に替わったか、しまわれたら、書きかけは終わり
+    if (this.hand && !this.editing && take?.code !== this.hand.code) {
+      clearTimeout(this.timer);
+      this.hand = null;
+      this.line.classList.remove('bad');
+      delete this.line.dataset.was;
+    }
     const c = this.place();
     if (!first || !c || !take) return;
     this.look(take.name, where);
@@ -148,15 +264,43 @@ export class Draft {
       this.reserve(0);
       return null;
     }
-    if (this.line.textContent !== c.now || this.line.dataset.was !== c.was) {
+    if (!this.hand && (this.line.textContent !== c.now || this.line.dataset.was !== c.was || this.unfolded)) {
       this.line.dataset.was = c.was;
       this.line.replaceChildren(...rowsOf(compareWords(c.was, c.now)));
     }
+    this.open(!c.was && this.hooks.free());
     const top = here ? editor.footOf(c.at) : 0;
     box.style.top = `${top}px`;
+    // 書いている間に移すと焦点が外れるので、その場に留める
+    if (here && this.writing) {
+      if (this.tall) this.reserve(box.offsetHeight);
+      return c;
+    }
     const hidden = getComputedStyle($('desk')).visibility === 'hidden';
     this.pin(!here || hidden || this.covers(top) || !editor.shows(top, this.tall));
     return c;
+  }
+  /** 下書きに文字を書いているか */
+  private get writing(): boolean {
+    return document.activeElement === this.line;
+  }
+  /** 広げたままの、途中まで寄せた行があるか */
+  private get unfolded(): boolean {
+    return !this.writing && !this.line.querySelector('.row');
+  }
+  /** 書き直せるようにする・やめる */
+  private open(on: boolean): void {
+    const { line } = this;
+    if (on === line.hasAttribute('contenteditable')) return;
+    if (!on) {
+      for (const k of ['contenteditable', 'role', 'aria-multiline', 'aria-label', 'title']) line.removeAttribute(k);
+      return;
+    }
+    line.setAttribute('contenteditable', 'plaintext-only');
+    line.setAttribute('role', 'textbox');
+    line.setAttribute('aria-multiline', 'true');
+    line.setAttribute('aria-label', 'The new part');
+    line.title = 'Edit it here before you keep it';
   }
   /** top に重ねると、書いている行が隠れる */
   private covers(top: number): boolean {

@@ -106,6 +106,14 @@
     padding: 0 10px;
     gap: 6px;
   }
+  #parts .again {
+    width: 48px;
+    padding: 0;
+    justify-content: center;
+  }
+  #parts .again span {
+    display: none;
+  }
   #parts .end {
     width: 48px;
   }

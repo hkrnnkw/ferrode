@@ -3,7 +3,7 @@
 import { analyze } from '../src/lang/assist.ts';
 import type { Files } from '../src/lang/modules.ts';
 import type { Program } from '../src/lang/program.ts';
-import { type Checked, type Take, type Where, checkTake, follow, lean, placeTake, splice } from './ask.ts';
+import { type Checked, type Take, type Where, checkTake, whyNot, follow, lean, placeTake, splice } from './ask.ts';
 import { type Dot, compare, shape } from './dial.ts';
 import { type Heard, listen } from './ear.ts';
 import { type Box, type Frame, type Point, frameSpan, settleAt, wanted } from './orbit.ts';
@@ -31,6 +31,13 @@ export interface Song {
   draw: () => { program: Program; pos: number; live: boolean };
 }
 
+/** 中央に置いた、まだ曲にない案。引いている間は、その案を曲にあるトラックのように扱う */
+interface Seed {
+  take: Placed;
+  /** 中央に置く前の、案の一覧と頼み */
+  was: { takes: Placed[]; asked: string | null; brief: string };
+}
+
 /** 円の中心がここまで近づけば、案に重なったとみなす距離 */
 const snapOf = (frame: Frame) => frame.r * 0.55;
 
@@ -43,7 +50,8 @@ function within({ w, h }: Frame, x: number, y: number): Point {
 
 export class Pull {
   private readonly song: Song;
-  /** 変奏するトラック。新しいパートなら null */
+  private seed: Seed | null = null;
+  /** 変奏するトラック。新しいパートなら null。中央に案を置いていれば、その名前 */
   name: string | null = null;
   brief = '';
   /** 最後に頼んだもの */
@@ -71,6 +79,28 @@ export class Pull {
   get moved(): boolean {
     return this.near.some(n => n >= 0.03) || this.force.some(Boolean);
   }
+  /** 曲と違う音か。中央に置いた案は、円を動かさなくても曲にはない音 */
+  get differs(): boolean {
+    return this.moved || !!this.seed;
+  }
+  /** まだ曲にないパートか */
+  get adding(): boolean {
+    return !this.name || !!this.seed;
+  }
+  /** 新しいパートの案の一覧と、選んでいる番号(なければ -1)。案を中央に置いていても変わらない */
+  get choices(): { takes: readonly Placed[]; at: number; asked: string | null; brief: string } {
+    const { seed } = this;
+    if (seed) return { ...seed.was, at: seed.was.takes.indexOf(seed.take) };
+    return { takes: this.takes, at: this.near.indexOf(1), asked: this.asked, brief: this.brief };
+  }
+  /** 引く相手の曲の文字。中央に置いた案は、もう入っているものとする */
+  get base(): string {
+    const src = this.song.base();
+    return this.seed ? splice(src, placeTake(src, this.seed.take, this.where)) : src;
+  }
+  private get program(): Program {
+    return this.seed?.take.program ?? this.song.draw().program;
+  }
   /** いちばん近い案への近さ */
   get top(): number {
     return Math.max(0, ...this.near);
@@ -81,11 +111,12 @@ export class Pull {
   }
   /** 変奏しているトラックの、いまの文 */
   get lineNow(): string | null {
+    if (this.seed) return this.seed.take.code;
     return this.name === null ? null : this.song.line(this.name);
   }
   /** いまの寄せ方を、曲の文字にしたもの */
   get text(): string {
-    return lean(this.lineNow, this.takes, this.near, this.song.draw().program, this.force) ?? '';
+    return lean(this.lineNow, this.takes, this.near, this.program, this.force) ?? '';
   }
   /** いまの寄せ方で鳴るトラック。新しいパートなら、いちばん近い案の名前 */
   get track(): string | null {
@@ -93,7 +124,7 @@ export class Pull {
   }
   /** 寄せる前の音 */
   before(bar: number): Dot[] {
-    return this.name ? shape(this.song.draw().program, this.name, bar) : [];
+    return this.name ? shape(this.program, this.name, bar) : [];
   }
   /** いまの寄せ方で鳴る音。鳴っている曲が追いつく前でも、同じ結果になるように文から作る */
   sound(bar: number): Dot[] {
@@ -156,6 +187,79 @@ export class Pull {
     this.force = [0, 0];
     this.near = this.takes.map((_, k) => (k === i ? 1 : 0));
   }
+  /** 重ねている案を中央に置き、そこから引けるようにする。ほかの案は、その周りに残す */
+  plant(): void {
+    const take = this.name === null ? this.takes[this.near.indexOf(1)] : undefined;
+    if (!take) return;
+    const others = this.takes.filter(t => t !== take);
+    this.seed = { take, was: { takes: this.takes, asked: this.asked, brief: this.brief } };
+    this.name = take.name;
+    this.own = take.heard ?? null;
+    this.clear(null);
+    this.brief = '';
+    this.surround(others);
+  }
+  /** list を、中央に置いた案の周りに並べる。混ぜた音も同じトラックなので、名前は中央の案にそろえる */
+  private surround(list: Placed[]): void {
+    const { name } = this;
+    if (name === null) return;
+    this.takes = list.flatMap(t => {
+      const same = this.check({ note: t.note, code: name + t.code.slice(t.name.length) });
+      return same ? [{ ...t, ...same, up: 1 }] : [];
+    });
+    this.center();
+  }
+  /**
+   * 選んでいる新しいパートの案を、手で直した文に替える。引いて変えた分も文に入っているので、円はその案に戻す。
+   * 鳴らせない文なら何も変えず、理由を返す
+   */
+  edit(code: string): string | null {
+    const { seed } = this;
+    const old = seed?.take ?? this.takes[this.nearest];
+    if (!this.adding || !old) return null;
+    const src = this.song.base();
+    const files = this.song.files();
+    const good = checkTake(src, { code, note: old.note }, { files, ...this.where });
+    if (!good) return whyNot(src, code, files);
+    const take = { ...old, ...good };
+    const swap = (list: Placed[]) => list.map(t => (t === old ? take : t));
+    if (seed) {
+      this.seed = { take, was: { ...seed.was, takes: swap(seed.was.takes) } };
+      this.name = take.name;
+      this.surround(this.takes);
+    } else {
+      this.takes = swap(this.takes);
+      this.choose(this.takes.indexOf(take));
+    }
+    return null;
+  }
+  /** 手で直した案を測り直す。待つ間に替わっていれば false */
+  async retune(): Promise<boolean> {
+    const now = () => this.seed?.take ?? this.takes[this.near.indexOf(1)];
+    const take = now();
+    if (!take) return false;
+    const heard = await listen(take.program, take.name);
+    if (now() !== take) return false;
+    take.heard = heard;
+    if (this.seed) this.own = heard;
+    return true;
+  }
+  /** 頼み直しても案が来なかったので、前の案に戻す */
+  restore(was: { takes: readonly Placed[]; asked: string | null }): void {
+    this.takes = [...was.takes];
+    this.asked = was.asked;
+    this.center();
+  }
+  /** 中央に置いた案を、一覧の中の選んだ案に戻す */
+  uproot(): void {
+    if (!this.seed) return;
+    const { take, was } = this.seed;
+    this.seed = null;
+    this.name = null;
+    this.own = null;
+    Object.assign(this, was);
+    this.choose(was.takes.indexOf(take));
+  }
   /** 円を中央へ戻す。音が変わるなら true */
   center(): boolean {
     const was = this.moved;
@@ -169,6 +273,7 @@ export class Pull {
 
   /** 別のトラックか、新しいパートに移る */
   start(name: string | null, brief: string, after: number | null): void {
+    this.seed = null;
     this.name = name;
     this.brief = brief;
     this.where = { after };
@@ -185,12 +290,12 @@ export class Pull {
     this.asked = asked;
   }
   /** いまの曲の中で、案を確かめる。where は、src の中での差し込む場所 */
-  check(take: Omit<Take, 'name'>, src = this.song.base(), where = this.where): Checked | null {
+  check(take: Omit<Take, 'name'>, src = this.base, where = this.where): Checked | null {
     return checkTake(src, take, { name: this.name, files: this.song.files(), ...where });
   }
   /** 変奏するトラックがまだ測れていなければ、測る */
   async hearOwn(): Promise<void> {
-    if (this.name) this.own ??= await listen(this.song.draw().program, this.name);
+    if (this.name) this.own ??= await listen(this.program, this.name);
   }
   /** 測った案を加える。待つ間に曲が変わっていれば、いまの曲で確かめ直す。使えなくなっていれば false */
   add(found: Checked, heard: Heard): boolean {
@@ -246,7 +351,7 @@ export class Pull {
   /** いまの音と、まだ測っていない案を測る。待つ間に案やトラックが変わったら false */
   async remeasure(): Promise<boolean> {
     if (!this.name) return false;
-    const own = (this.own = await listen(this.song.draw().program, this.name));
+    const own = (this.own = await listen(this.program, this.name));
     const list = this.takes;
     for (const t of list) t.heard ??= await listen(t.program, t.name);
     return this.takes === list && this.own === own;
@@ -254,6 +359,7 @@ export class Pull {
   /** いまの寄せ方を曲に書き込んだ後の片付け。old は書き込む前の形で、磁石として残すので、いつでも引き返せる */
   kept(old: Pick<Placed, 'code' | 'note' | 'program'>, most: number): void {
     const { name } = this;
+    this.seed = null;
     if (!name) {
       this.name = this.track;
       this.clear(null);

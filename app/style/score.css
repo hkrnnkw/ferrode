@@ -280,6 +280,7 @@ body:not(.ai) #lanes .out .part {
   flex: 1 0 auto;
 }
 #parts .role + .role,
+#parts .again,
 #parts .end,
 #parts .cards > * + * {
   border-left: 1px solid var(--hair);
@@ -333,6 +334,19 @@ body:not(.ai) #lanes .out .part {
 }
 #parts .empty {
   background: repeating-linear-gradient(135deg, var(--hair) 0 2px, transparent 2px 9px);
+}
+#parts .again {
+  flex: none;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#parts .again .icon {
+  margin: 0;
+}
+#parts .again:disabled {
+  opacity: 0.4;
 }
 #parts .end {
   flex: none;

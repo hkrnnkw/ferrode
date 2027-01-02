@@ -302,6 +302,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+#pull .line[contenteditable] {
+  cursor: text;
+  outline: 0;
+  caret-color: var(--ink);
+}
+#pull:has(.line:focus) {
+  box-shadow:
+    inset var(--w) 0 var(--mark),
+    inset 0 0 0 1px var(--mark);
+}
+#acts .keep:disabled {
+  background: none;
+  color: var(--soft);
+  cursor: default;
+}
+#pull .bad mark {
+  color: var(--bad);
+}
 #pull .row {
   display: block;
 }

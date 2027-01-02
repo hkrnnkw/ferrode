@@ -226,3 +226,62 @@ test('舞台を出す前に案を選んでも、その案の音になり、置�
   assert.ok(pull.center());
   assert.ok(!pull.moved);
 });
+test('中央に置いた案は、まだ曲になくても、トラックのように引ける。戻せば元の一覧になる', () => {
+  const { song, pull, keep } = make(null, ['c: 0 3 5 7 | acid', 'd: 0 3 | bell', 'e: 0 | pad']);
+  const list = pull.takes.map(t => t.code);
+  pull.plant();
+  assert.equal(pull.name, null, '選んでいなければ、何もしない');
+  pull.choose(0);
+  pull.plant();
+  pull.arrange(frame);
+  assert.deepEqual([pull.name, pull.adding, pull.moved, pull.differs], ['c', true, false, true]);
+  assert.equal(pull.text, 'c: 0 3 5 7 | acid');
+  assert.deepEqual(
+    pull.takes.map(t => t.code),
+    ['c: 0 3 | bell', 'c: 0 | pad'],
+  );
+  assert.match(pull.base, /^c: 0 3 5 7 \| acid$/m);
+  assert.equal(song.src, SRC);
+  const [x] = frameSpan(frame);
+  pull.move(frame, x, 0);
+  assert.match(pull.text, /^c: 0 3 5 7 \| acid\s+\| tilt [\d.]+/);
+  assert.equal(pull.choices.at, 0);
+
+  pull.uproot();
+  assert.deepEqual([pull.name, pull.near, pull.takes.map(t => t.code)], [null, [1, 0, 0], list]);
+
+  pull.plant();
+  pull.arrange(frame);
+  pull.move(frame, x, 0);
+  keep();
+  assert.match(song.src, /^c: 0 3 5 7 \| acid\s+\| tilt [\d.]+/m);
+  assert.deepEqual([pull.name, pull.adding, pull.differs], ['c', false, false]);
+  assert.equal(pull.takes.at(-1)?.code, 'c: 0 3 5 7 | acid', '引く前の形へ戻れる');
+});
+
+test('新しいパートの案は、残す前に書き直せる。鳴らせない文なら、理由を返して何も変えない', () => {
+  const { song, pull, keep } = make(null, ['c: 0 3 5 7 | acid', 'd: 0 3 | bell', 'e: 0 | pad']);
+  assert.equal(pull.edit(''), 'Keep this to one track, like hook: 0 3 5 | pluck');
+  pull.choose(1);
+  assert.equal(pull.edit('a: 0 | bell'), '"a" is already in the tune. Use another name');
+  assert.equal(pull.edit('d: . | bell'), 'This line makes no sound yet');
+  assert.ok(pull.edit('d: 0 3 | nosuch'));
+  assert.equal(pull.text, 'd: 0 3 | bell');
+  assert.equal(pull.edit('d: 0 3 5 | bell'), null);
+  assert.deepEqual([pull.text, pull.near, pull.track], ['d: 0 3 5 | bell', [0, 1, 0], 'd']);
+
+  pull.plant();
+  pull.arrange(frame);
+  const [x] = frameSpan(frame);
+  pull.move(frame, x, 0);
+  const pulled = pull.text;
+  assert.equal(pull.edit(`${pulled.replace('d:', 'f:')} | gain 0.5`), null);
+  assert.deepEqual([pull.name, pull.moved, pull.differs], ['f', false, true], '引いた分も文に入り、中央に戻る');
+  assert.match(pull.text, /^f: 0 3 5 \| bell\s+\| tilt [\d.]+[^]* \| gain 0\.5$/);
+  assert.ok(pull.takes.every(t => t.name === 'f'));
+  assert.equal(pull.choices.takes.length, 3);
+  assert.equal(pull.choices.at, 1);
+  assert.equal(song.src, SRC);
+  keep();
+  assert.match(song.src, /^f: 0 3 5 \| bell\s+\| tilt [\d.]+[^]* \| gain 0\.5$/m);
+});

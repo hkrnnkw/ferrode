@@ -102,7 +102,7 @@ export function prompt({
 }: Order): string {
   const task = name
     ? `Rewrite the track "${name}". Keep that name. ${wish}.`
-    : `Write one new track for this tune, with a new short lowercase name that is not in use. ${brief ? `The musician asks for this: "${brief}"` : wish}.`;
+    : `Write one new track for this tune, with a new short lowercase name that is not in use. ${brief ? `The musician asks for this: "${brief}"${wish ? `. ${wish}` : ''}` : wish}.`;
   return `You are playing along with a musician in Ferrode, a live coding instrument with its own small language. You never chat. You hand over takes, and the musician auditions them against the running music.
 
 <language>
@@ -277,6 +277,23 @@ export function lean(
 }
 
 export const splice = (src: string, [a, b, s]: Change): string => src.slice(0, a) + s + src.slice(b);
+
+/** 同じ頼みで、ほかの案を求める文。notes は、気に入られなかった案の説明 */
+export const unlike = (wish: string, notes: string[]): string =>
+  [wish, notes.length && `They passed on these takes, so make something clearly different: ${notes.join('; ')}`]
+    .filter(Boolean)
+    .join('. ');
+
+/** 手で直した新しいパートの文が、checkTake を通らない理由 */
+export function whyNot(src: string, code: string, files?: Files): string {
+  const { statements, errors } = parse(code);
+  if (errors.length) return errors[0].message;
+  const [st] = statements;
+  if (statements.length !== 1 || st.type !== 'track') return 'Keep this to one track, like hook: 0 3 5 | pluck';
+  if (trackIn(src, st.name)) return `"${st.name}" is already in the tune. Use another name`;
+  const found = analyze(splice(src, placeTake(src, { name: st.name, code })), null, files).errors;
+  return found.find(e => !e.file && e.owner === st.name)?.message ?? 'This line makes no sound yet';
+}
 
 /** テイクが、この曲の中で誤りなく鳴るかを確かめる。鳴らなければ null */
 export function checkTake(
