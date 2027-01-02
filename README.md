@@ -105,7 +105,7 @@ pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置
 |---|---|---|
 | prod | GitHub のリリース | https://ferrode.pages.dev |
 | stg | `main` ブランチ | https://stg.ferrode.pages.dev |
-| preview | `Preview` のラベルを付けたプルリクエスト | `https://<番号>.ferrode.pages.dev` |
+| preview | `preview` のラベルを付けたプルリクエスト | `https://<番号>.ferrode.pages.dev` |
 
 本番に出すときは、GitHub の Releases で、`main` に新しいタグ(`v0.1.0` など)を付けてリリースを作ります。版の番号はこのタグだけで決まり、メニューのいちばん下に出ます(stg と preview ではコミット)。検査が通ると公開されます。下書きと pre-release、stg に公開されていないコミットは、本番には出ません。stg と preview は、Cloudflare Access で許した人だけが、ログインして開けます。許す人は、Cloudflare の画面で決めます。ラベルは後から付けても構いません。検査が通ると、Checks の一覧に `preview` が出て、公開の様子とページへのリンクが見えます。初めて公開したときは、アドレスをプルリクエストにコメントします。付いている間は、push するたびに新しくなります。外すと更新が止まりますが、出したものは消えません。フォークと Dependabot のプルリクエストには、preview は出ません。
 
