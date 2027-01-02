@@ -1,5 +1,7 @@
 // AI の提供元と話す。利用者自身の API キーで、ブラウザから直接呼ぶ。画面のことは知らない。
 
+import type { Listed } from './models.ts';
+
 /** AI に文面を渡して、答えの文字を受け取る。onText は、途中までの答えが届くたびに呼ばれる */
 export type Sample = (
   prompt: string,
@@ -104,13 +106,32 @@ async function call(l: Link, path: string, init: RequestInit): Promise<Response>
   throw new Fault(STATUS[r.status] ?? (r.status === 400 && /api key/i.test(text) ? 'rejected' : 'failed'));
 }
 
-/** 使えるモデルの名前 */
-export async function models(l: Link, signal: AbortSignal): Promise<string[]> {
+/** 一覧の一つの、提供元ごとに違う形 */
+interface Raw {
+  id?: unknown;
+  display_name?: string;
+  name?: string;
+  created?: number;
+  created_at?: string;
+  line?: string | null;
+  lifecycle?: string;
+  architecture?: { output_modalities?: string[] };
+}
+/** 使えるモデル */
+export async function models(l: Link, signal: AbortSignal): Promise<Listed[]> {
   const r = await call(l, wireOf(l) === 'anthropic' ? '/models?limit=1000' : '/models', { signal });
-  const { data } = (await r.json()) as { data?: { id?: unknown }[] };
-  return (Array.isArray(data) ? data : []).flatMap(m =>
-    typeof m.id === 'string' ? m.id.replace(/^models\//, '') : [],
-  );
+  const { data } = (await r.json()) as { data?: Raw[] };
+  return (Array.isArray(data) ? data : []).flatMap(m => {
+    if (typeof m.id !== 'string') return [];
+    const out = m.architecture?.output_modalities;
+    return {
+      id: m.id.replace(/^models\//, ''),
+      name: m.display_name ?? m.name ?? '',
+      at: (m.created ?? 0) * 1000 || Date.parse(m.created_at ?? '') || 0,
+      line: m.line ?? '',
+      fit: (m.lifecycle ?? 'active') === 'active' && (!out || String(out) === 'text'),
+    };
+  });
 }
 
 /** 流れてくる文字を、行に切る */

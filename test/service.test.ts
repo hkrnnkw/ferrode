@@ -163,8 +163,34 @@ test('別の所へ移すと言われても、曲とキーを送り直さない',
 });
 
 test('モデルの一覧と、つながるかの確かめ', async t => {
-  serve(t, () => Response.json({ data: [{ id: 'models/a' }, { id: 'b' }, {}] }));
-  assert.deepEqual(await models(link('google'), signal), ['a', 'b']);
+  serve(t, () => Response.json({ data: [{ id: 'models/a' }, { id: 'b', created: 2 }, {}] }));
+  const none = { name: '', at: 0, line: '', fit: true };
+  assert.deepEqual(await models(link('google'), signal), [
+    { ...none, id: 'a' },
+    { ...none, id: 'b', at: 2000 },
+  ]);
+  const at = '2027-01-01T00:00:00Z';
+  const old = { id: 'd', lifecycle: 'deprecated', line: null };
+  serve(t, () =>
+    Response.json({ data: [{ id: 'c', display_name: 'C', created_at: at, line: 'x', lifecycle: 'active' }, old] }),
+  );
+  assert.deepEqual(await models(link('anthropic'), signal), [
+    { id: 'c', name: 'C', at: Date.parse(at), line: 'x', fit: true },
+    { ...none, id: 'd', fit: false },
+  ]);
+  const out = (...output_modalities: string[]) => ({ architecture: { output_modalities } });
+  serve(t, () =>
+    Response.json({
+      data: [
+        { id: 'e/f', name: 'E: F', ...out('text') },
+        { id: 'e/g', ...out('text', 'image') },
+      ],
+    }),
+  );
+  assert.deepEqual(await models(link('openrouter'), signal), [
+    { ...none, id: 'e/f', name: 'E: F' },
+    { ...none, id: 'e/g', fit: false },
+  ]);
   serve(t, () => Response.json({}));
   assert.deepEqual(await models(link('openai'), signal), []);
   serve(t, () => flow(data(chat('a')))); // 本文が届けば十分で、終わりは待たない

@@ -3,6 +3,20 @@ import { type Page } from '@playwright/test';
 import { type Opening, W, check, code, fits, msg, shot, test } from './kit.ts';
 import { circle, keep, line, seek, side, spark } from './magnet.ts';
 
+/** 提供元が返す一覧のまね。お勧めになるのは gpt-9-sol */
+const LISTS: Record<string, object[] | undefined> = {
+  'api.openai.com': [
+    { id: 'gpt-8-sol', created: 1 },
+    { id: 'gpt-9-sol', created: 2 },
+    { id: 'gpt-9-astra', created: 3 },
+    { id: 'tts-9', created: 4 },
+  ],
+  'openrouter.ai': [
+    { id: 'zed/one', name: 'Zed: One', created: 1 },
+    { id: 'zed/two', name: 'Zed: Two', created: 2 },
+    { id: 'abc/long', name: 'Abc: A model with a very long name for a small field', created: 3 },
+  ],
+};
 /** 提供元のまね。キーが good のときだけ答える。頼まれたことは、送り先・キー・モデルの順で返る */
 async function serve(p: Page): Promise<string[][]> {
   const calls: string[][] = [];
@@ -14,8 +28,8 @@ async function serve(p: Page): Promise<string[][]> {
     const body = q.postDataJSON() as { model: string } | null;
     calls.push([new URL(q.url()).host, key, body?.model ?? '']);
     if (key !== 'good') return r.fulfill({ status: 401, headers: cors });
-    if (!body) return r.fulfill({ headers: cors, json: { data: [{ id: 'small' }, { id: 'large' }] } });
-    if (body.model !== 'large') return r.fulfill({ status: 404, headers: cors });
+    if (!body) return r.fulfill({ headers: cors, json: { data: LISTS[new URL(q.url()).host] ?? [] } });
+    if (!['gpt-9-sol', 'gpt-9-astra', 'large'].includes(body.model)) return r.fulfill({ status: 404, headers: cors });
     return r.fulfill({
       headers: { ...cors, 'content-type': 'text/event-stream' },
       body: `data: ${JSON.stringify({ choices: [{ delta: { content: 'OK' }, finish_reason: 'stop' }] })}\n\n`,
@@ -23,7 +37,8 @@ async function serve(p: Page): Promise<string[][]> {
   });
   return calls;
 }
-const field = (p: Page, name: string) => p.locator('#ai label', { hasText: name }).locator('input, select');
+const field = (p: Page, name: string) =>
+  p.locator('#ai label', { hasText: new RegExp(`^${name}`) }).locator(':is(input, select):not([hidden])');
 const told = (p: Page) => p.locator('#ai output');
 /** トラックの横の星。AI に頼めるときだけ出る */
 const star = (p: Page) => spark(p, 'kick');
@@ -40,23 +55,29 @@ test('使えるキーとモデルをつないだときだけ、AI の機能が�
   await check(star(p)).toBeHidden();
   await field(p, 'Service').selectOption('OpenAI');
   await field(p, 'API key').fill('bad');
-  await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('The API key was not accepted');
   await check(star(p), '通らないキー').toBeHidden();
 
   await field(p, 'API key').fill('good');
-  await field(p, 'Model').fill('none');
-  await check(p.locator('#models option'), '選べるモデル').toHaveCount(2);
+  await field(p, 'API key').blur();
+  await check(field(p, 'Model'), 'お勧めを選んでおく').toHaveValue('gpt-9-sol');
+  await field(p, 'Model').selectOption('Type a name');
+  await check(field(p, 'Model'), 'そのまま書ける').toBeFocused();
+  await check(field(p, 'Model'), '読み上げの名前').toHaveAccessibleName('Model');
+  await p.keyboard.type('none');
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('The model was not found. Check its name');
   await check(star(p), 'ないモデル').toBeHidden();
 
-  await field(p, 'Model').fill('large');
-  await p.keyboard.press('Enter');
+  await field(p, 'Model').fill('');
+  await field(p, 'Model').blur();
+  await check(field(p, 'Model'), '空にすると、一覧へ戻る').toHaveValue('gpt-9-sol');
+  await field(p, 'Model').selectOption('gpt-9-astra');
+  await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('Connected');
   await check(star(p)).toBeVisible();
-  await check(p.locator('#ai > button')).toContainText('OpenAI: large');
+  await check(p.locator('#ai > button')).toContainText('OpenAI: gpt-9-astra');
   await shot(p, 'connected');
   check(new Set(calls.map(c => c[0])), '選んだ提供元にだけ送る').toEqual(new Set(['api.openai.com']));
 
@@ -64,8 +85,10 @@ test('使えるキーとモデルをつないだときだけ、AI の機能が�
   await check(star(p), '次に開いたとき').toBeVisible();
   await p.click('#more');
   await p.click('#ai > button');
+  await check(field(p, 'Model'), '選んだものが残る').toHaveValue('gpt-9-astra');
   await p.click('#ai .off');
   await check(star(p), '外した後').toBeHidden();
+  await check(field(p, 'Model'), '外した後').toBeDisabled();
   check(await p.evaluate(() => JSON.stringify(localStorage)), 'キーが残らない').not.toContain('good');
   await p.reload();
   await check(star(p)).toBeHidden();
@@ -75,11 +98,12 @@ test('提供元を変えたら、前のキーを送らない', async ({ open }) 
   const { p, calls } = await ready(open);
   await field(p, 'Service').selectOption('OpenAI');
   await field(p, 'API key').fill('good');
-  await field(p, 'Model').fill('large');
+  await field(p, 'API key').blur();
   await check.poll(() => calls.length).toBe(1);
   await field(p, 'Service').selectOption('Anthropic');
   await check(field(p, 'API key')).toHaveValue('');
   await check(field(p, 'Model')).toHaveValue('');
+  await check(field(p, 'Model')).toBeDisabled();
   await p.waitForTimeout(300);
   check(calls.map(c => c[0])).toEqual(['api.openai.com']);
 });
@@ -167,7 +191,7 @@ test('相手を選ぶまで、キーをどこにも送らない', async ({ open 
   check(calls).toEqual([]);
   await field(p, 'Service').selectOption('OpenAI');
   await check(field(p, 'API key'), '先に書いたキーは残す').toHaveValue('good');
-  await check(p.locator('#models option')).toHaveCount(2);
+  await check(field(p, 'Model')).toHaveValue('gpt-9-sol');
   check(calls.map(c => c[0])).toEqual(['api.openai.com']);
 });
 
@@ -183,13 +207,12 @@ test('確かめている間に書き換えたら、前の結果は使わない',
   });
   await field(p, 'Service').selectOption('OpenAI');
   await field(p, 'API key').fill('good');
-  await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
   await field(p, 'Service').selectOption('Anthropic');
   await p.waitForTimeout(900);
   await check(star(p)).toBeHidden();
   await check(told(p)).toContainText('The key stays');
-  await check(p.locator('#models option'), '前の提供元のモデル').toHaveCount(0);
+  await check(field(p, 'Model'), '前の提供元のモデル').toHaveText('Enter the API key first');
   await check(p.locator('#ai .go-ai')).toBeEnabled();
 });
 
@@ -197,7 +220,6 @@ test('ほかのタブで外したら、こちらでも外れ、キーは戻ら�
   const { p } = await ready(open);
   await field(p, 'Service').selectOption('OpenAI');
   await field(p, 'API key').fill('good');
-  await field(p, 'Model').fill('large');
   await p.click('#ai .go-ai');
   await check(star(p)).toBeVisible();
   const q = await p.context().newPage();
@@ -220,10 +242,99 @@ test('欄の中の Ctrl+Z は、曲を戻さない', async ({ open }) => {
   await p.keyboard.type('# mine');
   await p.keyboard.press('Control+Enter');
   const src = await p.locator('#code').inputValue();
-  if (!(await field(p, 'Model').isVisible())) await p.click('#more');
-  await field(p, 'Model').focus();
+  if (!(await field(p, 'API key').isVisible())) await p.click('#more');
+  await field(p, 'API key').focus();
   await p.keyboard.type('abc');
   await p.keyboard.press('Control+z');
-  await check(field(p, 'Model')).not.toHaveValue('abc');
+  await check(field(p, 'API key')).not.toHaveValue('abc');
   await check(p.locator('#code')).toHaveValue(src);
+});
+
+test('キーを入れるだけで、モデルを選ばなくてもつながる', async ({ open }) => {
+  const { p } = await ready(open);
+  await check(field(p, 'Model')).toBeDisabled();
+  await check(field(p, 'Model')).toHaveText('Choose a service first');
+  await field(p, 'Service').selectOption('OpenAI');
+  await check(field(p, 'Model')).toHaveText('Enter the API key first');
+  await shot(p, 'waiting');
+  await field(p, 'API key').focus();
+  await p.keyboard.type('good');
+  await p.keyboard.press('Enter');
+  await check(told(p)).toHaveText('Connected');
+  await check(p.locator('#ai > button')).toContainText('OpenAI: gpt-9-sol');
+  check(await field(p, 'Model').locator('option').allTextContents(), '使えないものは出ない').toEqual([
+    'gpt-9-sol',
+    'gpt-9-astra',
+    'gpt-9-sol',
+    'gpt-8-sol',
+    'Type a name',
+  ]);
+  await shot(p, 'picked');
+});
+
+test('キーを書いてから、まだ押せない Model を押しても、一覧が出る', async ({ open }) => {
+  const { p } = await ready(open);
+  await field(p, 'Service').selectOption('OpenAI');
+  await field(p, 'API key').focus();
+  await p.keyboard.type('good');
+  await field(p, 'Model').click({ force: true });
+  await check(field(p, 'Model')).toHaveValue('gpt-9-sol');
+});
+
+test('お勧めがなければ選んでもらい、会社ごとに並べる', async ({ open }) => {
+  const { p } = await ready(open, 390);
+  await field(p, 'Service').selectOption('OpenRouter');
+  await field(p, 'API key').fill('good');
+  await p.click('#ai .go-ai');
+  await check(told(p)).toHaveText('Choose a model');
+  await check(field(p, 'Model')).toHaveValue('');
+  check(
+    await field(p, 'Model')
+      .locator('optgroup')
+      .evaluateAll(l => l.map(g => (g as HTMLOptGroupElement).label)),
+  ).toEqual(['Abc', 'Zed', 'Not listed']);
+  await field(p, 'Model').selectOption('abc/long');
+  await fits(p);
+  await shot(p, 'long');
+});
+
+test('一覧が取れなければ、名前を書いてつなぐ', async ({ open }) => {
+  const p = await open(1280, 860, 'dark', { lang: 'ja' });
+  await serve(p);
+  await p.route('**/v1/models', r => r.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' } }));
+  await p.click('#more');
+  await p.click('#ai > button');
+  await field(p, 'Service').selectOption('OpenAI');
+  await field(p, 'API key').fill('good');
+  await field(p, 'API key').blur();
+  await check(told(p)).toHaveText('モデルの一覧を取れませんでした。提供元が API で使っている名前を書いてください');
+  await check(field(p, 'Model')).toHaveAttribute('placeholder', 'model-name');
+  await shot(p, 'by-hand');
+  await p.route('**/v1/models', r => r.abort());
+  await field(p, 'API key').fill('good2');
+  await field(p, 'API key').blur();
+  await check(told(p)).toHaveText('サービスにつながりませんでした');
+  await field(p, 'API key').fill('good');
+  await field(p, 'API key').blur();
+  await check(told(p), 'もう一度試した後').toHaveText('サービスにつながりませんでした');
+  await field(p, 'Model').fill('large');
+  await p.click('#ai .go-ai');
+  await check(told(p)).toHaveText('つながりました');
+});
+
+test('前に書いたモデルが一覧になくても、そのまま使える', async ({ open }) => {
+  const kept = { service: 'openai', base: '', key: 'good', model: 'large', on: true };
+  const p = await open(1280, 860, 'light', {
+    lang: 'en',
+    before: async q => {
+      await q.addInitScript(s => localStorage.setItem('ferrode.ai', s), JSON.stringify(kept));
+    },
+  });
+  await serve(p);
+  await p.click('#more');
+  await p.click('#ai > button');
+  await check(field(p, 'Model')).toBeEnabled();
+  await check(field(p, 'Model')).toHaveValue('large');
+  await p.click('#ai .go-ai');
+  await check(told(p)).toHaveText('Connected');
 });
