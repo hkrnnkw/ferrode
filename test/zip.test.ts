@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { bundle, unbundle } from '../app/bundle.ts';
+import { LETTERS } from '../src/lang/parser.ts';
 import { type Bytes, unzip, zip } from '../src/runtime/zip.ts';
 
 const join = (parts: Uint8Array[]): Bytes => new Uint8Array(Buffer.concat(parts));
@@ -119,6 +120,11 @@ test('読めない ZIP は、理由を伝える', async () => {
   await assert.rejects(unbundle(new Uint8Array(5)), /not a ZIP/);
   await assert.rejects(unbundle(new Uint8Array(100)), /not a ZIP/);
   await assert.rejects(unbundle(pack({ 'a.txt': 'x' })), /no \.ferrode files/);
+  for (const name of ['main', 'synths/a']) {
+    const files = (n: number) => pack({ 'main.ferrode': 'a: 0', [`${name}.ferrode`]: '#'.repeat(n) });
+    await unbundle(files(LETTERS));
+    await assert.rejects(unbundle(files(LETTERS + 1)), /too much in the ZIP/);
+  }
   const broken = pack({ 'main.ferrode': 'a: 0' });
   broken[30 + 'main.ferrode'.length] ^= 1;
   await assert.rejects(unbundle(broken), /damaged/);

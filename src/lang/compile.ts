@@ -2,12 +2,12 @@
 
 import { counter } from '../core/counter.ts';
 import { F } from '../core/fraction.ts';
-import { guesses, meter, parts } from '../core/meter.ts';
+import { guesses, parts } from '../core/meter.ts';
 import * as P from '../core/pattern.ts';
 import { build } from './build.ts';
-import { MOST, WHOLE, count } from './load.ts';
+import { type Full, MOST, Pool, weigh } from './load.ts';
 import { type Files, type Modules, BUILTIN, define, link, NONE, pointOut, reached } from './modules.ts';
-import { parse, LangError, suggest } from './parser.ts';
+import { LETTERS, parse, LangError, suggest } from './parser.ts';
 import { Program } from './program.ts';
 import type { Route, Track } from './program.ts';
 import { type SharedCx, type TrackCx, sortRoutes } from './route.ts';
@@ -40,6 +40,7 @@ export function compile(src: string, prev: Program | null = null, files: Files =
   const { statements: written, errors } = parse(src);
   const of = <T extends Statement['type']>(type: T) => ofType(written, type);
   const modules = link(files, prev?.modules);
+  if (prev && src.length > LETTERS) return { program: prev, errors, statements: written, modules }; // 一行も読んでいない
   const pg = new Program();
   const defined = define({ statements: written, errors, prev, get: p => modules.get(p), files });
   const { statements, failed, attempt, broken, params, own, fns, synths, fx } = defined; // attempt は、投げられた誤りを errors と failed に入れる
@@ -54,18 +55,17 @@ export function compile(src: string, prev: Program | null = null, files: Files =
     ...[...failed].filter(n => prev?.tracks.get(n)?.bus),
   ]);
   const cx: SharedCx = { broken, synths, params, fx, trackNames, buses };
-  meter.within(WHOLE, () => {
-    for (const st of tracks)
-      attempt(st.name, () => {
-        if (pg.tracks.has(st.name))
-          throw new LangError(
-            `There are two tracks named "${st.name}". Rename one of them`,
-            st.nameFrom,
-            st.nameFrom + st.name.length,
-          );
-        pg.tracks.set(st.name, playable(st, cx));
-      });
-  });
+  const pool = new Pool(tracks.length);
+  for (const st of tracks)
+    attempt(st.name, () => {
+      if (pg.tracks.has(st.name))
+        throw new LangError(
+          `There are two tracks named "${st.name}". Rename one of them`,
+          st.nameFrom,
+          st.nameFrom + st.name.length,
+        );
+      pg.tracks.set(st.name, playable(st, cx, pool));
+    });
   for (const name of failed) {
     const old = prev?.tracks.get(name);
     if (old && !pg.tracks.has(name)) pg.tracks.set(name, { ...old, stale: true });
@@ -86,7 +86,7 @@ export function compile(src: string, prev: Program | null = null, files: Files =
 
   errors.sort((a, b) => a.from - b.from);
   pointOut(errors, modules);
-  for (const p of reached(statements, modules)) errors.push(...(modules.get(p)?.errors ?? []));
+  for (const p of reached(statements, modules)) for (const e of modules.get(p)?.errors ?? []) errors.push(e);
   return { program: pg, errors, statements, modules };
 }
 
@@ -99,21 +99,27 @@ const PARTS = 1 << 19; // 音色・fx・fn を広げた部品の、全部での�
 const AHEAD = 4; // 音が多すぎないか、先に調べておく小節数。この先は、鳴らすときに見分ける
 
 /** トラックを作る。音が多すぎて鳴らせなければ、誤りにする */
-function playable(st: TrackSt, shared: SharedCx): Track {
+function playable(st: TrackSt, shared: SharedCx, pool: Pool): Track {
   const made: Track[] = [];
-  /** 音が多すぎる小節 */
-  const full: number[] = [];
-  meter.within(WHOLE, () => {
+  /** 鳴らせない小節 */
+  const over: { bar: number; full: Full }[] = [];
+  const done = pool.run(() => {
     const track = makeTrack(st, shared);
-    for (let c = 0; c < AHEAD && !full.length; c++) if (count(track.pattern, F(c)) > MOST) full.push(c + 1);
+    for (let c = 0; c < AHEAD && !over.length; c++) {
+      const { full } = weigh(track, F(c));
+      if (full) over.push({ bar: c + 1, full });
+    }
     made.push(track);
   });
-  const [track] = made;
   const fail = (message: string) => new LangError(message, st.nameFrom, st.nameFrom + st.name.length);
-  if (meter.dry || !track) throw fail('This tune has too many notes to play together');
-  if (full.length)
-    throw fail(`${st.name} has too many notes in bar ${full[0]}. A track can play up to ${MOST} in one bar`);
-  return track;
+  if (!done) throw fail('This tune has too many notes to play together');
+  for (const { bar, full } of over)
+    throw fail(
+      full === 'notes'
+        ? `${st.name} has too many notes in bar ${bar}. A track can play up to ${MOST} in one bar`
+        : `The values in ${st.name} move too finely to work out in bar ${bar}`,
+    );
+  return made[0];
 }
 
 function makeTrack(st: TrackSt, shared: SharedCx): Track {

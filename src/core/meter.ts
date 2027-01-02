@@ -8,28 +8,35 @@ class TooMuch extends Error {
   }
 }
 
-class Meter {
+export class Meter {
+  private rest = Infinity;
+
   /** あとどれだけ計算してよいか。within の外では限りがない */
-  private left = Infinity;
+  get left(): number {
+    return this.rest;
+  }
 
   /** くり返しや写しを作る前に、その数だけ減らす */
   spend(n = 1): void {
-    this.left -= n;
-    if (!(this.left >= 0)) throw new TooMuch();
+    this.rest -= n;
+    if (!(this.rest >= 0)) throw new TooMuch();
   }
   /** 残りを n にする */
   fill(n: number): void {
-    this.left = n;
+    this.rest = n;
   }
   /** もう残っていない */
   get dry(): boolean {
-    return !(this.left > 0);
+    return !(this.rest > 0);
   }
-  /** work を most までの量で行う。超えたらそこで止めて false。入れ子にすると、使った分は外側からも減る */
-  within(most: number, work: () => void): boolean {
-    const outer = this.left;
+  /**
+   * work を most までの量で行う。超えたらそこで止めて false。入れ子にすると、使った分は外側からも減る。
+   * 使った量は、work が誤りを投げたときも spent に渡す
+   */
+  within(most: number, work: () => void, spent: (used: number) => void = () => {}): boolean {
+    const outer = this.rest;
     const start = Math.min(most, Math.max(0, outer));
-    this.left = start;
+    this.rest = start;
     try {
       work();
       return true;
@@ -37,7 +44,9 @@ class Meter {
       if (e instanceof TooMuch) return false;
       throw e;
     } finally {
-      this.left = outer - (this.left > 0 ? start - this.left : start);
+      const used = this.rest > 0 ? start - this.rest : start;
+      this.rest = outer - used;
+      spent(used);
     }
   }
 }

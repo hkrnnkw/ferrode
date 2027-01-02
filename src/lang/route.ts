@@ -1,5 +1,6 @@
 // トラックの音の通り道: fx・send・to・level・duck・tilt
 
+import type { Fraction } from '../core/fraction.ts';
 import type { Amount } from '../core/pattern.ts';
 import { type BuildCx, build } from './build.ts';
 import { type Scope, BUILTIN, defineSynth } from './modules.ts';
@@ -28,6 +29,13 @@ export const TILT = defineSynth(
   ).statements[0] as DefSt,
   BUILTIN.fns,
 );
+
+/** 時刻 t に、tilt が明るい側へ寄せる量 */
+export const tiltAt = (route: Route, t: Fraction): number =>
+  route.fx.reduce((a, { def, params: { amount } }) => {
+    if (def !== TILT) return a;
+    return a + (typeof amount === 'number' ? amount : (amount.at(t)[0]?.v ?? 0));
+  }, 0);
 
 /** トラック全体にかかる値。動かないなら数、動くならパターン */
 function control(node: Node, cx: BuildCx): Amount {
@@ -132,8 +140,11 @@ export function sortRoutes(pg: Program): void {
   };
   // バスは何千本でもつなげられるので、再帰ではなく、たどっている途中のものを path に積む
   const path: { name: string; links: ReturnType<typeof linksOf> }[] = [];
+  const depth = new Map<string, number>(); // path の中の位置
   const enter = (t: Track) => {
-    if (!done.has(t.name)) path.push({ name: t.name, links: linksOf(t) });
+    if (done.has(t.name)) return;
+    depth.set(t.name, path.length);
+    path.push({ name: t.name, links: linksOf(t) });
   };
   for (const t of pg.tracks.values()) {
     enter(t);
@@ -142,6 +153,7 @@ export function sortRoutes(pg: Program): void {
       const step = links.next();
       if (step.done) {
         path.pop();
+        depth.delete(name);
         done.add(name);
         order.push(name);
         continue;
@@ -149,8 +161,8 @@ export function sortRoutes(pg: Program): void {
       const { link, drop } = step.value;
       const next = pg.tracks.get(link.to);
       if (!next) continue;
-      const loop = path.findIndex(p => p.name === link.to);
-      if (loop < 0) {
+      const loop = depth.get(link.to);
+      if (loop === undefined) {
         enter(next);
         continue;
       }

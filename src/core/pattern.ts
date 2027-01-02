@@ -374,13 +374,24 @@ export const ply = <T>(times: number, p: Pattern<T>): Pattern<T> => {
 export function chop<T>(pieces: number, order: Pattern<unknown>, p: Pattern<T>, cut: Cut<T> = v => v): Pattern<T> {
   /** 枠。b〜e は枠の時刻、from〜to はそのうち問い合わせと重なる所、s は元の断片の始まり */
   type Slot = { b: Fraction; e: Fraction; from: Fraction; to: Fraction; s: Fraction; len: Fraction; loc: Loc[] };
+  /** 前か後ろの、どちら側へたどるか */
+  type Way = 'back' | 'on';
+  /** 一つの小節にかかる枠。table は枠を時刻と断片から引く。runs は、その小節の中で隣へつながっている枠の数 */
+  type Bar = { list: Slot[]; table: Map<string, Slot>; runs: Record<Way, Map<Slot, number>> };
   const n = Math.max(1, Math.min(64, Math.round(pieces)));
   const size = ONE.div(F(n));
-  const cache = new Map<number, Slot[]>();
+  const cache = new Map<number, Bar>();
+  const keyOf = (b: Fraction, len: Fraction, s: Fraction) => `${b} ${len} ${s}`;
+  /** x から way の側へ i 個目の枠が、つながっているならあるはずの所 */
+  const spot = (x: Slot, way: Way, i: number) => {
+    const k = F(way === 'on' ? i : -i);
+    const b = x.b.add(x.len.mul(k));
+    const edge = way === 'on' ? b : b.add(x.len).sub(size.div(F(64)));
+    return { bar: edge.floor(), key: keyOf(b, x.len, x.s.add(size.mul(k))) };
+  };
   /** 小節 c にかかる枠 */
-  const slots = (c: Fraction): Slot[] => {
-    const key = c.valueOf();
-    const known = cache.get(key);
+  const slots = (c: Fraction): Bar => {
+    const known = cache.get(c.valueOf());
     if (known) return known;
     if (cache.size > 64) cache.clear();
     const list = order.query(c, c.add(ONE)).flatMap(({ w, b, e, v, loc }): Slot[] => {
@@ -388,55 +399,79 @@ export function chop<T>(pieces: number, order: Pattern<unknown>, p: Pattern<T>, 
       const k = ((Math.round(v) % n) + n) % n;
       return [{ b: w.b, e: w.e, from: b, to: e, s: w.b.floor().add(size.mul(F(k))), len: w.e.sub(w.b), loc }];
     });
-    cache.set(key, list);
-    return list;
+    meter.spend(list.length);
+    const table = new Map(list.map(x => [keyOf(x.b, x.len, x.s), x]));
+    const early = list.toSorted((x, y) => x.b.valueOf() - y.b.valueOf());
+    /** 隣の枠から順に数えるので、一つ足すだけで済む */
+    const count = (way: Way, inOrder: Slot[]) => {
+      const run = new Map<Slot, number>();
+      for (const x of inOrder) {
+        const { bar, key } = spot(x, way, 1);
+        const y = bar.eq(c) && table.get(key);
+        run.set(x, y ? (run.get(y) ?? 0) + 1 : 0);
+      }
+      return run;
+    };
+    const made = { list, table, runs: { back: count('back', early), on: count('on', early.toReversed()) } };
+    cache.set(c.valueOf(), made);
+    return made;
   };
-  const joins = (x: Slot, y: Slot) => x.e.eq(y.b) && x.len.eq(y.len) && x.s.add(size).eq(y.s);
-  /** 小節 c の枠から、ok に合うものを探す */
-  const find = (c: Fraction, ok: (y: Slot) => boolean) => {
-    const list = slots(c);
-    meter.spend(1 + list.length / 8);
-    return list.find(ok);
+  /** 小節 home の枠 x から way の側へ、つながっている枠の数。most まで数える */
+  const follow = (x: Slot, home: Bar, way: Way, most: number): number => {
+    meter.spend();
+    const run = home.runs[way].get(x) ?? 0;
+    if (run >= most) return most;
+    const { bar, key } = spot(x, way, run + 1);
+    const there = slots(bar);
+    const y = there.table.get(key);
+    return y ? run + 1 + follow(y, there, way, most - run - 1) : run;
   };
-  const next = (x: Slot) => find(x.e.floor(), y => joins(x, y));
-  const prev = (x: Slot) => find(x.b.sub(size.div(F(64))).floor(), y => joins(y, x));
-  /** o から、more の間だけ隣へたどった先 */
-  const reach = (o: Slot, step: typeof next, more: (x: Slot) => boolean): Slot => {
-    const path = [o];
-    while (path.length <= 2048 && more(path[path.length - 1])) {
-      const q = step(path[path.length - 1]);
-      if (!q) break;
-      path.push(q);
-    }
-    return path[path.length - 1];
+  /** 小節の外へたどった結果。同じ小節でつながっている枠は、どれも同じ所から外へ出る */
+  const beyond = new Map<string, { most: number; far: number }>();
+  const LONG = 2048; // たどる枠の数の上限
+  /** 小節 home の枠 x から way の側へ、長さ gap を埋めるまでにつながっている枠の数。埋まった後の分は、数えすぎることがある */
+  const joined = (x: Slot, home: Bar, way: Way, gap: Fraction): number => {
+    if (gap.n <= 0) return 0;
+    const run = home.runs[way].get(x) ?? 0;
+    const need = gap.div(size).valueOf();
+    if (run >= need) return run;
+    const most = Math.min(LONG, 2 ** Math.ceil(Math.log2(need))); // 使い回せるよう、きりのよい数まで調べる
+    const { bar, key } = spot(x, way, run + 1);
+    const id = `${way} ${key}`;
+    const known = beyond.get(id);
+    if (known && (known.most >= most || known.far <= known.most)) return Math.min(LONG, run + known.far);
+    const there = slots(bar);
+    const y = there.table.get(key);
+    const far = y ? 1 + follow(y, there, way, most) : 0;
+    if (beyond.size > 1024) beyond.clear();
+    beyond.set(id, { most, far });
+    return Math.min(LONG, run + far);
   };
-  return byCycle(
-    (b, e, c) =>
-      slots(c).flatMap(o => {
-        const from = max(b, o.from);
-        const to = min(e, o.to);
-        if (b.eq(e) ? !(o.from.le(b) && b.lt(o.to)) : !from.lt(to)) return [];
-        const rate = o.len.div(size);
-        const there: Move = t => o.s.add(t.sub(o.b).div(rate));
-        const here: Move = t => o.b.add(t.sub(o.s).mul(rate));
-        return p.query(there(from), there(to)).map(ev => {
-          const { w } = ev;
-          if (!w) return { ...mapTime(ev, here), loc: [...ev.loc, ...o.loc] };
-          const first = reach(o, prev, x => w.b.lt(x.s));
-          const last = reach(o, next, x => x.s.add(size).lt(w.e));
-          const s = max(w.b, first.s);
-          const t = min(w.e, last.s.add(size));
-          const whole = w.e.sub(w.b);
-          const at: Move = x => x.sub(w.b).div(whole);
-          return {
-            ...mapTime({ ...ev, w: { b: s, e: t } }, here),
-            v: cut(ev.v, at(s), at(t)),
-            loc: [...ev.loc, ...o.loc],
-          };
-        });
-      }),
-    p.steps,
-  );
+  return byCycle((b, e, c) => {
+    const home = slots(c);
+    return home.list.flatMap(o => {
+      const from = max(b, o.from);
+      const to = min(e, o.to);
+      if (b.eq(e) ? !(o.from.le(b) && b.lt(o.to)) : !from.lt(to)) return [];
+      const rate = o.len.div(size);
+      const there: Move = t => o.s.add(t.sub(o.b).div(rate));
+      const here: Move = t => o.b.add(t.sub(o.s).mul(rate));
+      return p.query(there(from), there(to)).map(ev => {
+        const { w } = ev;
+        if (!w) return { ...mapTime(ev, here), loc: [...ev.loc, ...o.loc] };
+        const end = o.s.add(size);
+        const s = max(w.b, o.s.sub(size.mul(F(joined(o, home, 'back', o.s.sub(w.b))))));
+        const t = min(w.e, end.add(size.mul(F(joined(o, home, 'on', w.e.sub(end))))));
+        const whole = w.e.sub(w.b);
+        const at: Move = x => x.sub(w.b).div(whole);
+        return {
+          ...mapTime({ ...ev, w: { b: s, e: t } }, here),
+          v: cut(ev.v, at(s), at(t)),
+          loc: [...ev.loc, ...o.loc],
+        };
+      });
+    });
+  }, p.steps);
 }
 
 /** 1/grid 刻みの裏拍を amount だけ遅らせる */

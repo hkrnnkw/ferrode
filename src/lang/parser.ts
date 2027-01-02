@@ -685,9 +685,16 @@ function ownerOf(r: Reader): string | null {
   return name ? `${kind} ${name}` : null;
 }
 
+/** 一つのファイルの文字数の上限。1 行 50 字で 5000 行ほど */
+export const LETTERS = 1 << 18;
+
 export function parse(src: string): { statements: Statement[]; errors: LangError[] } {
   const statements: Statement[] = [];
   const errors: LangError[] = [];
+  if (src.length > LETTERS) {
+    errors.push(new LangError(`This file is too long. A file goes up to ${LETTERS} characters`, 0, 1));
+    return { statements, errors };
+  }
   for (const { from, end } of split(src)) {
     const r: Reader = new Reader(src, from, end);
     try {

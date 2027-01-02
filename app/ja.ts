@@ -224,9 +224,12 @@ export const JA: Record<string, string> = {
   '(hits, steps) goes up to {0} steps': '均等割り (打数, 歩数) の歩数は {0} までです',
   '{0} has too many notes in bar {1}. A track can play up to {2} in one bar':
     '{0} は、{1} 小節目の音が多すぎます。1 トラックが 1 小節に鳴らせるのは {2} 音までです',
+  'The values in {0} move too finely to work out in bar {1}': '{0} の動く値が細かすぎて、{1} 小節目を計算しきれません',
   'Functions call each other more than {0} deep': 'fn が fn を呼ぶのは {0} 段までです',
   'Files import each other more than {0} deep': 'import の先でまた import するのは {0} 段までです',
   'The sounds, fx and functions are too large in all': '音色・fx・fn が、全部で大きすぎます',
+  'This file is too long. A file goes up to {0} characters': 'ファイルが長すぎます。一つのファイルは {0} 文字までです',
+  'The files are too long in all': 'main のほかのファイルが、合わせて長すぎます',
   'The files import too many names in all': 'import で取り込む名前が、全部で多すぎます',
   'This tune has too many notes to play together': '曲全体で音が多すぎて、このトラックまでは鳴らせません',
   'A number goes here': 'ここには数が必要です',
@@ -395,8 +398,8 @@ export const JA: Record<string, string> = {
     '{1} の fx「{0}」が発散したので外しました。self に掛ける値を 1 より小さくしてください',
   'The sound of {0} blew up and was stopped. Multiply self by something smaller than 1':
     '{0} の音色が発散したので、その音を止めました。self に掛ける値を 1 より小さくしてください',
-  '{0} has bars with too many notes to play, so it is silent there':
-    '{0} は、音が多すぎて鳴らせない小節があります。その小節は休みになります',
+  '{0} has bars with too many notes or values to play, so it is silent there':
+    '{0} は、音か動く値が多すぎて鳴らせない小節があります。その小節は休みになります',
   'Ferrode did not finish opening last time, so your code is shown but not applied. Check it, then press Apply':
     '前に開いたとき、曲を反映し終える前に止まりました。今回は、まだ反映していません。直前に書いた所を確かめてから、Apply を押してください',
   'Press Play to hear it': '再生すると鳴ります',

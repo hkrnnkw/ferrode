@@ -7,7 +7,7 @@
 //   同じ名前を自分でも定義していれば、自分のものを使う
 
 import { counter } from '../core/counter.ts';
-import { meter } from '../core/meter.ts';
+import { Meter, meter } from '../core/meter.ts';
 import { parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
 import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
@@ -220,6 +220,7 @@ const TABLE = { fn: 'fns', synth: 'synths', fx: 'fx' } as const;
 
 const ROOM = 1 << 20; // import で取り込む名前の数。同じフォルダを何度も取り込めば、その分も数える
 const DEEP = 100; // import の先でまた import する段数
+const ALL_LETTERS = 1 << 20; // main のほかのファイルの、合わせた文字数の上限
 
 interface Bringing {
   files: Files;
@@ -272,8 +273,15 @@ function bring(st: ImportSt, { files, get, scope, brought, gives, paths }: Bring
         for (const name of m.own[kind].keys()) add(m, kind, name, { from: pathFrom, to: pathTo });
     return;
   }
+  // 名前ごとに全部のファイルを探すと、名前の数とファイルの数を掛けただけかかる。先に一度だけ、名前から引けるようにする
+  const where = new Map(st.names.map((n): [string, [Module, Kind][]] => [n.v, []]));
+  for (const m of mods)
+    for (const kind of DEFS) {
+      meter.spend(m.own[kind].size / 8);
+      for (const name of m.own[kind].keys()) where.get(name)?.push([m, kind]);
+    }
   for (const n of st.names) {
-    const hits = mods.flatMap(m => DEFS.filter(kind => m.own[kind].has(n.v)).map((kind): [Module, Kind] => [m, kind]));
+    const hits = where.get(n.v) ?? [];
     if (!hits.length) {
       const all = mods.flatMap(m => DEFS.flatMap(k => [...m.own[k].keys()]));
       throw new LangError(
@@ -297,6 +305,8 @@ export function link(files: Files, prev: Modules | null = null): Modules {
   if (hit && (!prev || prev.id === hit.id || prev.id === hit.after)) return hit;
   const made = new Modules();
   const open: string[] = [];
+  const letters = new Meter();
+  letters.fill(ALL_LETTERS);
   const get = (path: string): Module | undefined => {
     const known = made.get(path);
     if (known) return known;
@@ -309,7 +319,9 @@ export function link(files: Files, prev: Modules | null = null): Modules {
       );
     if (open.length >= DEEP) throw new LangError(`Files import each other more than ${DEEP} deep`, 0);
     open.push(path);
-    const { statements, errors } = parse(src);
+    const fits = letters.within(Infinity, () => letters.spend(src.length));
+    const { statements, errors } = parse(fits ? src : '');
+    if (!fits) errors.push(new LangError('The files are too long in all', 0, 1));
     const mine: Statement[] = [];
     for (const s of statements)
       if (s.type === 'import' || s.type === 'synth' || s.type === 'fn' || s.type === 'fx') mine.push(s);
