@@ -272,6 +272,29 @@ test('相手を選ぶまで、キーをどこにも送らない', async ({ open 
   check(calls.map(c => c[0])).toEqual(['api.openai.com']);
 });
 
+test('Other に入れたキーは、アドレスが読めなくても、ほかの提供元へ送らない', async ({ open }) => {
+  const { p, calls } = await ready(open);
+  const key = field(p, 'API key');
+  for (const address of ['', 'llm.example.com/v1', 'localhost:1234/v1']) {
+    await choose(p, 'Other');
+    await field(p, 'Address').fill(address);
+    await key.fill('company-secret');
+    await choose(p, 'OpenAI');
+    await check(key, address).toHaveValue('');
+  }
+  await key.fill('');
+  await choose(p, 'Other');
+  await field(p, 'Address').fill('localhost:1234/v1');
+  await key.fill('company-secret');
+  await field(p, 'Model').fill('large');
+  await field(p, 'Address').fill('https://own.example/v1');
+  await field(p, 'Address').blur();
+  await check.poll(() => calls.map(c => c[0]), 'アドレスを後から書いた相手').toContain('own.example');
+  await check(key, 'まだ同じ相手').toHaveValue('company-secret');
+  await check(field(p, 'Model')).toHaveValue('large');
+  check(calls.filter(c => c[1])).toEqual([]);
+});
+
 test('ほかの提供元のキーは送らずに知らせ、正しい提供元を選び直せばそのまま使える', async ({ open }) => {
   const { p, calls } = await ready(open);
   const key = 'sk-ant-good';

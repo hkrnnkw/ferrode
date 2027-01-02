@@ -143,16 +143,20 @@ export class Connect {
     this.place = this.at;
     this.hint();
   }
+  /** いま欄で選んでいる相手。Other のアドレスが読めない間も、Other を選んだことは分かるようにする */
   private get at(): string {
     const { service, base } = this.written;
-    return service === 'other' ? (URL.parse(base)?.origin ?? '') : service;
+    const origin = service === 'other' ? URL.parse(base)?.origin : undefined;
+    return origin?.startsWith('http') ? origin : service; // http:// を忘れた「localhost:1234」も、URL としては読めてしまう
   }
   /** 提供元やアドレスを変えた。前の相手のキーを、ほかへ送ってしまわないように消す。今度の相手のキーなら残す */
   private move(): void {
     const { place } = this;
     this.place = this.at;
     this.arrange();
-    if (place && place !== this.at) {
+    // Other のアドレスを後から書いただけなら、相手は変わっていない
+    const same = place === this.at || (place === 'other' && this.service.value === 'other');
+    if (place && !same) {
       this.model.value = '';
       if (ownerOf(this.key.value.trim()) !== this.service.value) this.key.value = '';
     }

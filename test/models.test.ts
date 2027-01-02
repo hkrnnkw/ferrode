@@ -78,6 +78,13 @@ test('OpenRouter は、先に会社で分ける', () => {
   assert.deepEqual(tree('openrouter', list), ['abc(x)', 'Zed(Owl 1, Fox(Fox 2 (free), Fox 1))']);
 });
 
+test('会社の付く名前と付かない名前が混じれば、付かないものを包まずに先へ並べる', () => {
+  const list = [of('hf.co/a/b', 9), of('owl3.2:latest', 1), of('fox3:8b', 2), of('fox2:8b', 1)];
+  const got = choices('other', list);
+  assert.deepEqual(got.map(show), ['fox(fox3:8b, fox2:8b)', 'owl3.2:latest', 'hf.co(a/b)']);
+  assert.ok(got.every(c => c.label));
+});
+
 test('自分のサーバーと、知らない名前の提供元では、どれも除かない', () => {
   for (const service of ['other', 'constructor'])
     assert.deepEqual(ids(choices(service, [of('tts-1', 1), of('b', 2)])), ['b', 'tts-1']);

@@ -88,7 +88,9 @@ export function choices(service: string, list: Listed[]): Choice[] {
     .map(titled);
   const makers = Map.groupBy(usable, ({ m }) => slugOf(m));
   if (makers.size < 2) return families(usable);
-  return [...makers]
+  const nested = [...makers]
+    .filter(([slug]) => slug)
     .map(([slug, of]): Choice => ({ id: '', label: of.find(t => t.maker)?.maker ?? slug, kids: families(of) }))
     .toSorted((a, b) => a.label.localeCompare(b.label, 'en'));
+  return [...families(makers.get('') ?? []), ...nested]; // 会社の付かない名前は、包まずに先へ並べる
 }
