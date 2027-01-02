@@ -234,6 +234,26 @@ test('ログインした開発者は、一人分の回数を数えない', async
   assert.deepEqual(await error(await call(post(order, cookie(pass)), env)), [429, 'yours']);
 });
 
+test('開発者の頼みに AI が答えられなくても、同じ回線の人の回数は変わらない', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { privateKey, publicKey } = await pair();
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'now' };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ keys: [jwk] }));
+  const state = { down: false };
+  const { env, kept } = pretend(() => {
+    if (state.down) throw new Error('5007: No such model');
+    return said('hi', 'stop');
+  });
+  const gated = { ...env, ACCESS_TEAM: TEAM, ACCESS_AUD: AUD };
+  for (let i = 0; i < 3; i++) await call(post(order), gated);
+  const before = [...kept];
+  state.down = true;
+  jobs.length = 0;
+  assert.deepEqual(await error(await call(post(order, cookie(await passOf(privateKey))), gated)), [502, 'failed']);
+  await Promise.all(jobs);
+  assert.deepEqual([...kept], before);
+});
+
 test('確かめられない印では、ふつうの人と同じに数える', async t => {
   t.mock.method(console, 'error', () => {});
   const { privateKey, publicKey } = await pair();

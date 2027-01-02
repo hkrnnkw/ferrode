@@ -148,7 +148,7 @@ async function take(
   }
 }
 
-/** ログインを済ませた人をアプリへ送る。403 なら、Access か設定のどちらかが合っていない */
+/** ログインを済ませた人をアプリへ送る。403 なら、Access の鍵を一時的に取れないか、Access と設定のどちらかが合っていない */
 const enter = async (r: Request, gate: Gate): Promise<Response> =>
   (await known(r, gate)) ? new Response(null, { status: 302, headers: { ...HEADERS, location: '/' } }) : plain(403);
 

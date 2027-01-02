@@ -137,7 +137,7 @@ Cloudflare Access でログインした人は、1 人 1 日の回数を数えま
 | `ACCESS_TEAM` | `https://<チーム>.cloudflareaccess.com` |
 | `ACCESS_AUD` | アプリケーションの Application Audience (AUD) Tag。Production には本番用に書き換えたもの、Preview には作り直したもの |
 
-本番では https://ferrode.pages.dev/api/dev を開いてログインすると、アプリに移り、ログインの期限まで上限がかかりません。403 が出たら、上の設定のどこかが合っていません。切れたら、もう一度開きます。stg と preview では、ページを開くときのログインがそのまま効きます。
+本番では https://ferrode.pages.dev/api/dev を開いてログインすると、アプリに移り、ログインの期限まで上限がかかりません。期限が切れたら、もう一度開きます。403 が出たら、Access の鍵を一時的に取れなかっただけのこともあるので、少し待って開き直します。続くなら、上の設定のどこかが合っていません。stg と preview では、ページを開くときのログインがそのまま効きます。
 
 Cloudflare の側でリポジトリをつなぐ Git 連携は使いません。検査も組み立てもしないまま公開され、ここで出したものが上書きされます。
 
