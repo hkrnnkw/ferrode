@@ -726,11 +726,11 @@ export const JA: Record<string, string> = {
   'Cut the bar into {0}': '1 小節を {0} つに切る',
   'Put every slice back': '切れ端をすべて元に戻す',
   'Reset the slices': '切れ端をすべて元に戻す',
-  'A new part from the AI': '新しいパートを AI に頼む',
+  'A new track from the AI': '新しいトラックを AI に頼む',
   'Loop on / off. Click or drag the bar numbers to choose the bars':
     'ループの入 / 切。小節番号を押すか横に引くと、範囲を選べる',
-  'Ask the AI for takes. On a track: variations. On a comment: a new part that fits it':
-    'AI にテイクを頼む。トラックの上では変奏、注釈の上ではその内容に合う新しいパート',
+  'Ask the AI for takes. On a track: variations. On a comment: a new track that fits it':
+    'AI にテイクを頼む。トラックの上では変奏、注釈の上ではその内容に合う新しいトラック',
   'Cut the bar in 8 and play the slices in this order': '1 小節を 8 つに切り、この順に鳴らす',
   'Sounds:  {0}': '音色:  {0}',
   'Effects:  {0}': 'エフェクト:  {0}',
@@ -821,7 +821,7 @@ export const JA: Record<string, string> = {
   'Pull the sound of {0}': '{0} の音を磁石で変える',
   'Back to the score': '譜面へ戻る',
   'Back to the score (Esc)': '譜面へ戻る (Esc)',
-  'New part': '新しいパート',
+  'New track': '新しいトラック',
   'Choose another role': 'ほかの役割を選ぶ',
   'Ask the AI to think again and bring other takes': 'AI に考え直してもらい、別の案を出す',
   'Edit this before you keep it': '下書き。残す前に、ここで書き直せます',

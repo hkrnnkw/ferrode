@@ -777,8 +777,8 @@ export class Magnet implements Frame {
         if (n) b.textContent = n;
         else {
           b.innerHTML = ICONS.plus;
-          b.append('Part');
-          b.title = 'A new part from the AI';
+          b.append('Track');
+          b.title = 'A new track from the AI';
         }
         b.dataset.key = n === null ? 'part' : `track ${n}`;
         b.setAttribute('aria-pressed', String(this.adding ? n === null : n === this.name));

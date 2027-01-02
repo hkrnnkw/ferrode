@@ -108,7 +108,7 @@ test('磁石を出したまま書く・反映する・曲を替える', async ({
   await check(p.locator('#pull'), '寄せたまま書ける').toBeVisible();
   await example(p, 'Dub kit');
   await check(p.locator('#magnet'), '曲を替えても磁石のまま').toBeVisible();
-  await check(on).not.toHaveText('Part');
+  await check(on).not.toHaveText('Track');
 });
 
 const on = (p: Page) => p.locator('#magnet .tabs [aria-pressed=true]');
@@ -150,10 +150,10 @@ test('注釈から頼んだパートは、書き足した後でも注釈の次�
   await check(circle(p)).toHaveText('100');
   await keep(p).click();
   await check(code(p)).toHaveValue(/^# night song, second draft\n# a warm pad\n\w+: [^]*\nkick: x x x x \| bd\n$/);
-  await check(on(p)).not.toHaveText('Part');
+  await check(on(p)).not.toHaveText('Track');
   await p.keyboard.press('Control+z');
   await check(code(p)).toHaveValue(`# night song, second draft\n${song}`);
-  await check(on(p), '取り消せばパートに戻る').toHaveText('Part');
+  await check(on(p), '取り消せばパートに戻る').toHaveText('Track');
 });
 
 test('円を引いたまま境を動かしても、円は舞台の中にいて、音は変わらない', async ({ openMagnet }) => {

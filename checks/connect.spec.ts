@@ -337,12 +337,12 @@ for (const [width, height] of [
     await invited('円の上で Enter');
     await p.click('#magnet .tabs .part');
     await p.locator('#magnet .chips button').first().click();
-    await invited('新しいパート');
+    await invited('新しいトラック');
 
     await circle(p).focus();
     await p.keyboard.press('Escape');
     await check(p.locator('#score'), '譜面へ戻る').toBeVisible();
-    await check(p.locator('#lanes .magnet').first(), '隠れた Part の代わりに').toBeFocused();
+    await check(p.locator('#lanes .magnet').first(), '隠れた Track の代わりに').toBeFocused();
   });
 
 test('相手を選ぶまで、キーをどこにも送らない', async ({ open }) => {

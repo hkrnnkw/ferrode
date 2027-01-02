@@ -107,7 +107,7 @@ for (const [width, height] of [
     for (const to of ['left', 'right', 'up', 'down'] as const) await check(side(p, to), to).toBeVisible();
     await check(circle(p), '選んだ案が、いまの音').toHaveText('');
     await check(p.locator('#magnet .tag'), 'ほかの案は周りに').toHaveCount(many - 1);
-    await check(p.locator('#magnet .tabs [aria-pressed=true]')).toHaveText('Part');
+    await check(p.locator('#magnet .tabs [aria-pressed=true]')).toHaveText('Track');
     await check(line(p), '音は変わらない').toHaveText(take);
     await check(keep(p), '引かなくても残せる').toBeEnabled();
     await fits(p);
