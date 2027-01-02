@@ -9,7 +9,7 @@ export interface Example {
   files?: Record<string, string>;
 }
 
-/** 聴かせる曲。題は曲名にし、ジャンルは about に書く。先頭の曲は、初めて開いたときに出る */
+/** 聴かせる曲。題は曲名にし、ジャンルは about に書く */
 export const EXAMPLE_SONGS: Example[] = [
   {
     id: 'night',

@@ -4,6 +4,24 @@ import type { Page } from '@playwright/test';
 import { zip } from '../src/runtime/zip.ts';
 import { apply, check, code, DUE, fits, msg, shot, test, W } from './kit.ts';
 
+test('初めて開いたときは空で、全部消した後に開き直しても空のまま', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { first: true });
+  const a = p.locator('#lanes li[data-name="a"]');
+  await check(code(p)).toHaveValue('');
+  await check(msg(p), '何も知らせない').toBeEmpty();
+  await p.click('#play');
+  await code(p).fill('a: 0 | pluck');
+  await p.click('#apply');
+  await check(a, '空から書き始められる').toBeVisible();
+  await p.reload();
+  await check(code(p), '書いた曲は残る').toHaveValue('a: 0 | pluck');
+  await code(p).fill('');
+  await p.click('#apply');
+  await check(a).toHaveCount(0);
+  await p.reload();
+  await check(code(p), '曲例に戻らない').toHaveValue('');
+});
+
 test('二つのタブで別のものを書いたら、どちらを残すか選ぶ', async ({ open }) => {
   const a = await open(1280, 860, 'light', { lang: 'ja' });
   const b = await a.context().newPage();

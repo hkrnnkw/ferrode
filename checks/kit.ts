@@ -1,11 +1,14 @@
 // 画面の検査に共通の道具
 import { type Page, expect, test as base } from '@playwright/test';
+import { EXAMPLES } from '../examples/index.ts';
 
 export interface Opening {
   lang?: 'ja' | 'en';
   host?: string;
   /** 読み込む前の用意 */
   before?: (p: Page) => Promise<void>;
+  /** 曲を置かず、初めて開いたときのままにする */
+  first?: boolean;
 }
 export type Scheme = 'light' | 'dark';
 type Open = (width: number, height: number, colorScheme: Scheme, o?: Opening) => Promise<Page>;
@@ -16,12 +19,26 @@ export const check = expect.configure({ soft: true });
 export const note = (type: string, description: string | null) =>
   test.info().annotations.push({ type, description: description ?? '' });
 
+/** 何も保存していなければ、曲を一つ置いておく。保存した後に読み込み直しても、上書きしない */
+export const song = (p: Page) =>
+  p.addInitScript(
+    s => {
+      if (['ferrode.files', 'ferrode.code'].some(k => localStorage.getItem(k) !== null)) return;
+      try {
+        localStorage.setItem('ferrode.files', s);
+      } catch {
+        /* 保存できないブラウザのまねをしている */
+      }
+    },
+    JSON.stringify({ main: EXAMPLES[0].code }),
+  );
+
 export const test = base.extend<{ open: Open }>({
   /** 画面を 1 つ開く。中で起きた誤りは、どれも不合格に数える */
   open: async ({ browser, baseURL }, use) => {
     const errors: string[] = [];
     const pages: Page[] = [];
-    await use(async (width, height, colorScheme, { lang, host, before } = {}) => {
+    await use(async (width, height, colorScheme, { lang, host, before, first } = {}) => {
       const c = await browser.newContext({ viewport: { width, height }, colorScheme });
       const p = await c.newPage();
       pages.push(p);
@@ -37,6 +54,7 @@ export const test = base.extend<{ open: Open }>({
           if (!localStorage.getItem('ferrode.lang')) localStorage.setItem('ferrode.lang', l);
         }, lang);
       await before?.(p);
+      if (!first) await song(p);
       const url = new URL(baseURL ?? '');
       if (host) url.hostname = host;
       await p.goto(url.href);

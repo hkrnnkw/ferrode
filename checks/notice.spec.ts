@@ -1,6 +1,6 @@
 // 画面の下の知らせと、言葉の説明の札
 import type { Page } from '@playwright/test';
-import { apply, check, code, DUE, msg, shot, test, W } from './kit.ts';
+import { apply, check, code, DUE, msg, shot, song, test, W } from './kit.ts';
 
 const height = (p: Page, of: string) => p.locator(of).evaluate(e => (e as HTMLElement).offsetHeight);
 const foot = (p: Page) => height(p, 'footer');
@@ -106,6 +106,7 @@ test('キーボードでは、Ctrl+K Ctrl+I でカーソルの言葉を説明す
 test('指で触る画面では、言葉に触れると説明が出る', async ({ browser, baseURL }) => {
   const c = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
   const p = await c.newPage();
+  await song(p);
   await p.goto(baseURL ?? '');
   await W(p, 700);
   const at = await p.evaluate(() => {
