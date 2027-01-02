@@ -292,14 +292,14 @@ test('自分のサーバーは、安全なアドレスだけ', async ({ open }) 
   await shot(p, 'narrow');
 });
 
-test('つないでいなければ、Ctrl+K で設定へ案内する', async ({ open }) => {
+test('つないでいなければ、Ctrl+I で設定へ案内する', async ({ open }) => {
   const p = await open(1280, 860, 'dark', { lang: 'ja' });
   await p.click('#code');
-  await p.keyboard.press('Control+k');
+  await p.keyboard.press('Control+i');
   await check(msg(p)).toHaveText('先に AI をつないでください');
   await check(field(p, 'Service')).toBeFocused();
   await shot(p, 'dark');
-  await p.keyboard.press('Control+k'); // 開いたままもう一度押しても、誤りにならない
+  await p.keyboard.press('Control+i'); // 開いたままもう一度押しても、誤りにならない
   await check(field(p, 'Service')).toBeVisible();
 });
 

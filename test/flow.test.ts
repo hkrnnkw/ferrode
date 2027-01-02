@@ -57,7 +57,7 @@ const make = (main = SRC) => {
   };
   const work = new Work(editor as unknown as Editor, () => flow.program);
   const flow = new Flow(
-    { editor, work, player, glow, diagnosis: { cancel() {}, catchUp() {}, report: (_e, _w, note) => say(note) } },
+    { editor, work, player, glow, diagnosis: { cancel() {}, report: (_e, _w, note) => say(note) } },
     { stage() {}, rebase() {}, due() {}, rewrite: write, playing() {}, loop: () => null, say },
   );
   /** program のトラック a の最初の数字が鳴っているときに、光る文字 */
@@ -81,7 +81,7 @@ test('反映すると、切り替わる小節を知らせる', async () => {
   flow.evaluate();
   flow.evaluate('now');
   flow.evaluate('now', true);
-  assert.deepEqual(log.said, ['Press Play to hear it', '', 'Applies from bar 5', 'Applied', '']);
+  assert.deepEqual(log.said, ['', '', 'Applies from bar 5', 'Applied', '']);
   assert.deepEqual(log.swapped, ['bar', 'bar', 'now', 'now']);
 });
 

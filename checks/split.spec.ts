@@ -96,7 +96,7 @@ test('磁石を出したまま書く・反映する・曲を替える', async ({
   const on = p.locator('#magnet .tabs [aria-pressed=true]');
   await check(on, '引いていたトラックがなくなれば、初めのトラック').toHaveText('lead');
   await code(p).evaluate((c: HTMLTextAreaElement) => c.setSelectionRange(25, 25));
-  await p.keyboard.press('Control+k');
+  await p.keyboard.press('Control+i');
   await check(on, 'カーソルのあるトラックへ').toHaveText('drum');
   await check(circle(p), '続けて引ける').toBeFocused();
   await side(p, 'up').click();
@@ -142,7 +142,7 @@ test('注釈から頼んだパートは、書き足した後でも注釈の次�
   const song = '# a warm pad\nkick: x x x x | bd\n';
   await code(p).fill(song);
   await code(p).evaluate((c: HTMLTextAreaElement) => c.setSelectionRange(3, 3));
-  await p.keyboard.press('Control+k');
+  await p.keyboard.press('Control+i');
   await done(p);
   await code(p).fill(`# night song, second draft\n${song}`);
   await p.keyboard.press('Control+Enter');
@@ -199,11 +199,11 @@ for (const [width, height] of [
   [1280, 420],
   [375, 553],
 ])
-  test(`低い窓でも、知らせは下に切れず、磁石は端まで引ける(${width}×${height})`, async ({ openMagnet }) => {
+  test(`低い窓でも、下半分は下に切れず、磁石は端まで引ける(${width}×${height})`, async ({ openMagnet }) => {
     const p = await openMagnet(width, height, 'light');
     const foot = (name: string) =>
       check
-        .poll(() => p.locator('footer').evaluate(e => innerHeight - e.getBoundingClientRect().bottom), name)
+        .poll(() => p.locator('#lower').evaluate(e => innerHeight - e.getBoundingClientRect().bottom), name)
         .toBeCloseTo(0, 0);
     await foot('譜面');
     await pull(p, 400);

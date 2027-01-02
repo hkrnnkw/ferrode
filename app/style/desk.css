@@ -162,6 +162,7 @@ main {
   outline-color: var(--bad);
 }
 #desk {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -241,6 +242,7 @@ main {
 #editor {
   flex: 1;
   overflow: auto;
+  scroll-padding-bottom: var(--foot, 0px);
 }
 .sheet {
   display: grid;

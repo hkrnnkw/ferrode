@@ -9,6 +9,7 @@ import type { Issue } from './message.ts';
 import { tr, toJa } from './say.ts';
 
 const REST = 220; // 説明を出すまで、ポインタを止めておく時間(ミリ秒)
+const TAP = 350; // 指で触れてから説明を出すまで。文字盤が出て、画面が動き終わるのを待つ(ミリ秒)
 
 interface Hooks {
   /** いまの文字を調べた結果 */
@@ -25,6 +26,10 @@ export class Hints {
   private readonly card = document.body.appendChild(el('div', 'card'));
   private readonly list = document.body.appendChild(el('ul', 'offers'));
   private timer = 0;
+  /** 指で触れた文字の位置。説明を出すのを待つ間だけ持つ */
+  private tapped: number | null = null;
+  /** Ctrl+K を押して、続きのキーを待っている */
+  private chord = false;
   /** 説明を出している言葉の場所 */
   private under: DOMRect | null = null;
   /** 候補を出しているか */
@@ -41,6 +46,7 @@ export class Hints {
     this.hooks = hooks;
     this.card.hidden = true;
     this.card.setAttribute('role', 'tooltip');
+    this.card.setAttribute('aria-live', 'polite'); // キーで出した説明も読み上げる
     this.list.hidden = true;
     this.list.id = 'offers';
     this.list.setAttribute('role', 'listbox');
@@ -50,8 +56,18 @@ export class Hints {
     area.setAttribute('aria-controls', 'offers');
     area.addEventListener('pointermove', e => this.hover(e));
     area.addEventListener('pointerleave', () => this.unhover());
-    area.addEventListener('pointerdown', () => this.dismiss());
-    area.addEventListener('blur', () => this.close());
+    area.addEventListener('pointerdown', () => {
+      this.chord = false;
+      this.unhover();
+      this.close();
+    });
+    area.addEventListener('click', e => {
+      if ((e as PointerEvent).pointerType === 'touch') this.tap(this.editor.offsetAt(e.clientX, e.clientY));
+    });
+    area.addEventListener('blur', () => {
+      this.chord = false;
+      this.dismiss();
+    });
     area.addEventListener('input', e => this.input(e as InputEvent));
     area.addEventListener('compositionend', () => this.offer());
     area.addEventListener('keyup', e => {
@@ -69,8 +85,10 @@ export class Hints {
 
   /** 説明も候補も片付ける。コードの欄が動くと、出した場所が合わなくなる */
   dismiss(): void {
+    const { tapped } = this;
     this.unhover();
     this.close();
+    this.tap(tapped); // 文字盤が出て動いただけなら、動き終わってから出す
   }
 
   /* ---------- 説明 ---------- */
@@ -88,24 +106,44 @@ export class Hints {
   }
   private unhover(): void {
     clearTimeout(this.timer);
+    this.tapped = null;
     this.under = null;
     this.card.hidden = true;
   }
+  private tap(pos: number | null): void {
+    if (pos === null) return;
+    this.unhover();
+    this.tapped = pos;
+    this.timer = window.setTimeout(() => {
+      this.tapped = null;
+      const { selectionStart, selectionEnd } = this.editor.area;
+      if (!this.open && selectionStart === selectionEnd) this.explain(pos);
+    }, TAP);
+  }
+  /** カーソルのある言葉を説明する。言葉のすぐ後ろにいるときも含む */
+  private explainHere(): void {
+    const at = this.editor.area.selectionStart;
+    this.close();
+    this.unhover();
+    if (!this.explain(at) && at) this.explain(at - 1);
+  }
 
-  private explain(pos: number): void {
+  /** 説明することがあれば出して true */
+  private explain(pos: number): boolean {
     const issues = this.hooks.issuesAt(pos);
     const c = describe(this.hooks.analysis(), pos);
-    if (!c && !issues.length) return;
+    if (!c && !issues.length) return false;
     const { from, to } = c ?? issues[0];
     const rect = this.editor.rectOf(from, to, pos);
-    if (!rect) return;
+    if (!rect) return false;
+    this.card.hidden = false;
     this.card.replaceChildren(
       ...issues.map(i => el('p', i.bad ? 'bad' : 'warn', tr(i.message))),
       ...(c ? body(c) : []),
     );
-    this.card.hidden = false;
     this.under = rect;
     place(this.card, rect);
+    return true;
   }
 
   /* ---------- 候補 ---------- */
@@ -177,7 +215,15 @@ export class Hints {
 
   /** 入力欄より先にキーを受け取る。使ったら true */
   key(e: KeyboardEvent): boolean {
-    if (e.isComposing) return false;
+    if (e.isComposing || ['Control', 'Meta', 'Shift', 'Alt'].includes(e.key)) return false;
+    const { chord } = this;
+    const letter = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? e.key.toLowerCase() : '';
+    this.chord = letter === 'k';
+    if (this.chord) return true;
+    if (chord && letter === 'i') {
+      this.explainHere();
+      return true;
+    }
     if (e.ctrlKey && e.key === ' ') {
       this.offer(true);
       return true;
@@ -187,6 +233,7 @@ export class Hints {
       this.unhover();
       return true;
     }
+    this.unhover();
     if (!this.open || e.ctrlKey || e.metaKey || e.altKey) {
       if (e.ctrlKey || e.metaKey) this.close();
       return false;
@@ -242,8 +289,11 @@ function place(box: HTMLElement, r: DOMRect | null): void {
   box.style.maxHeight = '';
   const w = box.offsetWidth;
   const h = box.offsetHeight;
-  const below = innerHeight - r.bottom - 12;
-  const above = r.top - 12;
+  // 指で触る画面では、文字盤に隠れていない所
+  const view = visualViewport;
+  const top = view?.offsetTop ?? 0;
+  const below = top + (view?.height ?? innerHeight) - r.bottom - 12;
+  const above = r.top - top - 12;
   const down = h <= below || below >= above;
   box.style.maxHeight = `${Math.max(120, Math.min(parseFloat(getComputedStyle(box).maxHeight) || Infinity, down ? below : above))}px`;
   box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;

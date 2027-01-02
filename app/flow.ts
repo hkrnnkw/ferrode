@@ -22,7 +22,7 @@ interface Parts {
   work: Pick<Work, 'study' | 'take' | 'waiting' | 'applied' | 'appliedFiles'>;
   player: Pick<Player, 'playing' | 'programs' | 'open' | 'start' | 'stop' | 'swap'>;
   glow: Glow;
-  diagnosis: Pick<Diagnosis, 'cancel' | 'catchUp' | 'report'>;
+  diagnosis: Pick<Diagnosis, 'cancel' | 'report'>;
 }
 interface Hooks {
   /** 譜面に曲を映す */
@@ -36,7 +36,8 @@ interface Hooks {
   /** 演奏が始まった・止まった */
   playing: (on: boolean) => void;
   loop: () => Loop | null;
-  say: (text: string) => void;
+  /** stay なら、次の知らせまで残す */
+  say: (text: string, stay?: boolean) => void;
 }
 
 export class Flow {
@@ -58,7 +59,6 @@ export class Flow {
     const { work, glow, diagnosis } = this.parts;
     const made = work.study();
     diagnosis.cancel();
-    diagnosis.catchUp();
     work.take(made);
     this.hooks.due(true);
     this.program = made.program;
@@ -70,7 +70,7 @@ export class Flow {
   }
   /** いつ鳴るかの知らせ。at は切り替わる小節で、止まっていれば null */
   private timing(when: When, at: Fraction | null): string {
-    if (at === null) return this.opening ? '' : 'Press Play to hear it';
+    if (at === null) return '';
     return when === 'now' ? 'Applied' : `Applies from bar ${at.valueOf() + 1}`;
   }
   /** 演奏を、いまの Program へ切り替える。戻り値は切り替わる小節 */
@@ -144,7 +144,7 @@ export class Flow {
     } catch (e) {
       if (this.opening !== mine) return;
       this.opening = null;
-      this.hooks.say(`Could not start audio: ${messageOf(e)}`);
+      this.hooks.say(`Could not start audio: ${messageOf(e)}`, true);
       return;
     }
     if (this.opening !== mine) return;
@@ -159,7 +159,7 @@ export class Flow {
   /** 音声エンジンが止まって、演奏も止まった */
   died(): void {
     this.stopped();
-    this.hooks.say('The sound stopped because of an internal error. Press Play to start again');
+    this.hooks.say('The sound stopped because of an internal error. Press Play to start again', true);
   }
   private stopped(): void {
     this.hooks.playing(false);

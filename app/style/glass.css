@@ -105,6 +105,9 @@ h1 {
   main:has(#ref:not([hidden])) #desk {
     visibility: hidden;
   }
+  main footer {
+    visibility: visible;
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
   .card,

@@ -60,14 +60,13 @@ test('再生を押した後に打った文字は、Apply を待つ', async ({ op
 test('準備の間に反映した曲は、そのまま鳴る', async ({ open }) => {
   const p = await open(1280, 860, 'light', { lang: 'ja', before: slowly(3000) });
   await p.click('#play');
-  await code(p).fill('solo: 0 | pluck\n\n'); // 言葉の上で終わると、その説明が知らせを上書きする
+  await code(p).fill('solo: 0 | pluck');
   await p.click('#apply');
   check(await clocks(p), 'まだ準備の間').toBe(0);
   await check.poll(() => clocks(p)).toBe(1);
   await W(p, 200);
   await check(p.locator('#lanes li[data-name]')).toHaveCount(1);
   await check(apply(p)).not.toHaveClass(DUE);
-  await check(msg(p), '鳴っているのに、再生を勧めない').not.toHaveText(/再生すると/);
 });
 
 test('準備の間に何度押しても、演奏は一つだけ始まる', async ({ open }) => {

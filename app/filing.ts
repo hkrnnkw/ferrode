@@ -46,6 +46,7 @@ export class Filing {
     tree.opened = tree.opened.map(move);
     tree.folders = new Set([...tree.folders].map(move));
     tree.shut = new Set([...tree.shut].map(move));
+    this.parts.message.clear(); // 前の名前のままの一覧は、押しても開けない
     this.parts.settle(quiet);
     this.parts.save();
     this.parts.message.say(`Renamed to ${to}`);
@@ -62,6 +63,7 @@ export class Filing {
     const up = folderOf(path);
     tree.folders = new Set(folders.filter(f => f !== path && !f.startsWith(`${path}/`)));
     if (up && !tree.exists(up)) tree.folders.add(up); // 最後の一つを消しても、フォルダは残す
+    this.parts.message.clear();
     this.parts.changed();
     this.parts.open(editor.path);
     this.parts.message.offerUndo(`Deleted ${path}`, () => {
