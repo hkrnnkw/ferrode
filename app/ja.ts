@@ -685,18 +685,11 @@ export const JA: Record<string, string> = {
   'Off. Connect with your own API key and model to get takes':
     '未設定。自分の API キーとモデルをつなぐと、AI に案を頼めます',
   'Connect with your own API key and model first': '先に、自分の API キーとモデルをつないでください',
-  'The key stays in this browser. The key and the tune are sent only to the service you choose':
-    'キーはこのブラウザに保存します。キーと曲の文字を送る先は、ここで選んだサービスだけです',
   'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose':
     'キーを覚えているのは、このタブを閉じるか読み込み直すまでです。キーと曲の文字を送る先は、ここで選んだサービスだけです',
-  'Save the key in this browser, so that you need not enter it next time':
-    'キーをこのブラウザに保存し、次から入れずに済むようにする',
-  'This browser cannot save the key': 'このブラウザには、キーを保存できません',
   'A server that speaks the same way as OpenAI': 'OpenAI と同じ形式で話せるサーバー',
   'Checking the key and the model': 'キーとモデルを確かめています',
   Connected: 'つながりました',
-  'Connected, but this browser cannot save the key':
-    'つながりました。ただし、このブラウザには保存できないので、次に開いたときは設定し直してください',
   'List of models': 'モデルの一覧',
   'Choose a service': '提供元を選んでください',
   'Choose a service to see the list': '提供元を選ぶと、候補が出ます',

@@ -40,7 +40,6 @@ const choose = async (p: Page, service: string) => {
   await check(field(p, 'Service')).toHaveText(service);
 };
 const told = (p: Page) => p.locator('#ai output');
-const stay = (p: Page) => p.locator('#ai .stay input');
 /** ブラウザに残しているもの */
 const left = (p: Page) => p.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie]));
 /** メニューを開き、AI の欄を開く */
@@ -83,7 +82,6 @@ test('使えるキーとモデルをつないだときだけ、AI の機能が�
   await check(star(p), 'ないモデル').toBeHidden();
 
   await field(p, 'Model').fill('large');
-  await stay(p).check();
   await field(p, 'Model').press('Enter');
   await check(told(p)).toHaveText('Connected');
   await check(star(p)).toBeVisible();
@@ -91,38 +89,21 @@ test('使えるキーとモデルをつないだときだけ、AI の機能が�
   await shot(p, 'connected');
   check(new Set(calls.map(c => c[0])), '選んだ提供元にだけ送る').toEqual(new Set(['api.openai.com']));
 
-  await p.reload();
-  await check(star(p), '次に開いたとき').toBeVisible();
-  await p.click('#more');
-  await p.click('#ai > button');
   await p.click('#ai .off');
   await check(star(p), '外した後').toBeHidden();
+  await check(field(p, 'API key')).toHaveValue('');
   await check(field(p, 'Model'), '前の候補').toHaveAttribute('placeholder', 'Choose a service to see the list');
   check(await left(p), 'キーが残らない').not.toContain('good');
-  await check(stay(p)).not.toBeChecked();
   await p.reload();
   await check(star(p)).toBeHidden();
 });
 
-test('キーは、頼まなければどこにも書かず、読み込み直すと忘れる', async ({ open }) => {
+test('キーは、どこにも書かず、読み込み直すと忘れる', async ({ open }) => {
   const { p } = await ready(open);
-  await check(stay(p)).not.toBeChecked();
   await check(told(p)).toContainText('only until you close or reload this tab');
   await join(p, 'good');
   await check(star(p)).toBeVisible();
   check(await left(p)).not.toContain('good');
-  await shot(p, 'not-saved');
-  const [box, text] = await p.locator('#ai .stay').evaluate(l => {
-    const r = document.createRange();
-    r.selectNodeContents(l.lastChild ?? l);
-    return [
-      l.querySelector('input')?.getBoundingClientRect().toJSON(),
-      r.getBoundingClientRect().toJSON(),
-    ] as DOMRect[];
-  });
-  check(box.width, '四角い印').toBe(box.height);
-  check(text.left, '印と文字が重ならない').toBeGreaterThan(box.right);
-  check(text.height, '文字が折り返さない').toBeLessThan(20);
 
   await p.reload();
   await W(p, 700);
@@ -135,48 +116,43 @@ test('キーは、頼まなければどこにも書かず、読み込み直す�
   await field(p, 'API key').fill('good');
   await p.click('#ai .go-ai');
   await check(star(p)).toBeVisible();
-
-  // つないだまま、保存するかどうかを変える
-  await stay(p).check();
-  check(await left(p)).toContain('good');
-  await check(told(p)).toContainText('The key stays in this browser');
-  await shot(p, 'saved');
-  await stay(p).uncheck();
-  check(await left(p)).not.toContain('good');
-  await check(star(p), '保存をやめても、つながったまま').toBeVisible();
 });
 
-test('キーを保存するかどうかは、狭い画面でも選べる', async ({ open }) => {
-  const p = await open(390, 860, 'dark', { lang: 'ja' });
-  await unfold(p);
-  await check(told(p)).toContainText('このタブを閉じるか読み込み直すまで');
-  await p.locator('#ai .stay').click();
-  await check(stay(p)).toBeChecked();
-  await check(told(p)).toContainText('キーはこのブラウザに保存します');
-  await p.keyboard.press('Space');
-  await check(stay(p), 'キーボードでも').not.toBeChecked();
-  await fits(p);
-  await shot(p, 'narrow-stay');
-});
-
-test('保存できないブラウザでは、印を付けても保存したことにしない', async ({ open }) => {
+test('前の版が保存したキーは、開いたときに消し、そのページでだけ使う', async ({ open }) => {
   const { p } = await ready(open);
-  await p.evaluate(() => {
+  const seed = { service: 'openai', base: '', key: 'sk-old-good', model: 'large', on: true };
+  await p.evaluate(v => localStorage.setItem('ferrode.ai', JSON.stringify(v)), seed);
+  await p.reload();
+  await check(star(p), '急につながらなくならない').toBeVisible();
+  check(await left(p)).not.toContain('sk-old');
+  check(await left(p), '選び直さなくてよい').toContain('large');
+  await p.reload();
+  await W(p, 700);
+  await check(star(p)).toBeHidden();
+
+  // もう開けない形で残っていても、消す
+  await p.evaluate(v => localStorage.setItem('ferrode.ai', JSON.stringify(v)), { ...seed, service: 'gone' });
+  await p.reload();
+  await W(p, 700);
+  check(await left(p)).not.toContain('sk-old');
+});
+
+test('保存できないブラウザでも使え、前に保存したキーは残さない', async ({ open }) => {
+  const { p } = await ready(open);
+  await p.addInitScript(() => {
     Storage.prototype.setItem = () => {
       throw new Error('full');
     };
   });
-  await choose(p, 'OpenAI');
-  await field(p, 'API key').fill('good');
-  await field(p, 'Model').fill('large');
-  await stay(p).check();
-  await p.click('#ai .go-ai');
-  await check(told(p)).toHaveText('Connected, but this browser cannot save the key');
-  await check(stay(p)).not.toBeChecked();
-  await stay(p).click();
-  await check(told(p), 'つないだ後').toHaveText('This browser cannot save the key');
-  await check(stay(p)).not.toBeChecked();
+  const seed = { service: 'openai', base: '', key: 'sk-old-good', model: 'large', on: true };
+  await p.evaluate(v => localStorage.setItem('ferrode.ai', JSON.stringify(v)), seed);
+  await p.reload();
   await check(star(p)).toBeVisible();
+  check(await left(p)).not.toContain('sk-old');
+  await unfold(p);
+  await field(p, 'API key').fill('good');
+  await p.click('#ai .go-ai');
+  await check(told(p)).toHaveText('Connected');
 });
 
 test('キーの要らないサーバーは、次に開いたときもつながっている', async ({ open }) => {
@@ -337,16 +313,16 @@ test('Other では、Connect を押すまでキーを送らない', async ({ ope
   await check.poll(() => calls.length).toBe(3);
   check(calls.filter(c => c[1])).toEqual([]);
   await check(p.locator('#ai .arrow'), 'まだ候補はない').toBeHidden();
-  await stay(p).check();
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('Connected');
   await check(p.locator('#ai .arrow'), 'つないだ後は候補が出る').toBeVisible();
   check(new Set(calls.filter(c => c[1]).map(c => c[0]))).toEqual(new Set(['own.example']));
 
   await p.reload();
-  await p.click('#more');
-  await p.click('#ai > button');
-  await check(p.locator('#ai .arrow'), '次に開いたとき').toBeVisible();
+  await unfold(p);
+  await check(field(p, 'Address'), '次に開いたとき').toHaveValue('https://own.example/v1');
+  await check(field(p, 'API key')).toHaveValue('');
+  await check(star(p)).toBeHidden();
 });
 
 test('確かめている間に書き換えたら、前の結果は使わない', async ({ open }) => {
@@ -371,39 +347,30 @@ test('確かめている間に書き換えたら、前の結果は使わない',
   await check(p.locator('#ai .go-ai')).toBeEnabled();
 });
 
-test('ほかのタブで外したら、こちらでも外れ、キーは戻らない', async ({ open }) => {
-  const { p } = await ready(open);
-  await stay(p).check();
-  await join(p, 'good');
-  await check(star(p)).toBeVisible();
-  const q = await p.context().newPage();
-  await q.goto(p.url());
-  await check(star(q)).toBeVisible();
-  await unfold(q);
-  await stay(q).uncheck();
-  await check(stay(p), '保存をやめた').not.toBeChecked();
-  await check(star(p), '閉じるまでは使える').toBeVisible();
-  check(await left(p)).not.toContain('good');
-  await q.click('#ai .off');
-  await check(star(p)).toBeHidden();
-  await check(field(p, 'API key')).toHaveValue('');
-  check(await p.evaluate(() => localStorage.getItem('ferrode.ai'))).toBeNull();
-});
-
-test('このタブだけのキーは、ほかのタブでつないでも替わらない', async ({ open }) => {
+test('キーは、ほかのタブに渡らず、ほかのタブでつないでも替わらない', async ({ open }) => {
   const { p } = await ready(open);
   await join(p, 'sk-one-good');
   const q = await p.context().newPage();
   await serve(q);
   await q.goto(p.url());
   await unfold(q);
-  await check(field(q, 'API key'), 'ほかのタブには渡さない').toHaveValue('');
-  await stay(q).check();
+  await check(field(q, 'API key')).toHaveValue('');
   await join(q, 'sk-two-good');
   await q.waitForTimeout(300);
   await check(field(p, 'API key')).toHaveValue('sk-one-good');
-  await check(stay(p)).not.toBeChecked();
-  check(await left(p)).not.toContain('sk-one-good');
+  await check(star(p)).toBeVisible();
+  check(await left(p)).not.toContain('-good');
+
+  await q.click('#ai .off');
+  await check(star(p), 'ほかのタブで外したら、こちらでも外れる').toBeHidden();
+  await check(field(p, 'API key')).toHaveValue('');
+  check(await p.evaluate(() => localStorage.getItem('ferrode.ai'))).toBeNull();
+
+  await field(p, 'API key').fill('sk-half');
+  await join(q, 'sk-two-good');
+  await q.click('#ai .off');
+  await q.waitForTimeout(300);
+  await check(field(p, 'API key'), '書きかけは消さない').toHaveValue('sk-half');
 });
 
 test('欄の中の Ctrl+Z は、曲を戻さない', async ({ open }) => {
