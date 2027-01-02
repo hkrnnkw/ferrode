@@ -22,6 +22,8 @@ interface Hooks {
   bringIn: (main: string | null, files: Record<string, string>, notes?: string[]) => void;
   /** 早見表の項目を書き込む */
   insert: (text: string) => void;
+  /** コードの中を探す欄を出す */
+  find: () => void;
   /** 説明文の言語が変わった */
   relabel: () => void;
   onBroken: OnBroken;
@@ -56,6 +58,7 @@ export class Menu {
       ['wav', 'export'],
       ['save', 'export'],
       ['load', 'import'],
+      ['seek', 'find'],
       ['help', 'book'],
     ] satisfies [string, Icon][])
       $(id).insertAdjacentHTML('afterbegin', ICONS[icon]);
@@ -76,6 +79,7 @@ export class Menu {
       if (zip) void this.openZip(zip);
       $('pick').value = ''; // 同じファイルを、続けて選べるように
     };
+    $('seek').onclick = () => this.hooks.find();
     $('help').onclick = () => {
       const r = $('ref');
       r.hidden = !r.hidden;

@@ -275,3 +275,17 @@ magnet('磁石の下書きは、見ている一致を隠さない', async ({ ope
   await p.keyboard.press('Control+f');
   await check(find(p), '下書きを書いている所からも開く').toBeFocused();
 });
+
+test('メニューからも開き、指だけで置き換えられる', async ({ open }) => {
+  const p = await open(360, 640, 'light', { before });
+  await p.click('#more');
+  await shot(p, 'menu');
+  await p.click('#seek');
+  await check(p.locator('#menu')).toBeHidden();
+  await check(find(p)).toBeFocused();
+  await find(p).fill('bd');
+  await p.click('#find .fold');
+  await into(p).fill('cp');
+  await p.locator('#find .word').last().click();
+  await check(code(p)).toHaveValue(SRC.replaceAll('bd', 'cp'));
+});

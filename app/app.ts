@@ -557,6 +557,7 @@ const menu = new Menu({
   state,
   bringIn,
   insert,
+  find: () => find.open(),
   relabel: () => {
     stage(flow.program);
     magnet.list();

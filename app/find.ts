@@ -227,7 +227,7 @@ export class Find {
     this.search();
   }
   /** 帯を出して、打てるようにする。コードの中から開いたら、選んでいる文字か、カーソルのある言葉を探す */
-  private open(swap = false): void {
+  open(swap = false): void {
     const { area, text } = this.editor;
     const { selectionStart: from, selectionEnd: end } = area;
     const inside = document.activeElement === area;
