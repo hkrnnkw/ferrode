@@ -18,18 +18,16 @@ const KEYS: Record<string, ((now: number) => number) | undefined> = {
 
 export class Split {
   private readonly bar: HTMLElement;
-  private readonly above: HTMLElement;
-  private readonly below: HTMLElement;
+  private readonly box: HTMLElement;
   private readonly onChange: () => void;
   /** つまんだ所の、線の上端からのずれ。つまんでいなければ null */
   private hold: number | null = null;
   private moved = false;
 
-  /** above は上半分のすぐ上、below は下半分。onChange は、高さを変えたすぐ後に呼ぶ */
-  constructor(bar: HTMLElement, above: HTMLElement, below: HTMLElement, onChange: () => void) {
+  /** box は、上下の半分を入れた枠。onChange は、高さを変えたすぐ後に呼ぶ */
+  constructor(bar: HTMLElement, box: HTMLElement, onChange: () => void) {
     this.bar = bar;
-    this.above = above;
-    this.below = below;
+    this.box = box;
     this.onChange = onChange;
     bar.addEventListener('mousedown', e => e.preventDefault()); // 引いても、コードの欄から焦点を奪わない
     bar.addEventListener('pointerdown', e => {
@@ -67,8 +65,8 @@ export class Split {
 
   /** 上半分の上端と、上下で分け合う高さ */
   private get span(): { top: number; room: number } {
-    const top = this.above.getBoundingClientRect().bottom;
-    return { top, room: Math.max(1, this.below.getBoundingClientRect().bottom - top - this.bar.offsetHeight) };
+    const { top, height } = this.box.getBoundingClientRect();
+    return { top, room: Math.max(1, height - this.bar.offsetHeight) };
   }
   /** いま見えている、上半分の割合 */
   private get share(): number {
