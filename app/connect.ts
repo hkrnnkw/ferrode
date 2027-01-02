@@ -207,14 +207,11 @@ export class Connect {
     this.told.dataset.say = text;
     this.told.textContent = tr(text);
   }
-  /** いつもの説明。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
+  /** 前の知らせを消す。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
   private hint(): void {
     const stray = strayOf(this.written);
     if (stray) return this.tell(stray.message, 'bad');
-    if (this.using === 'lent') return this.tell(''); // 曲の送り先は、印の説明に書いてある
-    this.tell(
-      'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose',
-    );
+    this.tell('');
   }
 
   /** モデルの候補を並べる。候補が出る前でも、出なくても、名前はいつでも書ける */
@@ -241,7 +238,7 @@ export class Connect {
       // 一覧を出さないサーバーもある。もう書いてあれば、候補は要らない
       if (l.service === 'other' || this.written.model) return;
       const { code, message } = faultOf(e);
-      this.tell(code === 'rejected' ? message : 'Could not get the list. You can still type a name', 'bad');
+      this.tell(code === 'rejected' ? message : 'Could not get the list', 'bad');
     }
   }
 
@@ -325,7 +322,7 @@ export class Connect {
       ? `${SERVICES[link.service].name}: ${link.model}`
       : using === 'lent'
         ? `Cloudflare: ${lender}`
-        : 'Off. Connect with your own API key and model to get takes';
+        : 'Off';
     this.state.dataset.say = text;
     this.state.textContent = tr(text);
     this.about.hidden = using !== 'lent';

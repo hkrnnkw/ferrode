@@ -145,7 +145,7 @@ export class Magnet implements Frame {
     this.tabs.setAttribute('role', 'group');
     this.tabs.setAttribute('aria-label', 'Track');
     Object.assign(this.odd, { type: 'range', min: '0', max: '100', value: '25' });
-    this.odd.title = 'Left stays close to the current sound. The further right, the further away';
+    this.odd.title = 'How far the takes go from the current sound';
     const fill = () => {
       this.level.textContent = this.odd.value;
       this.slope.style.setProperty('--v', `${this.odd.value}%`);
@@ -154,7 +154,6 @@ export class Magnet implements Frame {
     this.odd.oninput = () => {
       fill();
       this.strange = Number(this.odd.value) / 100;
-      this.hooks.say(`Strange ${this.odd.value}. The higher it is, the further the takes go from the current sound`);
       this.paint();
     };
     this.seek.onclick = () => this.ask();
@@ -229,12 +228,7 @@ export class Magnet implements Frame {
     this.list();
     this.layout();
     if (brief) void this.ask('Again', '');
-    else
-      this.hooks.say(
-        name
-          ? 'Pull the disc and the sound changes at once. Takes asks the AI to go further in that direction'
-          : 'Choose a role, and the AI places four takes of a new part',
-      );
+    else this.hooks.say(name ? 'Pull the disc' : 'Choose a role');
   }
 
   /** 曲の側が変わった。試聴は終わっているので中央に戻し、案は新しい曲に合わせて置き直す */
@@ -317,7 +311,7 @@ export class Magnet implements Frame {
     this.list();
     this.layout();
     this.breathe();
-    this.hooks.say('The AI is listening to the tune. This can take up to a minute');
+    this.hooks.say('The AI is listening to the tune');
     const end = await errand.run(
       sample,
       {
@@ -345,9 +339,7 @@ export class Magnet implements Frame {
     if (end.kind === 'lost') this.hooks.lost();
     if (end.kind === 'done' && !this.moved)
       this.hooks.say(
-        this.pull.takes.length
-          ? 'Drag the disc toward a take. Notes swap one by one as it gets closer'
-          : 'None of the takes would play in this tune. Try again',
+        this.pull.takes.length ? 'Drag the disc toward a take' : 'None of the takes would play in this tune. Try again',
       );
     this.list();
     this.paint();

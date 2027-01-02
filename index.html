@@ -23,7 +23,7 @@
   <div id="views" role="group" aria-label="View"><button id="to-score" aria-label="Score" title="Score"></button><button id="to-magnet" aria-label="Magnets"></button></div>
   <button id="play" class="go" aria-label="Play" title="Play / stop (Ctrl+.)"><svg viewBox="0 0 16 18" aria-hidden="true"><path class="i-play" d="M0 0v18l16-9z"/><path class="i-stop" d="M0 1h16v16H0z"/></svg></button>
   <button id="apply" class="go" aria-label="Apply" title="Apply from the next bar (Ctrl+Enter)"><svg viewBox="2 3 19 17.5" aria-hidden="true"><path d="M21 3v12H10v5.5L2 12.5l8-8V10h6V3z"/></svg></button>
-  <button id="more" popovertarget="menu" aria-label="More" title="Appearance, files, WAV export, reference, examples"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v3H3zM3 10.5h18v3H3zM3 16h18v3H3z"/></svg></button>
+  <button id="more" popovertarget="menu" aria-label="More" title="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v3H3zM3 10.5h18v3H3zM3 16h18v3H3z"/></svg></button>
 </header>
 <div id="halves">
 <section id="score" aria-label="Score">
@@ -52,11 +52,11 @@
   <div id="look" class="pick" role="group" aria-label="Appearance"></div>
   <div id="lang" class="pick" role="group" aria-label="Language of descriptions"></div>
   <div id="ai"></div>
-  <button id="wav"><b>Export WAV</b><span data-say>The whole song, or 8 bars without a song line</span></button>
-  <button id="save"><b>Save files</b><span data-say>Every file in one ZIP, as a backup</span></button>
-  <button id="load"><b>Open files</b><span data-say>From a ZIP saved here. Your own files stay</span></button>
+  <button id="wav"><b>Export WAV</b></button>
+  <button id="save"><b>Save files</b></button>
+  <button id="load"><b>Open files</b></button>
   <input type="file" id="pick" accept=".zip,application/zip" hidden>
-  <button id="help" aria-pressed="false"><b>Reference</b><span data-say>Every word of the language on one page</span></button>
+  <button id="help" aria-pressed="false"><b>Reference</b></button>
   <h2>Examples</h2>
   <div id="examples"></div>
   <p id="version" hidden></p>

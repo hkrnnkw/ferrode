@@ -269,11 +269,16 @@ h1 {
   display: grid;
   grid-template-columns: 26px 1fr;
   column-gap: 16px;
+  align-items: center;
 }
 #menu .icon {
   width: 26px;
   height: 26px;
   grid-row: 1 / 3;
+}
+/* 名前だけのもの */
+#menu button:not(:has(span)) .icon {
+  grid-row: 1;
 }
 #menu button b {
   display: block;
@@ -402,6 +407,9 @@ h1 {
 }
 #ai output {
   font: 500 14px/1.5 var(--ui);
+}
+#ai output:empty {
+  display: none;
 }
 #ai .bad {
   color: var(--bad);

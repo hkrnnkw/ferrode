@@ -611,15 +611,13 @@ export const JA: Record<string, string> = {
   'Loop off': 'ループを外しました',
   'Looping bar {0}': '{0} 小節目を繰り返します',
   'Looping bars {0}–{1}': '{0}〜{1} 小節目を繰り返します',
-  'Now playing with this take. Keep writes it into the code':
-    'このテイクで鳴らしています。Keep を押すとコードに入ります',
   '{0} is silent in the scene "{1}", so you will not hear it here':
     '{0} は場面「{1}」では鳴らないので、ここでは聞こえません',
   '{0} is silent in this mix, so you will not hear it here':
     '{0} は消音または独奏のために鳴らないので、ここでは聞こえません',
   'The line of {0} has an error. Fix it and apply to pull it again':
     '{0} の行に誤りがあります。直して反映すると、また引けます',
-  'Written into the code. Ctrl+Z takes it back': 'コードに入れました。Ctrl+Z で元に戻せます',
+  'Written into the code': 'コードに入れました',
   'Applied. Your other edits still wait for Apply': '反映しました。ほかの書きかけは Apply 待ちです',
   'The sound stopped because of an internal error. Press Play to start again':
     '内部の誤りで音が止まりました。再生を押すと、もう一度鳴らせます',
@@ -629,10 +627,9 @@ export const JA: Record<string, string> = {
     '{0} 小節を ferrode.zip に書き出しました(中に ferrode.wav)',
   'Exported {0} bars to ferrode.wav': '{0} 小節を ferrode.wav に書き出しました',
   'Saved every file to {0}': 'すべてのファイルを {0} に保存しました',
-  'Every file in one ZIP, as a backup': 'すべてのファイルを一つの ZIP に。控えに使えます',
-  'From a ZIP saved here. Your own files stay': 'ここで保存した ZIP から。いまあるファイルは残ります',
+  'Every file in one ZIP': 'すべてのファイルを一つの ZIP に',
   'Files added': 'ファイルを加えました',
-  'Files opened. Ctrl+Z brings back the previous main': 'ファイルを開きました。Ctrl+Z で前の main に戻せます',
+  'Files opened': 'ファイルを開きました',
   'Left out, because the names cannot be used: {0}': '名前に使えない文字があるため、読みませんでした: {0}',
   'Could not open the files: {0}': 'ファイルを開けませんでした: {0}',
   'This is not a ZIP file': 'ZIP ファイルではありません',
@@ -649,10 +646,7 @@ export const JA: Record<string, string> = {
   'Go on without saving': '保存しないまま続ける',
   'Export cancelled': '書き出しをやめました',
   'Export failed: {0}': '書き出せませんでした: {0}',
-  'The whole song, or 8 bars without a song line': '曲の全体。song の行がなければ 8 小節',
-  'The whole song, or 8 bars without a song line. Comes in a ZIP':
-    '曲の全体。song の行がなければ 8 小節。ZIP に入れて渡します',
-  'Sound off. The music keeps running': '音を消しました。演奏は進み続けます',
+  'Sound off': '音を消しました',
   'Sound on': '音を戻しました',
   'Turn all sound off': '全体の音を消す',
   'Turn the sound back on': '音を戻す',
@@ -670,20 +664,13 @@ export const JA: Record<string, string> = {
   'Click a bar to loop it, or drag across several': '小節を押すと繰り返す。横に引くと何小節か選べる',
   'Follow this device': '端末の設定に合わせる',
   Light: '明るい外観',
-  'Choose a direction, and the AI plays four takes of this track':
-    '方向を選ぶと、AI がこのトラックのテイクを 4 つ出します',
-  'Choose a role, and the AI plays four takes of a new part': '役割を選ぶと、AI が新しいパートのテイクを 4 つ出します',
   Stopped: '止めました',
-  'The AI is listening to the tune. This can take up to a minute':
-    'AI が曲を読んでいます。1 分ほどかかることがあります',
-  'Click a take to hear it from the next bar. Nothing is written until you press Keep':
-    'テイクを押すと、次の小節から試聴できます。Keep を押すまでコードは変わりません',
+  'The AI is listening to the tune': 'AI が曲を読んでいます',
   'None of the takes would play in this tune. Try again':
     'この曲で鳴らせるテイクがありませんでした。もう一度試してください',
   'The AI is busy or your usage limit is reached. Try again later':
     'AI が混み合っているか、使用量の上限に達しています。時間をおいて試してください',
-  'Off. Connect with your own API key and model to get takes':
-    '未設定。自分の API キーとモデルをつなぐと、AI に案を頼めます',
+  Off: '未設定',
   'About the free AI': '無料の AI について',
   'When you ask for takes, the tune and the files it imports are sent to Cloudflare':
     '案を頼むと、曲と、取り込んでいるファイルの文字を Cloudflare に送ります',
@@ -691,9 +678,7 @@ export const JA: Record<string, string> = {
     '今日の無料分は終わりです。続けるには、自分の API キーをつないでください',
   'The tune is too long for the free AI. Connect your own API key to go on':
     '無料の AI には長すぎる曲です。続けるには、自分の API キーをつないでください',
-  'Connect with your own API key and model first': '先に、自分の API キーとモデルをつないでください',
-  'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose':
-    'キーを覚えているのは、このタブを閉じるか読み込み直すまでです。キーと曲の文字を送る先は、ここで選んだサービスだけです',
+  'Connect an AI first': '先に AI をつないでください',
   'A server that speaks the same way as OpenAI': 'OpenAI と同じ形式で話せるサーバー',
   'Checking the key and the model': 'キーとモデルを確かめています',
   Connected: 'つながりました',
@@ -704,7 +689,7 @@ export const JA: Record<string, string> = {
   'Getting the list': '候補を取っています',
   'Choose or type a name': '選ぶか、名前を書いてください',
   'Type a name': '名前を書いてください',
-  'Could not get the list. You can still type a name': '候補を取れませんでした。名前を書けば、そのまま使えます',
+  'Could not get the list': '候補を取れませんでした',
   'The API key was not accepted': 'API キーが通りませんでした',
   'This looks like a key for {0}, so it was not sent to {1}': '{0} のキーのようなので、{1} には送りませんでした',
   'The account of this API key has a payment problem': 'この API キーのアカウントは、支払いに問題があります',
@@ -747,10 +732,9 @@ export const JA: Record<string, string> = {
   'Bar and beat': '小節と拍',
   'Play / stop (Ctrl+.)': '再生 / 停止(Ctrl+.)',
   'Apply from the next bar (Ctrl+Enter)': '次の小節から反映(Ctrl+Enter)',
-  'Appearance, files, WAV export, reference, examples': '外観・言語・ファイルの保存・WAV 書き出し・早見表・曲例',
+  Menu: 'メニュー',
   'Close reference': '早見表を閉じる',
   Close: '閉じる',
-  'Every word of the language on one page': 'すべての言葉を 1 ページで',
   'Show descriptions in Japanese': '説明を日本語で表示する',
   'Show descriptions in English': '説明を英語で表示する',
   'Acid techno. Patterns, sounds and moving values': 'アシッドテクノ。並び・音色・動く値',
@@ -826,25 +810,11 @@ export const JA: Record<string, string> = {
   'Current mix': 'いまの混ざり方',
   View: '画面の切り替え',
   Track: 'トラック',
-  'Press a direction on the edge, and the AI places four takes around this sound':
-    '端の方向を押すと、AI の案が4つ、この音の周りに並びます',
-  'Choose a role, and the AI places four takes of a new part': '右上から役割を選ぶと、新しいパートの案が4つ並びます',
-  'Drag the disc toward a take. Notes swap one by one as it gets closer':
-    '円を案へ引き寄せてください。近づくほど、音が1つずつ入れ替わります',
+  'Choose a role': '役割を選んでください',
+  'Drag the disc toward a take': '円を案へ引き寄せてください',
   'Take {0} at {1}%. {2} in, {3} out': '案 {0} へ {1}%。入った音 {2}、抜けた音 {3}',
   'Before at {0}%. {1} in, {2} out': '前の形へ {0}%。入った音 {1}、抜けた音 {2}',
-  'Pull the disc to an edge, or press a word there. The AI places four takes around this sound':
-    '円を端へ引いて離すか、端の言葉を押すと、AI の案が4つ、この音の周りに並びます',
-  'Pull to an edge and let go. The AI places four takes in that direction':
-    '端まで引いて離すと、その方向の案を AI に頼みます',
-  'Let go, and the AI makes it darker': '離すと、もっと暗い案を AI に頼みます',
-  'Let go, and the AI makes it brighter': '離すと、もっと明るい案を AI に頼みます',
-  'Let go, and the AI makes it busier': '離すと、音の多い案を AI に頼みます',
-  'Let go, and the AI makes it simpler': '離すと、音の少ない案を AI に頼みます',
-  'Pull the disc and the sound changes at once. Takes asks the AI to go further in that direction':
-    '円を引くと、その場で音が変わります。Takes を押すと、その方向の案を AI に頼みます',
-  'Strange {0}. The higher it is, the further the takes go from the current sound':
-    'Strange {0}。大きいほど、いまの音から遠い案になります',
+  'Pull the disc': '円を引くと、音が変わります',
   'Ask the AI for four takes in the direction of the disc (Enter)': '円の方向の案を、AI に4つ頼む(Enter)',
   'Stop asking': '頼むのをやめる',
   'Darker {0}%': '暗く {0}%',
@@ -859,8 +829,7 @@ export const JA: Record<string, string> = {
   'Darker as a whole. Above 0, brighter': '全体を暗く。0より大きいと明るく',
   'A tilt of 0 changes nothing': 'tilt が 0 なので、何も変わりません',
   'A density of 0 changes nothing': 'density が 0 なので、何も変わりません',
-  'Left stays close to the current sound. The further right, the further away':
-    '左はいまの音に近い案、右へ行くほど遠い案になります',
+  'How far the takes go from the current sound': 'いまの音から、どれだけ離れた案にするか',
   '{0}: {1}%. {2} in, {3} out': '「{0}」へ {1}%。入った音 {2}、抜けた音 {3}',
   '{0}%. {1} in, {2} out': '{0}%。入った音 {1}、抜けた音 {2}',
   'Bring in the synth, fn and fx another file defines. The name of a folder brings in every file inside it':
@@ -914,7 +883,7 @@ export const JA: Record<string, string> = {
   'Import into main': 'main に import する',
   'Rename or move (F2)': '名前や場所を変える(F2)',
   'Delete (Del)': '削除(Del)',
-  'Close this tab. The file stays': 'タブを閉じる。ファイルは残ります',
+  'Close tab': 'タブを閉じる',
   'Folder name': 'フォルダの名前',
   'File name': 'ファイルの名前',
   'Names take letters, numbers, - and _. Use / for folders':
@@ -923,7 +892,7 @@ export const JA: Record<string, string> = {
   'A folder cannot go inside itself': 'フォルダを、自分の中へは移せません',
   'The file that plays. Tracks and settings live here': '鳴らすファイル。トラックと設定はここに書きます',
   'Not imported by main': 'main から import されていません',
-  'Renamed to {0}. The import lines follow': '{0} に変えました。import の行も合わせて書き換えました',
+  'Renamed to {0}': '{0} に変えました',
   'Deleted {0}': '{0} を削除しました',
   '{0} is back': '{0} を戻しました',
   'Added to main: import {0}': 'main に書き足しました: import {0}',
