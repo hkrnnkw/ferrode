@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Checked, checkTake } from '../app/ask.ts';
 import { type Sample, Fault } from '../app/service.ts';
-import { Errand } from '../app/errand.ts';
+import { Errand, asking } from '../app/errand.ts';
 
 const SRC = 'a: 0 3 | acid';
 const row = (code: string) => `${JSON.stringify({ note: code, code })}\n`;
@@ -27,7 +27,7 @@ const run = async (sample: Sample, place: (t: Checked, e: Errand) => void | Prom
   const errand = new Errand();
   const got: string[] = [];
   const end = await errand.run(
-    sample,
+    asking(sample),
     { src: SRC, name: 'a', wish: 'Vary it' },
     {
       check: t => checkTake(SRC, t, { name: 'a' }),

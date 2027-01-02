@@ -1,4 +1,5 @@
 // メニューの AI の欄。利用者の API キーとモデルを預かり、本当に使えると確かめてから、AI の機能を出す。
+// つないでいない間は、アプリが貸す AI があればそれを使う。
 //
 // キーは、このページの中で覚えるだけで、ブラウザの保存領域には書かない。sessionStorage にも書かない。
 // タブを閉じた後も、中身がディスクに残る
@@ -42,9 +43,16 @@ function parse(): Kept | null {
   }
 }
 
+/** いま使う相手。lent はアプリが貸す AI、null は使えない */
+type Use = Link | 'lent' | null;
+
 export class Connect {
-  /** 使えるつなぎ先が変わった。null は、使えない */
-  private readonly changed: (link: Link | null) => void;
+  /** 使う相手が変わった */
+  private readonly changed: (use: Use) => void;
+  /** アプリが貸す AI のモデル。貸していなければ null */
+  private lender: string | null = null;
+  /** つないだ相手に、途中で断られた。外すまでは、断りなくアプリの AI へ曲を送らない */
+  private dropped = false;
   private link: Kept | null = load();
   /** いま欄で選んでいる相手。変わったときに、前のものと比べる */
   private place = '';
@@ -54,6 +62,14 @@ export class Connect {
 
   private readonly head = el('button', '', el('b', '', 'AI'));
   private readonly state = el('span');
+  private readonly why = el('button');
+  private readonly note = el(
+    'span',
+    '',
+    'When you ask for takes, the tune and the files it imports are sent to Cloudflare',
+  );
+  /** アプリの AI に頼むと、曲がどこへ行くか。印にマウスか焦点を合わせると読める */
+  private readonly about = el('div', 'about', this.why, this.note);
   private readonly service = el('button', 'choice');
   private readonly base = el('input');
   private readonly key = el('input');
@@ -80,12 +96,17 @@ export class Connect {
     this.told,
   );
 
-  constructor(box: HTMLElement, changed: (link: Link | null) => void) {
+  constructor(box: HTMLElement, changed: (use: Use) => void) {
     this.changed = changed;
     this.head.insertAdjacentHTML('afterbegin', ICONS.spark);
     this.head.append(this.state);
     this.head.type = this.off.type = 'button';
     this.head.onclick = () => this.unfold(!!this.form.hidden);
+    this.why.innerHTML = ICONS.ask;
+    Object.assign(this.why, { type: 'button', ariaLabel: 'About the free AI' });
+    this.why.setAttribute('aria-describedby', 'ai-note');
+    Object.assign(this.note, { id: 'ai-note', role: 'tooltip' });
+    this.note.dataset.say = this.note.textContent;
     Object.assign(this.service, { type: 'button', ariaLabel: 'Service' });
     this.services.offer(Object.entries(SERVICES).map(([id, { name }]) => ({ id, label: name, kids: [] })));
     Object.assign(this.key, { type: 'password', autocomplete: 'off' });
@@ -111,7 +132,7 @@ export class Connect {
     this.off.onclick = () => this.forget();
     this.fill();
     this.unfold(false);
-    box.append(this.head, this.form);
+    box.append(this.head, this.about, this.form);
     this.publish();
   }
 
@@ -121,9 +142,17 @@ export class Connect {
     this.unfold(true);
     (this.link ? this.key : this.service).focus();
   }
+  /** アプリが AI を貸すと分かった。自分でつないだものがあれば、そちらを使い続ける */
+  lend(model: string | null): void {
+    this.lender = model;
+    if (!model || this.link?.on) return;
+    this.publish();
+    if (!this.trying) this.hint();
+  }
   /** 使っている途中で、キーが通らなくなった。書いたものは残す */
   lost(): void {
     if (!this.link) return;
+    this.dropped = true;
     this.link = { ...this.link, on: false };
     if (!this.link.key) store(this.link); // キーの要る相手は、もともと、つながっていないことにしてある
     this.publish();
@@ -182,6 +211,7 @@ export class Connect {
   private hint(): void {
     const stray = strayOf(this.written);
     if (stray) return this.tell(stray.message, 'bad');
+    if (this.using === 'lent') return this.tell(''); // 曲の送り先は、印の説明に書いてある
     this.tell(
       'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose',
     );
@@ -235,6 +265,7 @@ export class Connect {
     try {
       await probe(l, AbortSignal.any([ctl.signal, AbortSignal.timeout(SLOW)]));
       if (ctl.signal.aborted) return;
+      this.dropped = false;
       this.link = { ...l, on: true };
       store(this.link);
       this.publish();
@@ -267,14 +298,15 @@ export class Connect {
     this.halt();
     this.listing.abort();
     this.link = link;
+    this.dropped = false;
     this.nest.offer([]);
     this.fill();
     if (!this.form.hidden) void this.list();
     this.publish();
   }
-  /** このタブで使っているか、キーを預かっているか */
+  /** このタブで使っているか、キーを預かっているか、断られたまま外していないか */
   private get held(): boolean {
-    return !!this.link && (this.link.on || !!this.link.key);
+    return !!this.link && (this.link.on || !!this.link.key || this.dropped);
   }
   /** ほかのタブが、保存してあるものを変えた */
   private follow(): void {
@@ -282,14 +314,21 @@ export class Connect {
     // このタブで使っている間は、ほかのタブのつなぎ先に合わせない。外されたときだけは、使い続けない
     if (now ? now.on && !this.held : this.held) this.take(now);
   }
+  private get using(): Use {
+    if (this.link?.on) return this.link;
+    return this.lender && !this.dropped ? 'lent' : null;
+  }
   private publish(): void {
-    const { link } = this;
+    const { link, lender, using } = this;
     this.off.hidden = !this.held;
     const text = link?.on
       ? `${SERVICES[link.service].name}: ${link.model}`
-      : 'Off. Connect with your own API key and model to get takes';
+      : using === 'lent'
+        ? `Cloudflare: ${lender}`
+        : 'Off. Connect with your own API key and model to get takes';
     this.state.dataset.say = text;
     this.state.textContent = tr(text);
-    this.changed(link?.on ? link : null);
+    this.about.hidden = using !== 'lent';
+    this.changed(using);
   }
 }

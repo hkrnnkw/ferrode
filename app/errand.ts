@@ -3,6 +3,14 @@
 import { type Checked, type Order, type Take, TAKES, prompt, readTakes } from './ask.ts';
 import { type Sample, faultOf } from './service.ts';
 
+/** 頼みを渡して、答えの文字を受け取る口。文面は、受け取った側が組み立てる */
+export type Ask = (order: Order, options: Parameters<Sample>[1]) => ReturnType<Sample>;
+/** 文面を受け取る AI を、頼みを渡せる口にする */
+export const asking =
+  (sample: Sample): Ask =>
+  (order, options) =>
+    sample(prompt(order), options);
+
 /** 終わり方。lost は、もう頼めない */
 export type Outcome = { kind: 'done' } | { kind: 'lost' | 'failed'; why: string };
 
@@ -28,7 +36,7 @@ export class Errand {
   }
 
   /** 頼んで、終わるまで待つ。途中で止めたら null */
-  async run(sample: Sample, order: Order, { check, full, place }: Hands): Promise<Outcome | null> {
+  async run(ask: Ask, order: Order, { check, full, place }: Hands): Promise<Outcome | null> {
     /** もう調べた案の数だけ並ぶ */
     const read: unknown[] = [];
     /** 案を置く仕事。前のものが終わってから次を始める */
@@ -46,7 +54,7 @@ export class Errand {
       }
     };
     try {
-      const { text } = await sample(prompt(order), {
+      const { text } = await ask(order, {
         signal: this.ctl.signal,
         onText: ({ text }) => take(text, false),
       });

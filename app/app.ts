@@ -19,7 +19,10 @@ import { EXAMPLES } from '../examples/index.ts';
 import { lineOf, placeTake } from './ask.ts';
 import { Alarm } from './alarm.ts';
 import { Audition } from './audition.ts';
+import { hosted } from './claude.ts';
 import { Connect } from './connect.ts';
+import { asking } from './errand.ts';
+import { lent, offered } from './lent.ts';
 import { sampler } from './service.ts';
 import { Chop, readChop, editChop } from './chop.ts';
 import { Diagnosis } from './diagnosis.ts';
@@ -420,12 +423,14 @@ function askHere(): void {
 }
 
 const connect = new Connect($('ai'), link => {
-  magnet.lend(link && sampler(link));
+  magnet.lend(link === 'lent' ? lent : link && asking(sampler(link)));
   document.body.classList.toggle('ai', !!link);
   $('to-magnet').title = link
     ? 'Pull the sound toward takes from the AI (Ctrl+K)'
     : 'Pull the disc to change the sound';
 });
+// 手元のサーバーは貸さない
+if (hosted()) void offered().then(model => connect.lend(model));
 
 /* ---------- ボタンとキー ---------- */
 

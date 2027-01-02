@@ -17,7 +17,7 @@ export interface Link {
 }
 
 /** 話し方の違い。ほとんどは OpenAI と同じ形(chat)で話せる */
-type Wire = 'chat' | 'anthropic';
+export type Wire = 'chat' | 'anthropic';
 /** open は、モデルの一覧をキーなしで見られるところ */
 export const SERVICES: Record<string, { name: string; base: string; wire: Wire; open?: true }> = {
   anthropic: { name: 'Anthropic', base: 'https://api.anthropic.com/v1', wire: 'anthropic' },
@@ -27,7 +27,8 @@ export const SERVICES: Record<string, { name: string; base: string; wire: Wire; 
   other: { name: 'Other', base: '', wire: 'chat', open: true },
 };
 
-/** rejected はキーが通らない、refused はキーのほかの理由で断られた、cut は答えの途中で通信が切れた、long は答えが長さの上限に達した */
+/** rejected はキーが通らない、refused はキーのほかの理由で断られた、cut は答えの途中で通信が切れた、long は答えが長さの上限に達した。
+ * spent・yours・big は、アプリが貸す AI(lent.ts)だけのもの */
 type Code =
   | 'rejected'
   | 'refused'
@@ -40,6 +41,9 @@ type Code =
   | 'address'
   | 'declined'
   | 'cut'
+  | 'spent'
+  | 'yours'
+  | 'big'
   | 'failed';
 const STATUS: Record<number, Code | undefined> = {
   401: 'rejected',
@@ -49,6 +53,7 @@ const STATUS: Record<number, Code | undefined> = {
   429: 'busy',
   529: 'busy',
 };
+const USED_UP = 'No free takes left today. Connect your own API key to go on';
 const WHY: Record<Code, string> = {
   rejected: 'The API key was not accepted',
   unpaid: 'The account of this API key has a payment problem',
@@ -61,6 +66,9 @@ const WHY: Record<Code, string> = {
   address: 'The address must start with https://, or be on this computer',
   declined: 'The AI declined to answer. Try again',
   cut: 'The answer was cut off. Try again',
+  spent: USED_UP,
+  yours: USED_UP,
+  big: 'The tune is too long for the free AI. Connect your own API key to go on',
   failed: 'The AI could not finish. Try again',
 };
 /** しくじり。message は、画面に出せる言葉 */
@@ -187,6 +195,8 @@ interface Said {
   delta?: { text?: string; stop_reason?: string | null };
   choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
   error?: { type?: string; code?: unknown } | null;
+  /** Workers AI だけの形。数字だけの文字は、数で届くことがある */
+  response?: string | number | null;
 }
 function pieceOf(data: string, wire: Wire): Piece {
   if (data === '[DONE]') return { text: '', end: true };
@@ -200,10 +210,36 @@ function pieceOf(data: string, wire: Wire): Piece {
     if (d.delta?.stop_reason === 'max_tokens') throw new Fault('long');
     return { text: d.delta?.text ?? '', end: d.type === 'message_stop' };
   }
+  if (!d.choices && d.response != null) return { text: String(d.response), end: false };
   const c = d.choices?.[0];
   if (c?.finish_reason === 'content_filter') throw new Fault('declined');
   if (c?.finish_reason === 'length') throw new Fault('long');
   return { text: c?.delta?.content ?? '', end: !!c?.finish_reason };
+}
+
+/** 流れてくる答えの、届いた分の文字を順に渡す */
+export async function* read(r: Response, wire: Wire): AsyncGenerator<string> {
+  if (!r.body) throw new Fault('failed');
+  for await (const data of events(r.body)) {
+    if (!data) continue;
+    const { text, end } = pieceOf(data, wire);
+    yield text;
+    if (end) return;
+  }
+  throw new Fault('cut');
+}
+/** 届くたびに、それまでの全部を知らせる */
+export async function gather(
+  parts: AsyncIterable<string>,
+  onText: (so: { text: string }) => void,
+): Promise<{ text: string }> {
+  const got: string[] = [];
+  for await (const t of parts) {
+    if (!t) continue;
+    got.push(t);
+    onText({ text: got.join('') });
+  }
+  return { text: got.join('') };
 }
 
 /** 頼んで、答えが届くたびに、その分の文字を渡す。most は答えの長さの上限で、Anthropic だけで効く */
@@ -221,27 +257,13 @@ async function* answer(l: Link, prompt: string, signal: AbortSignal, most = 16_0
     }),
     signal,
   });
-  if (!r.body) throw new Fault('failed');
-  for await (const data of events(r.body)) {
-    if (!data) continue;
-    const { text, end } = pieceOf(data, wire);
-    yield text;
-    if (end) return;
-  }
-  throw new Fault('cut');
+  yield* read(r, wire);
 }
 
 export const sampler =
   (l: Link): Sample =>
-  async (prompt, { signal, onText }) => {
-    const got: string[] = [];
-    for await (const t of answer(l, prompt, signal)) {
-      if (!t) continue;
-      got.push(t);
-      onText({ text: got.join('') });
-    }
-    return { text: got.join('') };
-  };
+  (prompt, { signal, onText }) =>
+    gather(answer(l, prompt, signal), onText);
 
 /** キーとモデルが本当に使えるか、短い頼みを一つ送って確かめる。本文が届き始めたら、そこでやめる */
 export async function probe(l: Link, signal: AbortSignal): Promise<void> {

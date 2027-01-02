@@ -684,6 +684,13 @@ export const JA: Record<string, string> = {
     'AI が混み合っているか、使用量の上限に達しています。時間をおいて試してください',
   'Off. Connect with your own API key and model to get takes':
     '未設定。自分の API キーとモデルをつなぐと、AI に案を頼めます',
+  'About the free AI': '無料の AI について',
+  'When you ask for takes, the tune and the files it imports are sent to Cloudflare':
+    '案を頼むと、曲と、取り込んでいるファイルの文字を Cloudflare に送ります',
+  'No free takes left today. Connect your own API key to go on':
+    '今日の無料分は終わりです。続けるには、自分の API キーをつないでください',
+  'The tune is too long for the free AI. Connect your own API key to go on':
+    '無料の AI には長すぎる曲です。続けるには、自分の API キーをつないでください',
   'Connect with your own API key and model first': '先に、自分の API キーとモデルをつないでください',
   'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose':
     'キーを覚えているのは、このタブを閉じるか読み込み直すまでです。キーと曲の文字を送る先は、ここで選んだサービスだけです',
