@@ -53,6 +53,7 @@ const STATUS: Record<number, Code | undefined> = {
   429: 'busy',
   529: 'busy',
 };
+const USED_UP = 'No free takes left today. Connect your own API key to go on';
 const WHY: Record<Code, string> = {
   rejected: 'The API key was not accepted',
   unpaid: 'The account of this API key has a payment problem',
@@ -65,11 +66,9 @@ const WHY: Record<Code, string> = {
   address: 'The address must start with https://, or be on this computer',
   declined: 'The AI declined to answer. Try again',
   cut: 'The answer was cut off. Try again',
-  spent:
-    "Today's free AI is used up. It comes back at 00:00 UTC. To keep going, connect your own API key from AI in the menu",
-  yours:
-    'You have used all your free takes for today. They come back at 00:00 UTC. To keep going, connect your own API key from AI in the menu',
-  big: 'The tune is too long for the free AI. To get takes, connect your own API key from AI in the menu',
+  spent: USED_UP,
+  yours: USED_UP,
+  big: 'The tune is too long for the free AI. Connect your own API key to go on',
   failed: 'The AI could not finish. Try again',
 };
 /** しくじり。message は、画面に出せる言葉 */

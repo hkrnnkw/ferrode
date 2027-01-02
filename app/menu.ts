@@ -11,7 +11,7 @@ import type { Kept } from './files.ts';
 import { type Icon, ICONS } from './icons.ts';
 import { buildLook } from './look.ts';
 import { buildReference } from './reference.ts';
-import { buildLang, tr } from './say.ts';
+import { buildLang } from './say.ts';
 
 interface Hooks {
   /** WAV にする曲。誤りがあれば、それを知らせて null */
@@ -108,11 +108,6 @@ export class Menu {
     void borrow(window.claude.use('downloads')).then(d => {
       this.downloads = d;
       document.body.classList.toggle('no-save', !d);
-      if (!d) return;
-      const s = $('wav').querySelector('span');
-      if (!s) return;
-      s.dataset.say = `${s.dataset.say || s.textContent}. Comes in a ZIP`;
-      s.textContent = tr(s.dataset.say);
     });
   }
   private async saveWav(): Promise<void> {
@@ -131,7 +126,7 @@ export class Menu {
   private async openZip(zip: Blob): Promise<void> {
     try {
       const { main, files, skipped } = await unbundle(new Uint8Array(await zip.arrayBuffer()));
-      const done = main === null ? 'Files added' : 'Files opened. Ctrl+Z brings back the previous main';
+      const done = main === null ? 'Files added' : 'Files opened';
       const left = `Left out, because the names cannot be used: ${skipped.join(', ')}`;
       this.hooks.bringIn(main, Object.fromEntries(files), skipped.length ? [done, left] : [done]);
     } catch (e) {

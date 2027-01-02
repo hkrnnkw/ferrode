@@ -132,7 +132,6 @@ export class Connect {
     this.lender = model;
     if (!model || this.link?.on) return;
     this.publish();
-    if (!this.trying) this.hint();
   }
   /** 使っている途中で、キーが通らなくなった。書いたものは残す */
   lost(): void {
@@ -191,17 +190,11 @@ export class Connect {
     this.told.dataset.say = text;
     this.told.textContent = tr(text);
   }
-  /** いつもの説明。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
+  /** 前の知らせを消す。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
   private hint(): void {
     const stray = strayOf(this.written);
     if (stray) return this.tell(stray.message, 'bad');
-    if (this.lender)
-      return this.tell(
-        'With your own API key, the daily limit of the free AI does not apply. The key stays only until you close or reload this tab, and is sent only to the service you choose',
-      );
-    this.tell(
-      'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose',
-    );
+    this.tell('');
   }
 
   /** モデルの候補を並べる。候補が出る前でも、出なくても、名前はいつでも書ける */
@@ -228,7 +221,7 @@ export class Connect {
       // 一覧を出さないサーバーもある。もう書いてあれば、候補は要らない
       if (l.service === 'other' || this.written.model) return;
       const { code, message } = faultOf(e);
-      this.tell(code === 'rejected' ? message : 'Could not get the list. You can still type a name', 'bad');
+      this.tell(code === 'rejected' ? message : 'Could not get the list', 'bad');
     }
   }
 
@@ -302,11 +295,7 @@ export class Connect {
   private publish(): void {
     const { link, lender } = this;
     this.off.hidden = !this.held;
-    const text = link?.on
-      ? `${SERVICES[link.service].name}: ${link.model}`
-      : lender
-        ? `Free AI: ${lender}. When you ask for takes, the tune is sent to Cloudflare`
-        : 'Off. Connect with your own API key and model to get takes';
+    const text = link?.on ? `${SERVICES[link.service].name}: ${link.model}` : lender ? `Cloudflare: ${lender}` : 'Off';
     this.state.dataset.say = text;
     this.state.textContent = tr(text);
     this.changed(link?.on ? link : lender ? 'lent' : null);
