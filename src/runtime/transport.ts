@@ -7,7 +7,7 @@
 import { type Fraction, F, min } from '../core/fraction.ts';
 import type { Loc } from '../core/pattern.ts';
 import type { Def, EngineEvent } from '../dsp/protocol.ts';
-import type { Program } from '../lang/program.ts';
+import type { OnFull, Program } from '../lang/program.ts';
 
 /** 繰り返す小節 [始め, 終わり) */
 export type Loop = [from: number, to: number];
@@ -45,6 +45,7 @@ export class Transport {
   cursor: Fraction;
   /** エンジンへ送った音色の id */
   private sent: Set<string>;
+  onFull: OnFull | null = null;
 
   /** loop は繰り返す小節 [始め, 終わり)。null なら先へ進み続ける */
   constructor(program: Program, sampleRate: number, startSec = 0, loop: Loop | null = null) {
@@ -162,7 +163,7 @@ export class Transport {
         if (!this.cursor.lt(to)) break;
         const end = loop ? min(to, at(F(loop[1]))) : to;
         const stop = m.add(end.sub(this.cursor));
-        for (const ev of program.events(m, stop)) {
+        for (const ev of program.events(m, stop, { onFull: this.onFull })) {
           if (!this.sent.has(ev.synth.id)) {
             this.sent.add(ev.synth.id);
             msg.defs.push(ev.synth);

@@ -27,6 +27,8 @@ export const test = base.extend<{ open: Open }>({
       pages.push(p);
       p.on('pageerror', e => errors.push(e.stack ?? e.message));
       p.on('console', m => {
+        // bin/headers.ts の見出しに止められたもの。手元と公開先で同じ見出しなので、公開した後も動かない
+        if (/Content Security Policy/.test(m.text())) errors.push(m.text());
         if (['warning', 'error'].includes(m.type()) && !/GPU stall|fonts|ERR_/.test(m.text()))
           note('console', m.text().slice(0, 300));
       });

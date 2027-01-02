@@ -3,7 +3,7 @@
 import { Engine } from '../dsp/engine.ts';
 import { BLOCK } from '../dsp/synth.ts';
 import type { OnBroken } from '../dsp/protocol.ts';
-import type { Program } from '../lang/program.ts';
+import type { OnFull, Program } from '../lang/program.ts';
 import { Transport } from './transport.ts';
 
 export interface Stereo {
@@ -16,6 +16,7 @@ interface Options {
   /** 曲の後に残す秒数。省くと、余韻が消えるまで(2〜12 秒)待つ */
   tail?: number | null;
   onBroken?: OnBroken | null;
+  onFull?: OnFull | null;
 }
 
 const LONGEST = 12; // 余韻を待つ秒数の上限
@@ -25,11 +26,12 @@ const LONGEST = 12; // 余韻を待つ秒数の上限
  */
 export function* renderSteps(
   program: Program,
-  { bars, sampleRate = 48000, tail = null, onBroken = null }: Options,
+  { bars, sampleRate = 48000, tail = null, onBroken = null, onFull = null }: Options,
 ): Generator<number, Stereo, void> {
   const engine = new Engine(sampleRate);
   const transport = new Transport(program, sampleRate);
   engine.onBroken = onBroken;
+  transport.onFull = onFull;
   const body = bars * program.barSec;
   const least = Math.ceil((body + (tail ?? 2)) * sampleRate);
   const total = tail === null ? Math.ceil((body + LONGEST) * sampleRate) : least;

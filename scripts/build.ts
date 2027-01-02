@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { headersOf } from '../bin/headers.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -23,6 +24,9 @@ for (const css of files.filter(f => f.endsWith('.css')))
     files.push(join(dirname(css), url));
 const lost = files.filter(f => !existsSync(join(dist, f)));
 if (lost.length) throw new Error(`dist/ is missing ${lost.join(', ')}`);
+// Cloudflare Pages は、ここに書いた見出しをどのファイルにも付ける
+const headers = Object.entries(headersOf(page)).map(([k, v]) => `  ${k}: ${v}\n`);
+await writeFile(join(dist, '_headers'), `/*\n${headers.join('')}`);
 const version = (process.env.VERSION ?? '').replace(/^([0-9a-f]{7})[0-9a-f]{33}$/, '$1');
 if (version) {
   // タグには HTML で意味を持つ字も使える

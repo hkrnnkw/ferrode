@@ -3,7 +3,7 @@
 
 import type { Fraction } from '../src/core/fraction.ts';
 import type { OnBroken } from '../src/dsp/protocol.ts';
-import type { Program } from '../src/lang/program.ts';
+import type { OnFull, Program } from '../src/lang/program.ts';
 import { type Loop, type Shown, Transport } from '../src/runtime/transport.ts';
 import { type Audio, openAudio } from '../src/runtime/audio.ts';
 
@@ -20,6 +20,8 @@ interface Hooks {
   hurry: () => boolean;
   /** 発散した音を止めたとき */
   onBroken: OnBroken;
+  /** 音が多すぎて、鳴らさない小節に来たとき */
+  onFull: OnFull;
   /** 演奏の途中で、音声エンジンが例外で止まったとき。演奏はもう止めてある */
   onDead: () => void;
 }
@@ -76,6 +78,7 @@ export class Player {
   start(program: Program, loop: Loop | null): void {
     const { ctx } = this.out;
     this.transport = new Transport(program, ctx.sampleRate, ctx.currentTime + 0.12, loop);
+    this.transport.onFull = this.hooks.onFull;
     this.pump();
     this.timer = window.setInterval(() => this.pump(), 25);
   }

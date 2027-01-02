@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { bundle, unbundle } from '../app/bundle.ts';
+import { LETTERS } from '../src/lang/parser.ts';
 import { type Bytes, unzip, zip } from '../src/runtime/zip.ts';
 
 const join = (parts: Uint8Array[]): Bytes => new Uint8Array(Buffer.concat(parts));
@@ -90,10 +91,40 @@ test('ほかの道具で包み直した ZIP も開く', async () => {
   assert.equal(squeezed.main, new TextDecoder().decode(text));
 });
 
+test('広げると大きくなりすぎる ZIP は、途中でやめる', async () => {
+  const name = new TextEncoder().encode('main.ferrode').length;
+  /** 中身が body の main.ferrode を、count 個入れた圧縮 ZIP */
+  const squeeze = (body: Buffer, count = 1) => {
+    const small = new Uint8Array(deflateRawSync(body));
+    const made = zip(Array.from({ length: count }, () => ['main.ferrode', small]));
+    const view = (b: Uint8Array) => new DataView(b.buffer);
+    const sum = crc32(body);
+    for (let i = 0; i < count; i++) {
+      view(made[i * 3]).setUint16(8, 8, true);
+      view(made[i * 3]).setUint32(14, sum, true);
+      view(made[count * 3 + i * 2]).setUint16(10, 8, true);
+      view(made[count * 3 + i * 2]).setUint32(16, sum, true);
+    }
+    return join(made);
+  };
+  assert.equal(name, 12);
+  const all = () => true;
+  assert.equal((await unzip(squeeze(Buffer.alloc(1 << 20, 32)), all))[0][1].length, 1 << 20);
+  await assert.rejects(unzip(squeeze(Buffer.alloc(64 << 20, 32)), all), /too much in the ZIP/);
+  // 一つずつは小さくても、合わせて大きければやめる
+  await assert.rejects(unzip(squeeze(Buffer.alloc(3 << 20, 32), 8), all), /too much in the ZIP/);
+  await assert.rejects(unzip(squeeze(Buffer.from('a: 0'), 3000), all), /too much in the ZIP/);
+});
+
 test('読めない ZIP は、理由を伝える', async () => {
   await assert.rejects(unbundle(new Uint8Array(5)), /not a ZIP/);
   await assert.rejects(unbundle(new Uint8Array(100)), /not a ZIP/);
   await assert.rejects(unbundle(pack({ 'a.txt': 'x' })), /no \.ferrode files/);
+  for (const name of ['main', 'synths/a']) {
+    const files = (n: number) => pack({ 'main.ferrode': 'a: 0', [`${name}.ferrode`]: '#'.repeat(n) });
+    await unbundle(files(LETTERS));
+    await assert.rejects(unbundle(files(LETTERS + 1)), /too much in the ZIP/);
+  }
   const broken = pack({ 'main.ferrode': 'a: 0' });
   broken[30 + 'main.ferrode'.length] ^= 1;
   await assert.rejects(unbundle(broken), /damaged/);

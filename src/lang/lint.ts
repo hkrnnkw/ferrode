@@ -4,6 +4,7 @@
 import { F } from '../core/fraction.ts';
 import type { Def, Expr } from '../dsp/protocol.ts';
 import type { Compiled } from './compile.ts';
+import { Pool, weigh } from './load.ts';
 import { type Module, PARAMS } from './modules.ts';
 import { STAGES } from './parser.ts';
 import type { Program, Track } from './program.ts';
@@ -185,13 +186,14 @@ function lintImports(statements: Statement[], warn: Warn, used: Set<string>): vo
   for (const st of statements)
     if (st.type === 'import' && st.gives?.length) {
       const live = (g: Given) => used.has(`${g.kind} ${g.name}`) && !own.has(`${g.kind} ${g.name}`);
+      const given = Map.groupBy(st.gives, g => g.name);
       if (!st.gives.some(live)) {
         warn(`Nothing from ${st.path} is used in this file`, st.from, st.pathTo);
         continue;
       }
       if (st.names)
         for (const n of st.names) {
-          const mine = st.gives.filter(g => g.name === n.v);
+          const mine = given.get(n.v) ?? [];
           if (!mine.some(live))
             warn(
               mine.some(g => own.has(`${g.kind} ${g.name}`))
@@ -253,7 +255,8 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
   const tracks = of('track').filter(t => pg.tracks.get(t.name)?.stale === false);
   const used = new Set<string>();
 
-  for (const st of tracks) lintTrack(st, pg, warn, used);
+  const pool = new Pool(tracks.length);
+  for (const st of tracks) pool.run(() => lintTrack(st, pg, warn, used));
 
   lintTwice(statements, warn);
   lintDefs(statements, warn, used);
@@ -295,11 +298,9 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
           st.from,
           st.from + st.key.length,
         );
+    const fed = new Set([...pg.tracks.values()].flatMap(({ route: { to, sends } }) => [to, ...sends].map(l => l?.to)));
     for (const st of tracks)
-      if (
-        pg.tracks.get(st.name)?.bus &&
-        ![...pg.tracks.values()].some(t => t.route.to?.to === st.name || t.route.sends.some(s => s.to === st.name))
-      )
+      if (pg.tracks.get(st.name)?.bus && !fed.has(st.name))
         warn(
           `Nothing is sent to this bus. Add | send ${st.name} 0.3 to a track`,
           st.nameFrom,
@@ -469,13 +470,13 @@ const chance = (n: Node): boolean =>
   (n.k === 'seq' && n.items.some(i => chance(i.node))) ||
   (n.k === 'stack' && n.items.some(chance));
 /** 一度も鳴らないトラック */
-function lintSilent(st: TrackSt, all: Nested[], { pattern }: Track, warn: Warn): void {
+function lintSilent(st: TrackSt, all: Nested[], track: Track, warn: Warn): void {
   const nameTo = st.nameFrom + st.name.length;
   if (all.some(([s]) => pointless(s)?.silent)) return; // もう知らせた
   if (!leaves(st.head).length)
     return warn('No pattern, so nothing plays. Write x..x or 0 2 4 after the ":"', st.nameFrom, nameTo);
   if (chance(st.head) || all.some(([s]) => s.name === 'prob')) return; // たまにしか鳴らないのは意図どおり
-  for (let c = 0; c < BARS; c++) if (pattern.onsets(F(c), F(c + 1)).length) return;
+  for (let c = 0; c < BARS; c++) if (weigh(track, F(c)).notes) return;
   warn(`Never plays once in ${BARS} bars`, st.nameFrom, nameTo);
 }
 

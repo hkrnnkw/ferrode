@@ -1,3 +1,6 @@
+/** 音が多すぎるか、動く値が細かすぎて、小節を休みにしたときの知らせ */
+export const fullNotice = (track: string): string =>
+  `${track} has bars with too many notes or values to play, so it is silent there`;
 /** エンジンが発散した音や fx を止めたときの知らせ */
 export const brokenNotice = (track: string, fx?: string): string =>
   fx

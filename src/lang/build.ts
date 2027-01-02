@@ -4,6 +4,7 @@ import type { Def } from '../dsp/protocol.ts';
 import type { Scale } from './scales.ts';
 import type { At, Node, Seq, Signal, Spot, Word } from './syntax.ts';
 import type { Fraction } from '../core/fraction.ts';
+import { meter } from '../core/meter.ts';
 import * as P from '../core/pattern.ts';
 import { LangError, suggest } from './parser.ts';
 
@@ -85,6 +86,7 @@ function drift(t: number, seed: number): number {
 }
 
 export function build<M extends Mode>(node: Node, mode: M, cx: BuildCx): P.Pattern<Value<M>> {
+  meter.spend();
   /** 音の並びなら tone を、数の並びやリズムなら n を置く */
   const put = (tone: Tone, n: number, at: At) => P.pure((mode === 'head' ? tone : n) as Value<M>, [at.from, at.to]);
   const go = (n: Node) => build(n, mode, cx);
@@ -135,6 +137,9 @@ export function build<M extends Mode>(node: Node, mode: M, cx: BuildCx): P.Patte
     case 'euclid': {
       const p = go(node.node);
       const args = node.args.map(num);
+      const steps = node.args[1];
+      if (steps.k === 'num' && steps.v > P.LONGEST)
+        throw new LangError(`(hits, steps) goes up to ${P.LONGEST} steps`, steps.from, steps.to);
       return P.perCycle(args, (k, n, r = 0) => P.seq(P.euclid(k, n, r).map(on => [on ? p : P.silence, 1])));
     }
   }

@@ -22,6 +22,7 @@ concurrency:
   # stg と prod は、公開の途中で止めない
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# アクションは、後から中身を差し替えられるタグではなく、コミットで決める。新しい版は Dependabot が知らせる
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -32,12 +33,12 @@ jobs:
         # package.json の engines でいちばん古いものから、いまの LTS まで
         node: ['22.18', 24, 26]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # 版は package.json の packageManager で決まる
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -51,7 +52,7 @@ jobs:
         env:
           VERSION: ${{ github.event.release.tag_name || github.event.pull_request.head.sha || github.sha }}
       # 公開するのは、ここで組み立てたもの
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ matrix.node == 24 }}
         with:
           name: site
@@ -63,12 +64,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       # 版は package.json の packageManager で決まる
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -78,7 +79,7 @@ jobs:
       - run: lscpu | grep 'Model name'
       - run: pnpm check:ui
       # 失敗したときは、画像と操作の記録を見られるように残す
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
           name: playwright-report
@@ -125,14 +126,20 @@ jobs:
           -f context="$STAGE" -f state=pending -f target_url="$RUN" -f description='Publishing'
         env:
           GH_TOKEN: ${{ github.token }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: site
           path: dist
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
+      # 入れるときは鍵を渡さず、依存が持ち込むスクリプトも動かさない。
+      # 依存も、pnpm-workspace.yaml と同じく、出て 14 日たったものだけを使う
+      - run: |
+          npm_config_before=$(date -u -d '14 days ago' +%FT%TZ)
+          export npm_config_before
+          npm install --prefix "$RUNNER_TEMP/wrangler" --ignore-scripts --no-audit --no-fund wrangler@4.176.0
       - id: deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -143,10 +150,7 @@ jobs:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.jsonl
           WRANGLER_SEND_METRICS: 'false'
         run: |
-          # 鍵を持つ所で動くので、依存も pnpm-workspace.yaml と同じく、出て 14 日たったものだけを使う
-          npm_config_before=$(date -u -d '14 days ago' +%FT%TZ)
-          export npm_config_before
-          wrangler() { npx --yes wrangler@4.176.0 "$@"; }
+          wrangler() { "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" "$@"; }
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT"
           found=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")
           # 置き場所がなければ、初めに一度だけ作る

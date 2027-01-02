@@ -36,14 +36,29 @@ export interface Content {
 /** 定義の一覧。説明は定義のすぐ上の注釈から取る */
 function glossary(src: string, statements: Statement[], own: boolean, file: string | null = null): Words {
   const out: Words = { synth: new Map(), fn: new Map(), fx: new Map() };
+  const lines = src.split('\n');
+  /** 各行の頭の位置 */
+  const heads = [0];
+  for (const l of lines) heads.push(heads[heads.length - 1] + l.length + 1);
+  /** 位置 at のある行の番号(0 から) */
+  const rowOf = (at: number, lo = 0, hi = lines.length): number => {
+    if (hi - lo <= 1) return lo;
+    const mid = (lo + hi) >> 1;
+    return heads[mid] <= at ? rowOf(at, mid, hi) : rowOf(at, lo, mid);
+  };
+  /** row のすぐ上に続く注釈の、初めの行 */
+  const topOf = (row: number): number => {
+    for (let i = row; i > 0; i--) if (!/^\s*#/.test(lines[i - 1])) return i;
+    return 0;
+  };
   for (const st of statements)
     if (st.type === 'synth' || st.type === 'fn' || st.type === 'fx') {
-      const above = src.slice(0, st.from).split('\n').slice(0, -1);
-      const doc = above.slice(above.findLastIndex(l => !/^\s*#/.test(l)) + 1).map(l => l.replace(/^\s*#\s?/, ''));
+      const row = rowOf(st.from);
+      const doc = lines.slice(topOf(row), row).map(l => l.replace(/^\s*#\s?/, ''));
       out[st.type].set(st.name, {
         params: st.params,
         doc: doc.join(' ').trim(),
-        line: own ? src.slice(0, st.from).split('\n').length : 0,
+        line: own ? row + 1 : 0,
         file,
         from: st.nameFrom,
         to: st.nameTo,

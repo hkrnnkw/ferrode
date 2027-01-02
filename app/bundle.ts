@@ -1,7 +1,7 @@
 // ファイル一式を ZIP にする・ZIP から戻す。中は main.ferrode と、木と同じ並びの .ferrode なので、
 // 取り出せばそのまま bin/ferrode.ts でも鳴らせる。
 
-import { split } from '../src/lang/parser.ts';
+import { LETTERS, split } from '../src/lang/parser.ts';
 import { type Bytes, type Entry, unzip, zip } from '../src/runtime/zip.ts';
 import { type Kept, free, tidy } from './files.ts';
 
@@ -38,6 +38,8 @@ export async function unbundle(bytes: Bytes): Promise<Unbundled> {
     new TextDecoder().decode(data).replace(/\r\n?/g, '\n'),
   ]);
   if (!list.length) throw new Error('There are no .ferrode files in it');
+  // 長すぎるファイルは演奏できないうえ、文字の欄に出すだけで画面が固まる
+  if (list.some(([, text]) => text.length > LETTERS)) throw new Error('There is too much in the ZIP file to open it');
   // 外側のフォルダとみなすのは、曲の main があり、ほかもすべてその下にあるときだけ。synths/main は、ただの部品
   const wraps = (p: string) => list.every(([q]) => q.startsWith(p.slice(0, -'main'.length)));
   const top = list.find(([p, text]) => p === 'main' || (p.endsWith('/main') && wraps(p) && !isPart(text)))?.[0];

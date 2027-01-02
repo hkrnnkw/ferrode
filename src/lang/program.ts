@@ -1,11 +1,13 @@
 // 演奏できる曲。時間の範囲を渡すと、その間に鳴る音と、動く値を返す
 
-import { type Fraction, F } from '../core/fraction.ts';
+import { type Fraction, F, max, min, ONE } from '../core/fraction.ts';
+import { meter } from '../core/meter.ts';
 import * as P from '../core/pattern.ts';
 import type { ChannelSpec, Config, Curve, Def, DuckSpec } from '../dsp/protocol.ts';
 import type { Tone } from './build.ts';
+import { type Full, Pool, WHOLE, WORK, weigh } from './load.ts';
 import { type Own, type Scope, BUILTIN, Modules } from './modules.ts';
-import { TILT } from './route.ts';
+import { tiltAt } from './route.ts';
 import { type Scale, degreeToMidi, SCALES } from './scales.ts';
 import type { At } from './syntax.ts';
 
@@ -60,7 +62,23 @@ export interface Sounding {
 type Control = [track: string, slot: string, name: string | null, value: P.Amount];
 type Moving = [track: string, slot: string, name: string | null, value: P.Pattern<number>];
 
+/** 音が多すぎて鳴らせない所に来たときに、トラックの名前を渡す */
+export type OnFull = (track: string) => void;
+
 const CONTROL_GRID = 96; // 動く fx の値を調べる細かさ(1 小節あたり)
+
+/** 範囲 [b,e) を小節ごとに分ける。c はその小節の頭 */
+function barsIn(b: Fraction, e: Fraction): (P.Span & { c: Fraction })[] {
+  const out: (P.Span & { c: Fraction })[] = [];
+  for (let c = b.floor(); c.lt(e); c = c.add(ONE)) out.push({ c, b: max(b, c), e: min(c.add(ONE), e) });
+  return out;
+}
+/** 時刻の順に隙間なく並んだ spans の lo から hi の中で、時刻 t にあるもの */
+function during<T extends P.Span>(spans: T[], t: Fraction, lo = 0, hi = spans.length): T | undefined {
+  if (hi - lo <= 1) return spans[lo];
+  const mid = (lo + hi) >> 1;
+  return spans[mid].b.le(t) ? during(spans, t, mid, hi) : during(spans, t, lo, mid);
+}
 
 export class Program {
   tempo = 120;
@@ -84,6 +102,8 @@ export class Program {
   own: Own | null = null;
   anySolo = false;
   private moving?: Moving[];
+  /** 計算しきれなかった動く値。もう一度は試さない */
+  private frozen = new Set<Moving>();
 
   /** 1 小節の秒数 */
   get barSec(): number {
@@ -95,6 +115,7 @@ export class Program {
     const track = this.tracks.get(name);
     const copy: Program = Object.assign(new Program(), this);
     copy.moving = undefined;
+    copy.frozen = new Set();
     copy.song = null;
     copy.anySolo = false;
     copy.order = [name];
@@ -111,36 +132,78 @@ export class Program {
     return this.song ? (this.song.at(c)[0]?.v ?? '') : null;
   }
 
+  /** 消音も、ほかのトラックの solo もされていない */
+  private open(track: Track): boolean {
+    return !track.mute && (!this.anySolo || track.solo);
+  }
   audible(track: Track, c: Fraction): boolean {
-    if (track.mute || (this.anySolo && !track.solo)) return false;
     const s = this.sceneAt(c);
-    return s === null || (this.scenes.get(s)?.has(track.name) ?? false);
+    return this.open(track) && (s === null || (this.scenes.get(s)?.has(track.name) ?? false));
   }
 
-  /** 範囲 [b,e) で始まる音を、鳴らせる形で返す */
-  events(b: Fraction, e: Fraction, { all = false, curves = true } = {}): Sounding[] {
+  /** 範囲 [b,e) で始まる音を、鳴らせる形で返す。計算しきれない小節は、トラックごとに丸ごと休みにする */
+  events(
+    b: Fraction,
+    e: Fraction,
+    { all = false, curves = true, onFull = null }: { all?: boolean; curves?: boolean; onFull?: OnFull | null } = {},
+  ): Sounding[] {
     const out: Sounding[] = [];
+    const bars = barsIn(b, e).map(bar => ({
+      ...bar,
+      pool: new Pool(this.tracks.size),
+      scenes: this.song?.query(bar.c, bar.c.add(ONE)),
+    }));
     for (const tr of this.tracks.values()) {
-      for (const ev of tr.pattern.onsets(b, e)) {
-        const on = this.audible(tr, ev.w.b);
-        if (!on && !all) continue;
-        const x = this.finish(tr, ev, on, curves);
-        if (curves) this.lift(tr, x);
-        out.push(x);
+      const open = this.open(tr);
+      const cast = (s: P.Ev<string> | undefined) => !!s && !!this.scenes.get(s.v)?.has(tr.name);
+      for (const { b: from, e: to, c, pool, scenes } of bars) {
+        const heard = open && (!scenes || scenes.some(cast));
+        if (!heard && !all) continue; // 鳴らさないトラックに、量を使わない
+        const made = this.bar(tr, c, pool, from, to, ev => {
+          const on = heard && (!scenes || cast(during(scenes, ev.w.b)));
+          if (!on && !all) return null;
+          const x = this.finish(tr, ev, on, curves);
+          if (curves) this.lift(tr, x);
+          return x;
+        });
+        if (!made && heard) onFull?.(tr.name);
+        for (const x of made ?? []) out.push(x);
       }
     }
     return out;
   }
 
+  /** トラックの範囲 [b,e) で始まる音に f をかける。計算しきれない小節は、丸ごと休みにする */
+  starts<T>(tr: Track, b: Fraction, e: Fraction, f: (ev: P.Note<Tone>) => T): T[] {
+    return barsIn(b, e).flatMap(bar => this.bar(tr, bar.c, new Pool(1), bar.b, bar.e, f) ?? []);
+  }
+
+  /** 小節 c の中の範囲 [b,e) で始まる音に f をかける。f が null を返した音は除く。鳴らせない小節なら null */
+  private bar<T>(
+    tr: Track,
+    c: Fraction,
+    pool: Pool,
+    b: Fraction,
+    e: Fraction,
+    f: (ev: P.Note<Tone>) => T | null,
+  ): T[] | null {
+    // 鳴らすかどうかは小節全体で決める。範囲ごとに決めると、小節の途中で止まったり鳴ったりする
+    const full: (Full | null)[] = [];
+    pool.run(() => full.push(weigh(tr, c).full));
+    if (full[0] !== null) return null;
+    const made: T[] = [];
+    const ok = meter.within(WHOLE, () => {
+      for (const ev of tr.pattern.onsets(b, e)) {
+        const x = f(ev);
+        if (x !== null) made.push(x);
+      }
+    });
+    return ok ? made : null;
+  }
+
   /** tilt の明るい側では、音色の中のフィルターも一緒に開く。閉じたままだと、持ち上げる高い音がない */
   private lift(tr: Track, x: Sounding): void {
-    const up = tr.route.fx.reduce(
-      (a, f) =>
-        f.def === TILT
-          ? a + (typeof f.params.amount === 'number' ? f.params.amount : (f.params.amount.at(x.cycle)[0]?.v ?? 0))
-          : a,
-      0,
-    );
+    const up = tiltAt(tr.route, x.cycle);
     if (!(up > 0)) return;
     const k = 2 ** (Math.min(1, up) * 2.5);
     const own = x.synth.params.find(p => p.name === 'cut')?.value;
@@ -191,27 +254,41 @@ export class Program {
       .filter((c): c is Moving => typeof c[3] !== 'number'));
   }
 
-  /** 範囲 [b,e) で fx などの値が変わる時刻と値 */
+  /** 範囲 [b,e) で fx などの値が変わる時刻と値。計算しきれない値は、そこから動かさない */
   automation(
     b: Fraction,
     e: Fraction,
   ): { cycle: Fraction; track: string; slot: string; name: string | null; v: number }[] {
     const out: ReturnType<Program['automation']> = [];
-    if (!this.controls.length) return out;
-    for (let k = Math.ceil(b.valueOf() * CONTROL_GRID - 1e-9); k < e.valueOf() * CONTROL_GRID - 1e-9; k++) {
-      const c = F(k, CONTROL_GRID);
-      const was = F(k - 1, CONTROL_GRID);
-      for (const [track, slot, name, p] of this.controls) {
-        const v = p.at(c)[0]?.v;
-        if (v !== undefined && (k === 0 || v !== p.at(was)[0]?.v)) out.push({ cycle: c, track, slot, name, v });
-      }
+    const first = Math.ceil(b.valueOf() * CONTROL_GRID - 1e-9);
+    const end = e.valueOf() * CONTROL_GRID - 1e-9;
+    const pool = new Pool(this.controls.length);
+    for (const control of this.controls) {
+      const [track, slot, name, p] = control;
+      if (this.frozen.has(control)) continue;
+      pool.run(() => {
+        const ok = meter.within(WORK, () => {
+          for (let k = first; k < end; k++) {
+            const cycle = F(k, CONTROL_GRID);
+            const v = p.at(cycle)[0]?.v;
+            if (v !== undefined && (k === 0 || v !== p.at(F(k - 1, CONTROL_GRID))[0]?.v))
+              out.push({ cycle, track, slot, name, v });
+          }
+        });
+        if (!ok && !meter.dry) this.frozen.add(control); // 分け合う量が尽きただけなら、次にまた試す
+      });
     }
-    return out;
+    return out.sort((x, y) => x.cycle.valueOf() - y.cycle.valueOf());
   }
 
   /** 小節 c から始めるときの、エンジンの設定一式 */
   config(c = F(0)): Config {
-    const now = (v: P.Amount, d: number) => (typeof v === 'number' ? v : (v.at(c)[0]?.v ?? d));
+    const now = (v: P.Amount, d: number) => {
+      if (typeof v === 'number') return v;
+      const found: number[] = [];
+      meter.within(WORK, () => found.push(v.at(c)[0]?.v ?? d));
+      return found[0] ?? d;
+    };
     const channels = this.order
       .flatMap(n => this.tracks.get(n) ?? [])
       .map(({ name, route, mute, solo, bus }): ChannelSpec => ({

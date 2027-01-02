@@ -51,10 +51,11 @@ export class Diagnosis {
   check(all: boolean): void {
     const a = this.work.analysis;
     const caret = this.editor.area.selectionStart;
-    const line = (s: number) => this.editor.text.slice(0, s).split('\n').length;
+    const { text } = this.editor;
+    const line = { from: text.slice(0, caret).lastIndexOf('\n') + 1, to: `${text}\n`.indexOf('\n', caret) };
     const st = a.statements.find(s => s.from <= caret && caret <= s.to);
-    const here = line(caret);
-    const writing = (i: Issue) => line(i.from) === here || (st && st.from <= i.from && i.from <= st.to);
+    const within = (i: Issue, at: { from: number; to: number }) => at.from <= i.from && i.from <= at.to;
+    const writing = (i: Issue) => within(i, line) || (st && within(i, st));
     const errors = a.errors.filter(e => all || !writing(e));
     const warnings = a.warnings.filter(w => all || !writing(w));
     this.mark(errors, warnings);

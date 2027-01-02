@@ -46,6 +46,25 @@ export function loadFiles(): (Partial<Kept> & { main: string }) | null {
   return main ? { main } : null;
 }
 
+const OPENING = 'ferrode.opening';
+const FROZEN = 5000; // 印がこれより古ければ、固まったとみなす(ミリ秒)。新しければ、別のタブが開いている途中かもしれない
+/** 開いている途中だという印。曲を反映し終える前に固まると残るので、次に開いたときに分かる */
+export class Opening {
+  /** 前に開いたとき、固まったか */
+  readonly stuck: boolean;
+  private marked = true;
+  constructor(now = Date.now()) {
+    const was = recall(OPENING);
+    this.stuck = was !== null && !(Math.abs(now - Number(was)) < FROZEN);
+    if (!this.stuck) remember(OPENING, String(now));
+  }
+  /** 無事に反映し終えた */
+  done(): void {
+    if (this.marked) forget(OPENING);
+    this.marked = false;
+  }
+}
+
 /** 曲の中身。開いているタブのように、失っても困らないものは含めない */
 const content = ({ main, files, folders }: Kept): string =>
   JSON.stringify([main, [...files].sort(([a], [b]) => (a < b ? -1 : 1)), folders.toSorted()]);

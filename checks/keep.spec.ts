@@ -2,7 +2,7 @@
 import { readFile as read } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { zip } from '../src/runtime/zip.ts';
-import { check, code, fits, msg, shot, test } from './kit.ts';
+import { apply, check, code, DUE, fits, msg, shot, test, W } from './kit.ts';
 
 test('二つのタブで別のものを書いたら、どちらを残すか選ぶ', async ({ open }) => {
   const a = await open(1280, 860, 'light', { lang: 'ja' });
@@ -176,3 +176,50 @@ for (const [name, answer, shown] of [
     await check(p.locator('#load')).toBeVisible();
     for (const id of ['#wav', '#save']) await check(p.locator(id), id).toBeVisible({ visible: shown });
   });
+
+test('音が多すぎる曲を開いても、画面は止まらない', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { lang: 'ja' });
+  const main = 'k: x*1000000000 | bd\nh: x*4 | hh\n';
+  await p.setInputFiles('#pick', {
+    name: 'x.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.concat(zip([['main.ferrode', new TextEncoder().encode(main)]])),
+  });
+  await check(code(p)).toHaveValue(main);
+  await check(msg(p)).toContainText('k は、1 小節目の音が多すぎます');
+  await check(p.locator('#lanes li[data-name="h"]'), 'ほかのトラックは使える').toBeVisible();
+  await shot(p, 'full');
+  await p.reload();
+  await check(code(p), '開き直しても止まらない').toHaveValue(main);
+  await check(p.locator('#lanes li[data-name="h"]')).toBeVisible();
+});
+
+test('前に開いたとき固まっていれば、反映せずに文字だけを見せる', async ({ open }) => {
+  const main = 'a: 0 2 4 | pluck';
+  const p = await open(1280, 860, 'dark', {
+    lang: 'ja',
+    before: async q => {
+      await q.addInitScript(s => {
+        if (localStorage.getItem('ferrode.files')) return;
+        localStorage.setItem('ferrode.files', s);
+        localStorage.setItem('ferrode.opening', '1');
+      }, JSON.stringify({ main }));
+    },
+  });
+  await check(code(p)).toHaveValue(main);
+  await check(msg(p)).toContainText('まだ反映していません');
+  await check(p.locator('#lanes li[data-name]'), '何も調べていない').toHaveCount(0);
+  await check(apply(p)).toHaveClass(DUE);
+  await shot(p, 'held');
+  await p.reload();
+  await check(msg(p), '反映するまでは、開き直しても同じ').toContainText('まだ反映していません');
+  await code(p).fill(`${main}\nb: x | nope`);
+  await W(p, 1600);
+  await check(p.locator('#lanes li[data-name]'), '書いている間も調べない').toHaveCount(0);
+  await code(p).fill(main);
+  await apply(p).click();
+  await check(p.locator('#lanes li[data-name="a"]')).toBeVisible();
+  await check.poll(() => p.evaluate(() => localStorage.getItem('ferrode.opening'))).toBeNull();
+  await p.reload();
+  await check(p.locator('#lanes li[data-name="a"]'), '次からは、ふだんどおり').toBeVisible();
+});
