@@ -11,6 +11,7 @@
 //   lane      トラックのメニュー(切り分け・複製・削除)
 //   parts     譜面の下の、新しいパートの帯
 //   draft     磁石で寄せている文の下書き
+//   head      上の段を、見えている所に留める
 //   menu      書き出しと読み込み、早見表、曲例
 
 import { brokenNotice, fullNotice } from '../src/runtime/notice.ts';
@@ -38,6 +39,7 @@ import { Filing } from './filing.ts';
 import { Find } from './find.ts';
 import { Flow } from './flow.ts';
 import { Glow } from './glow.ts';
+import { pinHead } from './head.ts';
 import { Hints } from './hints.ts';
 import { ICONS } from './icons.ts';
 import { Loop } from './loop.ts';
@@ -513,7 +515,8 @@ if (hosted()) void offered().then(model => connect.lend(model));
 $('play').onclick = () => flow.play();
 $('apply').onclick = () => flow.evaluate('bar');
 view(false);
-new Split($('split'), $('head'), $('lower'), () => {
+pinHead();
+new Split($('split'), $('halves'), () => {
   // ResizeObserver を待つと、引いている間の一コマごとに絵が遅れる
   score.fit();
   magnet.fit();

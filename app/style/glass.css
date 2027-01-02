@@ -53,6 +53,12 @@ h1 {
 #more:hover {
   background: var(--hi);
 }
+/* 下がった段は中身の上に重なるので、メニューと同じガラスにする */
+#head.adrift {
+  background: var(--pane);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7);
+  backdrop-filter: blur(14px) saturate(1.7);
+}
 .card,
 .offers,
 .nest,
@@ -84,6 +90,7 @@ h1 {
   }
 }
 @media (prefers-reduced-transparency: reduce) {
+  #head.adrift,
   .card,
   .offers,
   .nest,

@@ -77,6 +77,11 @@ header {
   background: var(--field);
   border-bottom: var(--w) solid var(--line);
 }
+/* 文字盤が出て窓がずれた分だけ下げて、いつも見えるようにする。下げる量は head.ts が決める */
+#head.adrift {
+  translate: 0 var(--drift);
+  z-index: 6; /* 上下の境と、画面の下の知らせより前 */
+}
 h1 {
   margin: 0;
   flex: 1;

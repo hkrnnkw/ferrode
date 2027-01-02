@@ -5,6 +5,7 @@ import type { Choice, Choices } from '../src/lang/complete.ts';
 import type { Card } from '../src/lang/describe.ts';
 import { closest, el } from './dom.ts';
 import type { Span } from './editor.ts';
+import { ceiling } from './head.ts';
 import type { Issue } from './message.ts';
 import { tr, toJa } from './say.ts';
 
@@ -327,13 +328,13 @@ function place(box: HTMLElement, r: DOMRect | null): void {
   box.style.maxHeight = '';
   const w = box.offsetWidth;
   const h = box.offsetHeight;
-  // 指で触る画面では、文字盤に隠れていない所
+  // 指で触る画面では、文字盤にも上の段にも隠れていない所
   const view = visualViewport;
-  const top = view?.offsetTop ?? 0;
-  const below = top + (view?.height ?? innerHeight) - r.bottom - 12;
+  const top = Math.max(view?.offsetTop ?? 0, ceiling());
+  const below = (view?.offsetTop ?? 0) + (view?.height ?? innerHeight) - r.bottom - 12;
   const above = r.top - top - 12;
   const down = h <= below || below >= above;
   box.style.maxHeight = `${Math.max(120, Math.min(parseFloat(getComputedStyle(box).maxHeight) || Infinity, down ? below : above))}px`;
   box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  box.style.top = `${down ? r.bottom + 4 : Math.max(8, r.top - Math.min(h, above) - 4)}px`;
+  box.style.top = `${down ? r.bottom + 4 : Math.max(top + 8, r.top - Math.min(h, above) - 4)}px`;
 }
