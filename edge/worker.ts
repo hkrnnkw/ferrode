@@ -1,7 +1,7 @@
 // 公開先(Cloudflare Pages)で動く口。アプリが貸す AI に、訪れた人の頼みを渡す。組み立てると dist/_worker.js から呼ばれる。
 //
 // 無料枠の中だけで貸す。全員分の枠は Cloudflare の Free プランが止め、一人分はここで数える。
-// AI と TALLY の両方がつながっていなければ貸さない。stg と preview は、つながないことで切ってある
+// AI と TALLY の両方がつながっていなければ貸さない
 
 import { type Order, TAKES, prompt } from '../app/ask.ts';
 import { type Denied, type Errands, LENT } from '../app/lent.ts';
