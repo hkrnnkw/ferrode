@@ -1,6 +1,6 @@
 // 画面の下の知らせと、言葉の説明の札
 import type { Page } from '@playwright/test';
-import { check, code, msg, shot, test, W } from './kit.ts';
+import { apply, check, code, DUE, msg, shot, test, W } from './kit.ts';
 
 const height = (p: Page, of: string) => p.locator(of).evaluate(e => (e as HTMLElement).offsetHeight);
 const foot = (p: Page) => height(p, 'footer');
@@ -36,13 +36,45 @@ test('誤りは、ほかの知らせが出て消えても、直すまで残る',
   await check(msg(p), '直すと消える').toHaveText('');
 });
 
+test('誤りが二つのファイルにあるとき、直した分だけが消える', async ({ open }) => {
+  const main = 'import drums\na: 0 | plucc\nb: 0 | hit';
+  const p = await open(1280, 800, 'light', {
+    lang: 'ja',
+    before: async p => {
+      await p.addInitScript(
+        kept => localStorage.setItem('ferrode.files', kept),
+        JSON.stringify({ main, files: { drums: 'synth hit = sinn(freq)' } }),
+      );
+    },
+  });
+  await check(msg(p)).toHaveText(/plucc/);
+  await check(msg(p)).toHaveText(/sinn/);
+  await code(p).fill(main.replace('plucc', 'pluck'));
+  await check(msg(p), '直した分は消える').not.toHaveText(/plucc/);
+  await check(msg(p), 'ほかのファイルの分は残る').toHaveText(/sinn/);
+  await code(p).fill('a: 0 | pluck');
+  await check(msg(p), '取り込みをやめれば消える').toHaveText('');
+});
+
+test('磁石の円に焦点があっても、Ctrl+Enter は反映だけをする', async ({ open }) => {
+  const p = await open(1280, 800, 'light', { lang: 'ja' });
+  await p.click('#to-magnet');
+  await code(p).fill('a: 0 | pluck');
+  await check(apply(p)).toHaveClass(DUE);
+  await p.focus('#magnet .me');
+  await p.keyboard.press('Control+Enter');
+  await check(apply(p)).not.toHaveClass(DUE);
+  await check(msg(p), 'AI には頼まない').not.toHaveText(/AI/);
+});
+
 test('最後の行も、知らせに隠れない所まで送れる', async ({ open }) => {
   const p = await open(1280, 800, 'light', { lang: 'ja' });
-  await code(p).fill(`${'# x\n'.repeat(60)}a: 0 | plucc`);
+  const wrong = [...'abcdef'].map(c => `${c}: 0 | plucc`).join('\n');
+  await code(p).fill('# x\n'.repeat(60) + wrong);
   await p.keyboard.press('Control+Enter');
   await check(msg(p)).toHaveText(/plucc/);
   await p.locator('#editor').evaluate(e => (e.scrollTop = 0));
-  await p.click('#msg button');
+  await p.locator('#msg button').first().click();
   const gap = () =>
     p.evaluate(() => {
       const r = document.createRange();
@@ -87,7 +119,9 @@ test('指で触る画面では、言葉に触れると説明が出る', async ({
   await p.touchscreen.tap(at.x, at.y);
   await check(card(p)).toContainText('scale');
   await shot(p, 'tap');
-  await p.touchscreen.tap(at.x + 150, at.y + 100);
-  await check(card(p)).not.toContainText('scale a');
+  await p.touchscreen.tap(at.x, at.y);
+  await p.evaluate(() => document.querySelector<HTMLElement>('#apply')!.focus());
+  await W(p, 700);
+  await check(card(p), 'すぐに欄を離れたら出ない').toBeHidden();
   await c.close();
 });

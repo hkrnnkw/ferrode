@@ -10,6 +10,9 @@ interface Hooks {
 }
 
 const span = (i: Issue): Span => [i.from, i.to];
+const fileOf = (i: Issue) => i.file ?? 'main';
+/** 書き足して場所がずれても、同じ誤りとみなす */
+const same = (a: Issue, b: Issue) => fileOf(a) === fileOf(b) && a.message === b.message;
 
 export class Diagnosis {
   private readonly editor: Editor;
@@ -17,8 +20,8 @@ export class Diagnosis {
   private readonly message: Message;
   private readonly hooks: Hooks;
   private timers: number[] = [];
-  /** 画面の下に出している誤りと注意が、どのファイルのものか */
-  private listed: string[] = [];
+  /** 画面の下に出している誤りと注意 */
+  private listed: Issue[] = [];
   constructor(editor: Editor, work: Work, message: Message, hooks: Hooks) {
     this.editor = editor;
     this.work = work;
@@ -49,13 +52,21 @@ export class Diagnosis {
     this.mark(errors, warnings);
     this.hooks.redraw();
     if (!all) return;
-    // このファイルが直っても、ほかのファイルの分が出ていれば残す
-    if (errors.length + warnings.length || this.listed.every(p => p === this.editor.path))
-      this.list(errors, warnings, 1, '');
+    // ほかのファイルの分は、出していたもののうち、まだ直っていないものを残す
+    const { whole } = this.work;
+    const others = (now: Issue[]) =>
+      now.filter(i => fileOf(i) !== this.editor.path && this.listed.some(l => same(l, i)));
+    const [bad, warn] = [others(whole.errors), others(whole.warnings)];
+    this.list(
+      [...errors, ...bad],
+      [...warnings.filter(w => !warn.includes(w)), ...warn],
+      1 + bad.length + warn.length,
+      '',
+    );
   }
   private list(errors: Issue[], warnings: Issue[], most: number, title: string): void {
     this.message.list(errors, warnings, most, title);
-    this.listed = [...errors, ...warnings].map(i => i.file ?? 'main');
+    this.listed = [...errors, ...warnings];
   }
   private mark(errors: Issue[], warnings: Issue[]): void {
     this.editor.mark('error', errors.map(span));

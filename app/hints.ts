@@ -28,6 +28,8 @@ export class Hints {
   private timer = 0;
   /** 指で触れた文字の位置。説明を出すのを待つ間だけ持つ */
   private tapped: number | null = null;
+  /** 最後に触れたのは指か。古いブラウザの click は、指かどうかを教えない */
+  private touched = false;
   /** Ctrl+K を押して、続きのキーを待っている */
   private chord = false;
   /** 説明を出している言葉の場所 */
@@ -56,17 +58,19 @@ export class Hints {
     area.setAttribute('aria-controls', 'offers');
     area.addEventListener('pointermove', e => this.hover(e));
     area.addEventListener('pointerleave', () => this.unhover());
-    area.addEventListener('pointerdown', () => {
+    area.addEventListener('pointerdown', e => {
+      this.touched = e.pointerType === 'touch';
       this.chord = false;
       this.unhover();
       this.close();
     });
     area.addEventListener('click', e => {
-      if ((e as PointerEvent).pointerType === 'touch') this.tap(this.editor.offsetAt(e.clientX, e.clientY));
+      if (this.touched) this.tap(this.editor.offsetAt(e.clientX, e.clientY));
     });
     area.addEventListener('blur', () => {
       this.chord = false;
-      this.dismiss();
+      this.unhover();
+      this.close();
     });
     area.addEventListener('input', e => this.input(e as InputEvent));
     area.addEventListener('compositionend', () => this.offer());

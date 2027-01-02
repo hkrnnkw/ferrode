@@ -457,7 +457,7 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
   return undefined;
 }
 addEventListener('keydown', e => {
-  if (e.defaultPrevented) return; // コードの欄で使ったキー
+  if (e.defaultPrevented && e.target === $('code')) return; // 説明を出す Ctrl+I のように、コードの欄で使ったキー
   const act = (e.ctrlKey || e.metaKey) && shortcut(e);
   if (!act) return;
   e.preventDefault();
