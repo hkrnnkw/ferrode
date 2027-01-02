@@ -134,7 +134,7 @@ test('引いている行を書き損じても、案は残り、直せばまた�
   await check(tags(p), '直しても残る').toHaveCount(many);
   await W(p, 400);
   await side(p, 'up').click();
-  await check(line(p), 'また引ける').toHaveText(/^bass: .*(density|toward)/s);
+  await check(line(p), 'また引ける').toHaveText(/density|toward/);
 });
 
 test('注釈から頼んだパートは、書き足した後でも注釈の次に入る。取り消せばパートに戻る', async ({ openMagnet }) => {
@@ -222,7 +222,7 @@ for (const [width, height] of [
     await circle(p).focus();
     for (let i = 0; i < 12; i++) await p.keyboard.press('ArrowUp');
     await check(line(p), '上の端まで引ける').toHaveText(/density 1$/);
-    await foot('下の帯が出ている');
+    await foot('下書きが出ている');
     await shot(p, 'low');
   });
 

@@ -14,7 +14,7 @@ export interface Edit {
   ins: number;
 }
 /** 色や線の種類 */
-type Ink = 'comment' | 'number' | 'pipe' | 'verb' | 'head' | 'key' | 'warn' | 'error' | 'active';
+type Ink = 'comment' | 'number' | 'pipe' | 'verb' | 'head' | 'key' | 'warn' | 'error' | 'active' | 'old';
 /** 書き換えの由来。scrub は数字をつまんだとき、put は画面の操作 */
 type Origin = 'type' | 'scrub' | 'put';
 /** 取り消せる書き換え 1 つ。out が消えた文字、in が入った文字 */
@@ -99,12 +99,13 @@ export class Editor {
     this.canPaint = 'highlights' in CSS && typeof Highlight === 'function';
     document.documentElement.classList.toggle('nohl', !this.canPaint);
     if (this.canPaint)
-      for (const k of ['comment', 'number', 'pipe', 'verb', 'head', 'key', 'warn', 'error', 'active'] as const) {
+      for (const k of ['comment', 'number', 'pipe', 'verb', 'head', 'key', 'warn', 'error', 'active', 'old'] as const) {
         this.marks[k] = new Highlight();
         CSS.highlights.set(k, this.marks[k]);
       }
     if (this.canPaint) {
       this.marks.comment.priority = 5;
+      this.marks.old.priority = 7;
       this.marks.error.priority = 8;
       this.marks.active.priority = 9;
     }
@@ -195,6 +196,7 @@ export class Editor {
     this.last = this.area.value = this.page.text;
     this.issues = { error: [], warn: [] };
     this.mark('active', []);
+    this.mark('old', []);
     this.sync();
   }
 
@@ -337,6 +339,52 @@ export class Editor {
     this.reveal(from);
   }
 
+  /** pos にある行の、上と下の端。送りの枠の中身の上端から測る。折り返していれば、pos のある段 */
+  private rowAt(pos: number): Span {
+    const r = this.charRect(Math.min(pos, this.node.data.length - 1));
+    const mid = (r.top + r.bottom) / 2 - this.paint.getBoundingClientRect().top;
+    const half = parseFloat(getComputedStyle(this.paint).lineHeight) / 2;
+    return [mid - half, mid + half];
+  }
+  /** pos のある行の、下の端 */
+  footOf(pos: number): number {
+    const end = this.node.data.indexOf('\n', pos);
+    return this.rowAt(Math.max(0, end - 1))[1];
+  }
+  /** 枠の中の、知らせや下書きの重ならない高さ */
+  private get room(): number {
+    return this.box.clientHeight - (parseFloat(getComputedStyle(this.box).scrollPaddingBottom) || 0);
+  }
+  /** top から始まる 1 行が、枠の中に見えているか。spare は、いま重なっているが空けられる高さ */
+  shows(top: number, spare: number): boolean {
+    const { box } = this;
+    const row = parseFloat(getComputedStyle(this.paint).lineHeight);
+    return top >= box.scrollTop - 1 && top + row <= box.scrollTop + this.room + spare + 1;
+  }
+  /** 書いている行の、上と下の端。入力欄に焦点がなければ null */
+  get caretRow(): Span | null {
+    return document.activeElement === this.area ? this.rowAt(this.area.selectionEnd) : null;
+  }
+  /** top から foot までが下にはみ出していれば送る。入りきらなければ、top の側を見せる */
+  stretch([top, foot]: Span): void {
+    const { box } = this;
+    if (foot > box.scrollTop + this.room) box.scrollTop = Math.min(top, foot - this.room);
+  }
+  /** 書いている行が、下端に重なったものに隠れていれば送る */
+  clear(): void {
+    const row = this.caretRow;
+    if (row && row[0] < this.box.scrollTop + this.box.clientHeight) this.stretch(row);
+  }
+  /** from から to までと、その下の 3 行が見えていなければ、from の前の 1 行から見えるように送る。入りきらなければ、終わりの側を見せる */
+  look(from: number, to: number): void {
+    const { box } = this;
+    const [top, next] = this.rowAt(from);
+    const row = next - top;
+    const { room } = this;
+    const end = this.footOf(to) + row * 3;
+    if (top < box.scrollTop || end > box.scrollTop + room) box.scrollTop = Math.max(top - row, end - room);
+  }
+
   /** pos の行が見える所まで送る */
   private reveal(pos: number): void {
     const r = document.createRange();
@@ -346,7 +394,7 @@ export class Editor {
     const { box } = this;
     const b = box.getBoundingClientRect();
     const y = r.getBoundingClientRect().top;
-    const foot = parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0; // 知らせが重なっている高さ
+    const foot = box.clientHeight - this.room;
     if (y < b.top + 20 || y > b.bottom - foot - 60) box.scrollTop += y - b.top - (b.height - foot) / 3;
   }
 

@@ -242,9 +242,10 @@ main {
 #editor {
   flex: 1;
   overflow: auto;
-  scroll-padding-bottom: var(--foot, 0px);
+  scroll-padding-bottom: calc(var(--foot, 0px) + var(--pin, 0px)); /* 知らせと、下端に出した下書きが重なる高さ */
 }
 .sheet {
+  position: relative;
   display: grid;
   min-height: 100%;
 }
@@ -302,6 +303,11 @@ main {
 }
 ::highlight(key) {
   color: var(--key);
+}
+/* 磁石の下書きに替わる行 */
+::highlight(old) {
+  color: var(--soft);
+  text-decoration: line-through;
 }
 ::highlight(active) {
   background-color: var(--sound);

@@ -264,53 +264,79 @@
   color: var(--mark);
 }
 
-/* いまの混ざり方を文字にした帯。寄せている間だけ、コードの下に出る */
+/* いまの混ざり方の下書き。寄せている間だけ、コードのその文の下に重ねて出す */
 #pull {
-  flex: none;
   display: none;
-  align-items: stretch;
-  border-top: var(--w) solid var(--line);
-  background: var(--page);
+  position: absolute;
+  inset: auto 0 auto;
+  z-index: 1;
+  padding: 0 20px;
+  background: var(--field);
+  box-shadow: inset var(--w) 0 var(--mark);
+  cursor: default;
 }
 #pull.on {
-  display: flex;
+  display: flow-root;
+}
+/* その文が見えないとき。知らせの上に出す */
+#pull.pinned {
+  top: auto !important; /* 文の下に出すときの場所は、draft.ts が書く */
+  bottom: var(--foot, 0px);
+  z-index: 5;
+  max-height: 50%;
+  overflow: auto;
+  border-top: var(--w) solid var(--line);
+  font: 400 17px/1.8 var(--code);
 }
 #pull .line {
-  flex: 1;
-  height: 52px;
-  margin: 10px 20px;
-  overflow: auto;
-  font: 400 15px/26px var(--code);
+  display: block;
+  font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+#pull .row {
+  display: block;
+}
+#pull .clip {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
 }
 #pull mark {
   background: none;
   color: var(--mark);
 }
-#pull button {
-  flex: none;
+/* 最初の行の右端。下の行の文字は、その下まで広がる */
+#acts {
+  float: right;
+  display: flex;
+  height: 1.8em;
+  margin: 0 -20px 0 14px;
 }
-#pull .drop {
-  width: 64px;
+#acts button {
+  min-height: 0;
   padding: 0;
-  border-left: var(--w) solid var(--line);
 }
-#pull .keep {
+#acts .drop {
+  width: 44px;
+}
+#acts .icon {
+  margin: auto;
+}
+#acts .keep {
   display: flex;
   align-items: center;
-  gap: 10px;
-  border-left: var(--w) solid var(--line);
-  font-size: 17px;
+  gap: 8px;
+  padding: 0 16px;
+  font-size: 15px;
   background: var(--hot);
   color: var(--on-hot);
 }
-#pull .keep:hover:not(:disabled) {
+#acts .keep:hover {
   background: var(--hot-over);
 }
-#pull button:disabled {
-  background: none;
-  color: var(--soft);
-  opacity: 0.55;
-  cursor: default;
+@media (pointer: coarse) {
+  #acts {
+    height: 44px;
+  }
 }

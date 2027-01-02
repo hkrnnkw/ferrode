@@ -829,6 +829,7 @@ export const JA: Record<string, string> = {
   'A density of 0 changes nothing': 'density が 0 なので、何も変わりません',
   'How far the takes go from the current sound': 'いまの音から、どれだけ離れた案にするか',
   '{0}: {1}%. {2} in, {3} out': '「{0}」へ {1}%。入った音 {2}、抜けた音 {3}',
+  'Keep also adds it to the scene "{0}"': 'Keep を押すと、場面「{0}」にも加える',
   '{0}%. {1} in, {2} out': '{0}%。入った音 {1}、抜けた音 {2}',
   'Bring in the synth, fn and fx another file defines. The name of a folder brings in every file inside it':
     'ほかのファイルで定義した synth・fn・fx を使えるようにします。フォルダの名前を書くと、中のファイルをすべて取り込みます',

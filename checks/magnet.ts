@@ -77,7 +77,7 @@ export const test = base.extend<{ openMagnet: OpenMagnet }>({
 
 /** いまの混ざり方の文 */
 export const line = (p: Page) => p.locator('#pull .line');
-export const keep = (p: Page) => p.locator('#pull .keep');
+export const keep = (p: Page) => p.locator('#acts .keep');
 export const tags = (p: Page) => p.locator('#magnet .tag');
 export const side = (p: Page, to: 'left' | 'right' | 'up' | 'down') => p.locator(`#magnet .side.${to}`);
 export const seek = (p: Page) => p.locator('#magnet .seek');

@@ -167,6 +167,13 @@ export function follow(was: string, now: string, at: number): number | null {
   return ends(now, line)[ends(was, line).indexOf(at)] ?? null;
 }
 
+/** 新しいパート name を鳴らすために、名前を加える場面。要らなければ undefined */
+export function joins(src: string, name: string, scene: string | null | undefined) {
+  if (!scene || trackIn(src, name)) return undefined;
+  const sc = ofType(parse(src).statements, 'scene').find(s => s.name === scene);
+  return sc?.items.some(i => !i.neg && (i.v === 'all' || i.v === name)) ? undefined : sc;
+}
+
 /**
  * テイクを曲へ入れる書き換え [from, to, 文字]。
  * 同じ名前のトラックがあれば置き換え(消音と独奏の印は残す)、なければ after の位置か、最後のトラックの次の行に足す。
@@ -187,9 +194,8 @@ export function placeTake(
   };
   const at = after ?? (last ? eol(endOf(last)) : src.trimEnd().length);
   const line = `${at ? '\n' : ''}${code}`;
-  const sc = scene ? ofType(sts, 'scene').find(s => s.name === scene) : undefined;
-  const listed = sc?.items.some(i => !i.neg && (i.v === 'all' || i.v === name));
-  if (!sc || listed) return [at, at, line];
+  const sc = joins(src, name, scene);
+  if (!sc) return [at, at, line];
   const end = sc.items[sc.items.length - 1].to;
   return end >= at
     ? [at, end, `${line}${src.slice(at, end)} ${name}`]

@@ -105,7 +105,8 @@ h1 {
   main:has(#ref:not([hidden])) #desk {
     visibility: hidden;
   }
-  main footer {
+  main footer,
+  #pull.pinned {
     visibility: visible;
   }
 }
