@@ -8,6 +8,7 @@ import { type Downloads, borrow, isHosted, getMessage } from './claude.ts';
 import { $, el } from './dom.ts';
 import { exportWav, exportZip } from './export.ts';
 import type { Kept } from './files.ts';
+import { isAdrift } from './head.ts';
 import { type Icon, ICONS } from './icons.ts';
 import { buildLook } from './look.ts';
 import { buildReference } from './reference.ts';
@@ -91,9 +92,12 @@ export class Menu {
       $('help').click();
       $('more').focus();
     };
-    $('menu').addEventListener('beforetoggle', () =>
-      $('menu').style.setProperty('--under', `${document.querySelector('header')?.offsetHeight ?? 0}px`),
-    );
+    $('menu').addEventListener('beforetoggle', e => {
+      $('menu').style.setProperty('--under', `${$('head').offsetHeight}px`);
+      // 文字盤が出ていると、メニューは見えている所の外に開く。文字盤をしまえば、窓は元の所へ戻る
+      if (e.newState === 'open' && isAdrift() && document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    });
   }
   private buildExample({ id, name, about, code, files = {} }: Example): HTMLElement {
     const note = el('span', '', about);

@@ -144,3 +144,4 @@ const ro = new ResizeObserver(schedule);
 for (const q of ['#pos', '#more', '#score', '#parts', '#magnet', '#tree', '#ref', 'body']) ro.observe($(q));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
 new MutationObserver(schedule).observe(root, { attributeFilter: ['data-theme'] });
+new MutationObserver(schedule).observe($('#head'), { attributeFilter: ['class'] }); // 下がっていた段が戻ったら、元の所に描き直す
