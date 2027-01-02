@@ -268,7 +268,7 @@ for (const [width, height] of [
     await check(code(p)).toHaveValue(new RegExp(`^my${name}: [^]*gain 0\\.2 \\| pan 0\\.1$`, 'm'));
   });
 
-test('Again で、同じ役割のまま考え直してもらう。来なければ前の案に戻る', async ({ openMagnet }) => {
+test('Retake で、同じ役割のまま考え直してもらう。来なければ前の案に戻る', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'light');
   await button(p).click();
   await role(p, 'Bass').click();
@@ -277,6 +277,7 @@ test('Again で、同じ役割のまま考え直してもらう。来なけれ�
   await takes(p).first().click();
   const note = (await takes(p).first().locator('span').textContent()) ?? '';
   const names = await takes(p).allTextContents();
+  await check(p.locator('#parts .again')).toHaveText('Retake');
   await p.click('#parts .again');
   await check(trial(p), '元の曲に戻って待つ').toHaveCount(0);
   await check(p.locator('#parts .empty').first()).toBeVisible();
@@ -313,7 +314,7 @@ test('キーだけで使っても、焦点を見失わない', async ({ openMagn
   await p.locator('#parts .again').focus();
   await p.keyboard.press('Enter');
   await check(p.locator('#parts .empty').first()).toBeVisible();
-  await check(p.locator('#parts .again'), 'Again を押しても').toBeFocused();
+  await check(p.locator('#parts .again'), 'Retake を押しても').toBeFocused();
   await over(p);
   await check(p.locator('#parts .again'), '案がそろっても').toBeFocused();
   await takes(p).first().click();

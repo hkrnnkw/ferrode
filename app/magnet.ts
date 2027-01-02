@@ -276,7 +276,7 @@ export class Magnet implements Frame {
     if (name) this.unfold(name);
     this.list();
     this.layout();
-    if (brief) void this.ask('Again', '');
+    if (brief) void this.ask('Retake', '');
     else this.hooks.say(name ? 'Pull the disc' : 'Choose a role');
   }
 
@@ -786,7 +786,7 @@ export class Magnet implements Frame {
         return b;
       }),
     );
-    const wishes = this.pull.brief ? [['Again', '']] : this.name ? [] : PARTS;
+    const wishes = this.pull.brief ? [['Retake', '']] : this.name ? [] : PARTS;
     this.chips.replaceChildren(
       ...wishes.map(([label, wish]) => {
         const b = el('button', '', label);

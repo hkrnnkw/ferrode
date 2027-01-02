@@ -152,9 +152,9 @@ export class Parts {
     const again = el('button', 'again');
     again.dataset.key = 'again';
     again.innerHTML = ICONS.spark;
-    again.append(el('span', '', 'Again'));
+    again.append(el('span', '', 'Retake'));
     again.title = 'Ask the AI to think again and bring other takes';
-    again.setAttribute('aria-label', 'Again');
+    again.setAttribute('aria-label', 'Retake');
     again.setAttribute('aria-disabled', String(magnet.busy)); // disabled にすると、押した焦点が外れる
     again.onclick = () => void magnet.again();
     const end = el('button', 'end');
