@@ -144,7 +144,7 @@ test('キーは、https か、この端末の中にだけ送る', async t => {
   assert.equal(calls[2].url, 'https://api.openai.com/v1/chat/completions');
   assert.equal(await code(ask(link('openai', { key: 'キー' }))), 'rejected');
   assert.equal(calls.length, 3);
-  // キーの要らないサーバーには、見出しを付けない
+  // キーの要らないサーバーと一覧には、見出しを付けない
   assert.equal(await code(ask(link('other', { base: 'http://localhost:1', key: '' }))), null);
   assert.equal(calls[3].headers.authorization, undefined);
 });
@@ -163,8 +163,32 @@ test('別の所へ移すと言われても、曲とキーを送り直さない',
 });
 
 test('モデルの一覧と、つながるかの確かめ', async t => {
-  serve(t, () => Response.json({ data: [{ id: 'models/a' }, { id: 'b' }, {}] }));
-  assert.deepEqual(await models(link('google'), signal), ['a', 'b']);
+  serve(t, () => Response.json({ data: [{ id: 'models/a' }, { id: 'b', created: 2 }, {}] }));
+  const none = { name: '', at: 0, fit: true };
+  assert.deepEqual(await models(link('google'), signal), [
+    { ...none, id: 'a' },
+    { ...none, id: 'b', at: 2000 },
+  ]);
+  const at = '2027-01-01T00:00:00Z';
+  const old = { id: 'd', lifecycle: 'deprecated' };
+  serve(t, () => Response.json({ data: [{ id: 'c', display_name: 'C', created_at: at, lifecycle: 'active' }, old] }));
+  assert.deepEqual(await models(link('anthropic'), signal), [
+    { id: 'c', name: 'C', at: Date.parse(at), fit: true },
+    { ...none, id: 'd', fit: false },
+  ]);
+  const out = (...output_modalities: string[]) => ({ architecture: { output_modalities } });
+  serve(t, () =>
+    Response.json({
+      data: [
+        { id: 'e/f', name: 'E: F', ...out('text') },
+        { id: 'e/g', ...out('text', 'image') },
+      ],
+    }),
+  );
+  assert.deepEqual(await models(link('openrouter'), signal), [
+    { ...none, id: 'e/f', name: 'E: F' },
+    { ...none, id: 'e/g', fit: false },
+  ]);
   serve(t, () => Response.json({}));
   assert.deepEqual(await models(link('openai'), signal), []);
   serve(t, () => flow(data(chat('a')))); // 本文が届けば十分で、終わりは待たない
@@ -176,4 +200,29 @@ test('モデルの一覧と、つながるかの確かめ', async t => {
   assert.equal(await code(probe(link('openrouter'), signal)), 'failed');
   serve(t, () => new Response('', { status: 404 }));
   assert.equal(await code(probe(link('openai'), signal)), 'missing');
+});
+test('明らかにほかの提供元のキーは、送らずに知らせる', async t => {
+  const calls = serve(t, () => flow(data(chat('a', 'stop'), { type: 'message_stop' })));
+  const why = (l: Link) =>
+    ask(l).then(
+      () => '',
+      (e: unknown) => faultOf(e).message,
+    );
+  const keys = [
+    ['anthropic', 'Anthropic', 'sk-ant-api03-x'],
+    ['openrouter', 'OpenRouter', 'sk-or-v1-x'],
+    ['openai', 'OpenAI', 'sk-proj-x'],
+    ['google', 'Google', 'AIzaSyx'],
+    ['google', 'Google', 'AQ.x'],
+  ];
+  for (const [owner, name, key] of keys) {
+    for (const service of ['anthropic', 'openrouter', 'openai', 'google']) {
+      const said = await why(link(service, { key }));
+      if (service === owner) assert.equal(said, '');
+      else assert.ok(said.startsWith(`This looks like a key for ${name}, so it was not sent to `), said);
+    }
+    // 中継のサーバーなら、どの提供元のキーでも使うことがある
+    assert.equal(await why(link('other', { base: 'https://example.com/v1', key })), '');
+  }
+  assert.equal(calls.length, 2 * keys.length);
 });

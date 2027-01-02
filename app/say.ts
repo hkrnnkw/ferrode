@@ -52,10 +52,10 @@ export const tr = (s: string): string => (lang() === 'ja' ? toJa(s) : s);
 export const join = (list: (string | false | 0 | null | undefined)[]): string =>
   list.flatMap(s => (s ? tr(s) : [])).join(lang() === 'ja' ? '。' : '. ');
 
-/* マウスを重ねたときの説明(title)と読み上げの名前は、どこで付けてもここで訳す */
+/* マウスを重ねたときの説明(title)と読み上げの名前、空の欄の案内は、どこで付けてもここで訳す */
 type Said = Partial<Record<(typeof NAMES)[number], { en: string; shown: string }>>;
 const was = new WeakMap<Element, Said>();
-const NAMES = ['title', 'aria-label'] as const;
+const NAMES = ['title', 'aria-label', 'placeholder'] as const;
 function dress(el: HTMLElement): void {
   for (const k of NAMES) {
     const now = el.getAttribute(k);
@@ -72,7 +72,7 @@ function dress(el: HTMLElement): void {
     el.textContent = tr(el.dataset.say);
   }
 }
-const DRESSED = '[title], [aria-label], [data-say]';
+const DRESSED = '[title], [aria-label], [placeholder], [data-say]';
 const all = (root: Node) => {
   if (!(root instanceof HTMLElement)) return;
   if (root.matches(DRESSED)) dress(root);

@@ -294,13 +294,53 @@ h1 {
   align-items: center;
   font: 800 expanded 13px/1 var(--slab);
 }
-#ai :is(input, select) {
+#ai :is(input, .choice, .choice:hover) {
+  grid-area: 1 / 2;
+  min-width: 0;
   height: 40px;
+  min-height: 0;
   padding: 0 10px;
   border: 2px solid var(--line);
   background: var(--page);
   color: var(--ink);
   font: 500 15px/1 var(--code);
+}
+#ai .choice[value=''] {
+  color: var(--soft);
+}
+#ai .choice[aria-expanded='true'] {
+  outline: 4px solid var(--mark);
+  outline-offset: -4px;
+}
+/* 選べる欄の矢印 */
+#ai label:has(.choice, .arrow:not([hidden])) :is(input, .choice) {
+  padding-right: 36px;
+}
+#ai label:has(.choice)::after,
+#ai .arrow::after {
+  content: '';
+  width: 10px;
+  height: 8px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+#ai label:has(.choice)::after {
+  grid-area: 1 / 2;
+  justify-self: end;
+  margin-right: 14px;
+  pointer-events: none;
+}
+#ai .arrow:not([hidden]) {
+  grid-area: 1 / 2;
+  justify-self: end;
+  display: grid;
+  align-items: center;
+  width: auto;
+  height: 40px;
+  min-height: 0;
+  padding: 0 14px;
+  border: 0;
+  background: none;
 }
 #ai .do {
   display: flex;

@@ -685,14 +685,21 @@ export const JA: Record<string, string> = {
   'Off. Connect with your own API key and model to get takes':
     '未設定。自分の API キーとモデルをつなぐと、AI に案を頼めます',
   'Connect with your own API key and model first': '先に、自分の API キーとモデルをつないでください',
-  'The key stays in this browser. The key and the tune are sent only to the service you choose':
-    'キーはこのブラウザに保存します。キーと曲の文字を送る先は、ここで選んだサービスだけです',
+  'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose':
+    'キーを覚えているのは、このタブを閉じるか読み込み直すまでです。キーと曲の文字を送る先は、ここで選んだサービスだけです',
   'A server that speaks the same way as OpenAI': 'OpenAI と同じ形式で話せるサーバー',
   'Checking the key and the model': 'キーとモデルを確かめています',
   Connected: 'つながりました',
-  'Connected, but this browser cannot save the key':
-    'つながりました。ただし、このブラウザには保存できないので、次に開いたときは設定し直してください',
+  'List of models': 'モデルの一覧',
+  'Choose a service': '提供元を選んでください',
+  'Choose a service to see the list': '提供元を選ぶと、候補が出ます',
+  'Enter the key to see the list': 'キーを入れると、候補が出ます',
+  'Getting the list': '候補を取っています',
+  'Choose or type a name': '選ぶか、名前を書いてください',
+  'Type a name': '名前を書いてください',
+  'Could not get the list. You can still type a name': '候補を取れませんでした。名前を書けば、そのまま使えます',
   'The API key was not accepted': 'API キーが通りませんでした',
+  'This looks like a key for {0}, so it was not sent to {1}': '{0} のキーのようなので、{1} には送りませんでした',
   'The account of this API key has a payment problem': 'この API キーのアカウントは、支払いに問題があります',
   'The model was not found. Check its name': 'モデルが見つかりません。名前を確かめてください',
   'The service refused this request. Check the limits and permissions of your account':

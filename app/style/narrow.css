@@ -158,6 +158,9 @@
   .offers i {
     display: none;
   }
+  .nest li {
+    min-height: 42px;
+  }
 }
 /* 指で触る画面と狭い画面。木はコードの上に重ね、ファイルを選ぶと閉じる */
 @media (pointer: coarse) {

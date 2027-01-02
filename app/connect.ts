@@ -1,8 +1,13 @@
 // メニューの AI の欄。利用者の API キーとモデルを預かり、本当に使えると確かめてから、AI の機能を出す。
+//
+// キーは、このページの中で覚えるだけで、ブラウザの保存領域には書かない。sessionStorage にも書かない。
+// タブを閉じた後も、中身がディスクに残る
 
 import { $, el } from './dom.ts';
 import { ICONS } from './icons.ts';
-import { type Link, SERVICES, faultOf, models, probe } from './service.ts';
+import { type Choice, type Listed, choices } from './models.ts';
+import { Nest } from './nest.ts';
+import { type Link, SERVICES, faultOf, models, ownerOf, probe, strayOf } from './service.ts';
 import { recall, remember, forget } from './storage.ts';
 import { tr } from './say.ts';
 
@@ -13,7 +18,19 @@ interface Kept extends Link {
   on: boolean;
 }
 
+/** 次に選び直さずに済むよう、キーのほかを残す。キーの要る相手は、つながっていないことにする */
+function store(link: Kept): void {
+  const rest = { ...link, key: '', on: link.on && !link.key };
+  if (!remember(KEY, JSON.stringify(rest))) forget(KEY); // 書けなければ、前に残したものごと消す
+}
 function load(): Kept | null {
+  const link = parse();
+  // 前の版はキーも保存した。見つけしだい消し、渡した先のページでだけ使う
+  if (link) store(link);
+  else forget(KEY);
+  return link;
+}
+function parse(): Kept | null {
   try {
     const v = JSON.parse(recall(KEY) ?? 'null') as Partial<Kept> | null;
     const { service, base, key, model, on } = v ?? {};
@@ -37,11 +54,15 @@ export class Connect {
 
   private readonly head = el('button', '', el('b', '', 'AI'));
   private readonly state = el('span');
-  private readonly service = el('select');
+  private readonly service = el('button', 'choice');
   private readonly base = el('input');
   private readonly key = el('input');
   private readonly model = el('input');
-  private readonly names = el('datalist');
+  private readonly services = new Nest(Object.assign(this.service, { id: 'service' }), 'Service', () => {
+    this.move();
+    this.touched();
+  });
+  private readonly nest = new Nest(Object.assign(this.model, { id: 'model' }), 'List of models', () => this.touched());
   private readonly go = el('button', 'go-ai', 'Connect');
   private readonly off = el('button', 'off', 'Disconnect');
   private readonly told = el('output');
@@ -50,10 +71,11 @@ export class Connect {
     'form',
     '',
     el('label', '', 'Service', this.service),
+    this.services.root,
     this.where,
     el('label', '', 'API key', this.key),
-    el('label', '', 'Model', this.model),
-    this.names,
+    el('label', '', 'Model', this.model, this.nest.arrow),
+    this.nest.root,
     el('div', 'do', this.go, this.off),
     this.told,
   );
@@ -64,30 +86,27 @@ export class Connect {
     this.head.append(this.state);
     this.head.type = this.off.type = 'button';
     this.head.onclick = () => this.unfold(!!this.form.hidden);
-    this.service.append(new Option('Choose', ''));
-    for (const [id, { name }] of Object.entries(SERVICES)) this.service.append(new Option(name, id));
+    Object.assign(this.service, { type: 'button', ariaLabel: 'Service' });
+    this.services.offer(Object.entries(SERVICES).map(([id, { name }]) => ({ id, label: name, kids: [] })));
     Object.assign(this.key, { type: 'password', autocomplete: 'off' });
-    this.service.required = true;
-    Object.assign(this.model, { autocomplete: 'off', required: true });
+    Object.assign(this.model, { ariaLabel: 'Model', required: true }); // 見出しの中に矢印も入るので、名前を分けておく
     Object.assign(this.base, { autocomplete: 'off', placeholder: 'https://…/v1' });
     this.base.title = 'A server that speaks the same way as OpenAI';
     for (const i of [this.base, this.key, this.model]) i.spellcheck = false;
-    this.names.id = 'models';
-    this.model.setAttribute('list', this.names.id);
-    this.service.onchange = this.base.onchange = () => this.move();
+    this.base.onchange = () => this.move();
     this.key.onchange = () => void this.list();
-    this.form.oninput = () => {
-      // 書き換えたら、前に書いたもので確かめた結果は要らない
-      this.halt();
-      this.hint();
-    };
-    addEventListener('storage', e => {
-      // ほかのタブで外したキーを、使い続けない
-      if ((e.key === KEY || e.key === null) && JSON.stringify(load()) !== JSON.stringify(this.link)) this.take(load());
-    });
+    this.form.oninput = () => this.touched();
+    addEventListener('storage', e => (e.key === KEY || e.key === null) && this.follow());
     this.form.onsubmit = e => {
       e.preventDefault();
       void this.connect();
+    };
+    this.go.onclick = e => {
+      // 押す欄は、ブラウザが空かどうかを確かめてくれない
+      if (this.service.value) return;
+      e.preventDefault();
+      this.service.focus();
+      this.tell('Choose a service', 'bad');
     };
     this.off.onclick = () => this.forget();
     this.fill();
@@ -105,10 +124,9 @@ export class Connect {
   /** 使っている途中で、キーが通らなくなった。書いたものは残す */
   lost(): void {
     if (!this.link) return;
-    const off = { ...this.link, on: false };
-    // ほかのタブで消したキーを、書き戻さない
-    if (load()?.key === off.key) this.keep(off);
-    else this.take(off);
+    this.link = { ...this.link, on: false };
+    if (!this.link.key) store(this.link); // キーの要る相手は、もともと、つながっていないことにしてある
+    this.publish();
   }
 
   private get written(): Link {
@@ -125,19 +143,27 @@ export class Connect {
     this.place = this.at;
     this.hint();
   }
+  /** いま欄で選んでいる相手。Other のアドレスが読めない間も、Other を選んだことは分かるようにする */
   private get at(): string {
     const { service, base } = this.written;
-    return service === 'other' ? (URL.parse(base)?.origin ?? '') : service;
+    const origin = service === 'other' ? URL.parse(base)?.origin : undefined;
+    return origin?.startsWith('http') ? origin : service; // http:// を忘れた「localhost:1234」も、URL としては読めてしまう
   }
-  /** 提供元やアドレスを変えた。前の相手のキーを、ほかへ送ってしまわないように消す */
+  /** 提供元やアドレスを変えた。前の相手のキーを、ほかへ送ってしまわないように消す。今度の相手のキーなら残す */
   private move(): void {
     const { place } = this;
     this.place = this.at;
     this.arrange();
-    if (place && place !== this.at) this.key.value = this.model.value = '';
+    // Other のアドレスを後から書いただけなら、相手は変わっていない
+    const same = place === this.at || (place === 'other' && this.service.value === 'other');
+    if (place && !same) {
+      this.model.value = '';
+      if (ownerOf(this.key.value.trim()) !== this.service.value) this.key.value = '';
+    }
     void this.list();
   }
   private arrange(): void {
+    this.service.textContent = SERVICES[this.service.value]?.name ?? 'Choose';
     this.where.hidden = this.service.value !== 'other';
     this.base.required = !this.where.hidden;
     this.key.required = this.where.hidden; // 手元のサーバーには、キーの要らないものが多い
@@ -145,28 +171,59 @@ export class Connect {
   private unfold(on: boolean): void {
     this.form.hidden = !on;
     this.head.setAttribute('aria-expanded', String(on));
-    if (on && !this.names.childElementCount) void this.list();
+    if (on && this.nest.empty) void this.list();
   }
   private tell(text: string, kind = ''): void {
     this.told.className = kind;
     this.told.dataset.say = text;
     this.told.textContent = tr(text);
   }
+  /** いつもの説明。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
   private hint(): void {
-    this.tell('The key stays in this browser. The key and the tune are sent only to the service you choose');
+    const stray = strayOf(this.written);
+    if (stray) return this.tell(stray.message, 'bad');
+    this.tell(
+      'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose',
+    );
   }
 
-  /** 選べるモデルを並べる。一覧を出さないサーバーもあるので、名前は手でも書ける */
+  /** モデルの候補を並べる。候補が出る前でも、出なくても、名前はいつでも書ける */
   private async list(): Promise<void> {
     this.listing.abort();
     const ctl = (this.listing = new AbortController());
     const l = this.written;
-    this.names.replaceChildren();
+    const show = (about: string, list: Choice[] = []) => {
+      this.model.placeholder = about;
+      this.nest.offer(list);
+    };
     // 相手を選ぶまでは、キーをどこにも送らない
-    if (!l.service || (l.service === 'other' ? !l.base : !l.key)) return;
-    const found = await models(l, ctl.signal).catch(() => []);
-    if (!ctl.signal.aborted)
-      this.names.replaceChildren(...found.toSorted((a, b) => a.localeCompare(b)).map(n => new Option(n, n)));
+    if (!l.service) return show('Choose a service to see the list');
+    if (l.service === 'other' && !l.base) return show('Type a name');
+    if ((!l.key || strayOf(l)) && !SERVICES[l.service].open) return show('Enter the key to see the list');
+    show('Getting the list');
+    try {
+      const found = choices(l.service, await this.ask(l, ctl.signal));
+      if (ctl.signal.aborted) return;
+      show(found.length ? 'Choose or type a name' : 'Type a name', found);
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      show('Type a name');
+      // 一覧を出さないサーバーもある。もう書いてあれば、候補は要らない
+      if (l.service === 'other' || this.written.model) return;
+      const { code, message } = faultOf(e);
+      this.tell(code === 'rejected' ? message : 'Could not get the list. You can still type a name', 'bad');
+    }
+  }
+
+  /** キーなしで見られるかもしれない一覧には、キーを付けずに頼む。だめなら、もうつないだことのある相手にだけ付ける */
+  private async ask(l: Link, signal: AbortSignal): Promise<Listed[]> {
+    if (!SERVICES[l.service].open) return models(l, signal);
+    return models({ ...l, key: '' }, signal).catch((e: unknown) => {
+      const { link } = this;
+      const met = link?.service === l.service && link.base === l.base && link.key === l.key;
+      if (!met || !l.key) throw e;
+      return models(l, signal);
+    });
   }
 
   private async connect(): Promise<void> {
@@ -178,13 +235,22 @@ export class Connect {
     try {
       await probe(l, AbortSignal.any([ctl.signal, AbortSignal.timeout(SLOW)]));
       if (ctl.signal.aborted) return;
-      this.tell(this.keep({ ...l, on: true }) ? 'Connected' : 'Connected, but this browser cannot save the key');
+      this.link = { ...l, on: true };
+      store(this.link);
+      this.publish();
+      this.tell('Connected');
+      if (this.nest.empty) void this.list(); // つないだ後なら、見られるものもある
     } catch (e) {
       if (!ctl.signal.aborted) this.tell(faultOf(e).message, 'bad');
     } finally {
       if (this.trying === ctl) this.trying = null;
       this.go.disabled = !!this.trying;
     }
+  }
+  /** 書き換えたら、前に書いたもので確かめた結果は要らない */
+  private touched(): void {
+    this.halt();
+    this.hint();
   }
   /** 確かめるのをやめる */
   private halt(): void {
@@ -201,19 +267,24 @@ export class Connect {
     this.halt();
     this.listing.abort();
     this.link = link;
-    this.names.replaceChildren();
+    this.nest.offer([]);
     this.fill();
+    if (!this.form.hidden) void this.list();
     this.publish();
   }
-  /** 戻り値は、保存できたか */
-  private keep(link: Kept): boolean {
-    this.link = link;
-    this.publish();
-    return remember(KEY, JSON.stringify(link));
+  /** このタブで使っているか、キーを預かっているか */
+  private get held(): boolean {
+    return !!this.link && (this.link.on || !!this.link.key);
+  }
+  /** ほかのタブが、保存してあるものを変えた */
+  private follow(): void {
+    const now = load();
+    // このタブで使っている間は、ほかのタブのつなぎ先に合わせない。外されたときだけは、使い続けない
+    if (now ? now.on && !this.held : this.held) this.take(now);
   }
   private publish(): void {
     const { link } = this;
-    this.off.hidden = !link;
+    this.off.hidden = !this.held;
     const text = link?.on
       ? `${SERVICES[link.service].name}: ${link.model}`
       : 'Off. Connect with your own API key and model to get takes';

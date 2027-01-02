@@ -1,5 +1,7 @@
 // AI の提供元と話す。利用者自身の API キーで、ブラウザから直接呼ぶ。画面のことは知らない。
 
+import type { Listed } from './models.ts';
+
 /** AI に文面を渡して、答えの文字を受け取る。onText は、途中までの答えが届くたびに呼ばれる */
 export type Sample = (
   prompt: string,
@@ -16,12 +18,13 @@ export interface Link {
 
 /** 話し方の違い。ほとんどは OpenAI と同じ形(chat)で話せる */
 type Wire = 'chat' | 'anthropic';
-export const SERVICES: Record<string, { name: string; base: string; wire: Wire }> = {
+/** open は、モデルの一覧をキーなしで見られるところ */
+export const SERVICES: Record<string, { name: string; base: string; wire: Wire; open?: true }> = {
   anthropic: { name: 'Anthropic', base: 'https://api.anthropic.com/v1', wire: 'anthropic' },
   openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', wire: 'chat' },
   google: { name: 'Google', base: 'https://generativelanguage.googleapis.com/v1beta/openai', wire: 'chat' },
-  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', wire: 'chat' },
-  other: { name: 'Other', base: '', wire: 'chat' },
+  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', wire: 'chat', open: true },
+  other: { name: 'Other', base: '', wire: 'chat', open: true },
 };
 
 /** rejected はキーが通らない、refused はキーのほかの理由で断られた、cut は答えの途中で通信が切れた、long は答えが長さの上限に達した */
@@ -63,12 +66,30 @@ const WHY: Record<Code, string> = {
 /** しくじり。message は、画面に出せる言葉 */
 export class Fault extends Error {
   readonly code: Code;
-  constructor(code: Code) {
-    super(WHY[code]);
+  constructor(code: Code, why = WHY[code]) {
+    super(why);
     this.code = code;
   }
 }
 export const faultOf = (e: unknown): Fault => (e instanceof Fault ? e : new Fault('failed'));
+
+/** キーの頭の文字と、それを出す提供元。先にあるものから見る */
+const MARKS: [mark: string, service: string][] = [
+  ['sk-ant-', 'anthropic'],
+  ['sk-or-', 'openrouter'],
+  ['sk-', 'openai'],
+  ['AIza', 'google'],
+  ['AQ.', 'google'],
+];
+/** キーを出した提供元。見分けられなければ undefined */
+export const ownerOf = (key: string): string | undefined => MARKS.find(([mark]) => key.startsWith(mark))?.[1];
+/** 選んだ相手とは明らかに違う提供元のキーなら、そのしくじり。Other は中継のサーバーかもしれないので、問わない */
+export function strayOf({ service, key }: Link): Fault | null {
+  const owner = ownerOf(key);
+  if (!owner || !service || owner === service || service === 'other') return null;
+  const [from, to] = [owner, service].map(s => SERVICES[s].name);
+  return new Fault('rejected', `This looks like a key for ${from}, so it was not sent to ${to}`);
+}
 
 const wireOf = (l: Link): Wire => (Object.hasOwn(SERVICES, l.service) ? SERVICES[l.service].wire : 'chat');
 /** 呼び先。キーを平文で外へ流さないように、https か、この端末の中だけにする */
@@ -81,8 +102,10 @@ function addressOf({ service, base }: Link, path: string): string {
   return `${root}${path}`;
 }
 function headersOf(l: Link): Record<string, string> {
-  if (!l.key && l.service === 'other') return {}; // キーの要らないサーバーもある
+  if (!l.key && SERVICES[l.service]?.open) return {}; // キーの要らないサーバーもある
   if (!/^[\x21-\x7e]+$/.test(l.key)) throw new Fault('rejected'); // 見出しに書けない文字
+  const stray = strayOf(l);
+  if (stray) throw stray;
   return wireOf(l) === 'anthropic'
     ? {
         'x-api-key': l.key,
@@ -104,13 +127,30 @@ async function call(l: Link, path: string, init: RequestInit): Promise<Response>
   throw new Fault(STATUS[r.status] ?? (r.status === 400 && /api key/i.test(text) ? 'rejected' : 'failed'));
 }
 
-/** 使えるモデルの名前 */
-export async function models(l: Link, signal: AbortSignal): Promise<string[]> {
+/** 一覧の一つの、提供元ごとに違う形 */
+interface Raw {
+  id?: unknown;
+  display_name?: string;
+  name?: string;
+  created?: number;
+  created_at?: string;
+  lifecycle?: string;
+  architecture?: { output_modalities?: string[] };
+}
+/** 使えるモデル */
+export async function models(l: Link, signal: AbortSignal): Promise<Listed[]> {
   const r = await call(l, wireOf(l) === 'anthropic' ? '/models?limit=1000' : '/models', { signal });
-  const { data } = (await r.json()) as { data?: { id?: unknown }[] };
-  return (Array.isArray(data) ? data : []).flatMap(m =>
-    typeof m.id === 'string' ? m.id.replace(/^models\//, '') : [],
-  );
+  const { data } = (await r.json()) as { data?: Raw[] };
+  return (Array.isArray(data) ? data : []).flatMap(m => {
+    if (typeof m.id !== 'string') return [];
+    const out = m.architecture?.output_modalities;
+    return {
+      id: m.id.replace(/^models\//, ''),
+      name: m.display_name ?? m.name ?? '',
+      at: (m.created ?? 0) * 1000 || Date.parse(m.created_at ?? '') || 0,
+      fit: (m.lifecycle ?? 'active') === 'active' && (!out || String(out) === 'text'),
+    };
+  });
 }
 
 /** 流れてくる文字を、行に切る */
