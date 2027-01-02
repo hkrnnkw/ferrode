@@ -42,6 +42,7 @@ export const ICONS = {
   ask: svg(
     '<path d="M2.5 2.5h19v19h-19z"/><path d="M8.7 9.4V7h6.6v4.3L12 13v1.4"/><path class="f" d="M10.5 16h3v2.8h-3z"/>',
   ),
+  find: svg('<path d="M3.5 3.5h12v12h-12zM15 15l7 7"/>'),
   book: svg('<path d="M12 6.5v14M2.5 4.5H9l3 2 3-2h6.5v14H15l-3 2-3-2H2.5z"/>'),
 };
 export type Icon = keyof typeof ICONS;

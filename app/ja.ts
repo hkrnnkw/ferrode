@@ -423,6 +423,7 @@ export const JA: Record<string, string> = {
   'Find in this file. Enter for the next match, Shift+Enter for the previous':
     'このファイルの中を探す。Enter で次、Shift+Enter で前へ',
   'Replace (⌥⌘F on Mac)': '置き換える(Mac は ⌥⌘F)',
+  'Find and replace in this file (Ctrl+F)': 'このファイルの中を探す・置き換える(Ctrl+F)',
   'Match case (Alt+C)': '大文字と小文字を区別する(Alt+C)',
   'Whole word (Alt+W)': '語の全体が合うものだけ(Alt+W)',
   'Regular expression (Alt+R)': '正規表現で探す(Alt+R)',
