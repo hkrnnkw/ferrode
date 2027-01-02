@@ -252,12 +252,10 @@ h1 {
   border-top: var(--w) solid var(--line);
   border-bottom: 1px solid var(--hair);
 }
-#menu h2:not(:first-child) {
-  margin-top: 20px;
-}
 #version {
   margin: 0;
   padding: 12px 18px 4px;
+  border-top: var(--w) solid var(--line);
   font: 500 13px/1.4 var(--code);
   color: var(--soft);
 }
