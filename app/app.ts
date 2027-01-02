@@ -7,6 +7,7 @@
 //   diagnosis 入力中の誤り            message  画面の下の知らせ
 //   filing    ファイルの操作          tree     その一覧
 //   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
+//   draft     磁石で寄せている文の下書き
 //   menu      書き出しと読み込み、早見表、曲例
 
 import { brokenNotice, fullNotice } from '../src/runtime/notice.ts';
@@ -16,7 +17,7 @@ import { parse } from '../src/lang/parser.ts';
 import type { Program } from '../src/lang/program.ts';
 import { ofType } from '../src/lang/syntax.ts';
 import { EXAMPLES } from '../examples/index.ts';
-import { lineOf, placeTake } from './ask.ts';
+import { type Where, lineOf, placeTake } from './ask.ts';
 import { Alarm } from './alarm.ts';
 import { Audition } from './audition.ts';
 import { hosted } from './claude.ts';
@@ -27,6 +28,7 @@ import { sampler } from './service.ts';
 import { Chop, readChop, editChop } from './chop.ts';
 import { Diagnosis } from './diagnosis.ts';
 import { $ } from './dom.ts';
+import { Draft } from './draft.ts';
 import { Editor } from './editor.ts';
 import { type Kept, addImport } from './files.ts';
 import { Filing } from './filing.ts';
@@ -60,6 +62,7 @@ const editor = new Editor($('code'), $('paint'), {
     save();
     diagnosis.later();
     due();
+    draft.place();
   },
   onKey: e => hints.key(e),
   onScrub: () => flow.evaluate('now', true),
@@ -132,7 +135,10 @@ const tree = new Tree($('tree'), $('tabs'), {
 });
 const filing = new Filing({ editor, tree, work, message, open, save, changed, settle });
 
-const magnet = new Magnet($('magnet'), $('pull'), {
+/** 反映待ちの文字の中では、注釈の次という場所は当てにできない */
+const placeIn = (src: string, where: Where): Where => (src === work.applied ? where : { ...where, after: null });
+const draft = new Draft(editor, { where: placeIn });
+const magnet = new Magnet($('magnet'), $('acts'), {
   base: () => work.applied,
   files: () => work.appliedFiles,
   imported: () => work.imported,
@@ -151,7 +157,7 @@ const magnet = new Magnet($('magnet'), $('pull'), {
   },
   keep: (take, where) => {
     audition.drop();
-    flow.amend(src => placeTake(src, take, src === work.applied ? where : { ...where, after: null }));
+    flow.amend(src => placeTake(src, take, placeIn(src, where)));
     say('Written into the code');
   },
   leave: () => {
@@ -162,6 +168,8 @@ const magnet = new Magnet($('magnet'), $('pull'), {
     // 星のボタンは、AI につないでいなければ隠れている
     (star?.offsetParent ? star : $('to-magnet')).focus(quietly);
   },
+  draft: (take, where) => draft.show(take, where),
+  look: name => draft.look(name),
   lost: () => {
     connect.lost();
   },
@@ -345,6 +353,7 @@ function settle(quiet: boolean): void {
 function open(path: string, from?: number, to?: number): void {
   editor.open(path);
   glow.forget();
+  draft.place();
   $('code').placeholder = path === 'main' ? '' : tr('Write synth, fn or fx here, then import this file from main');
   tree.reveal(editor.path);
   if (from !== undefined) editor.goto(from, to);

@@ -14,7 +14,6 @@ import { type Frame, type Point, frameOf, frameSpan } from './orbit.ts';
 import { type Placed, type Song, Pull } from './pull.ts';
 import { type Gap, type Pole, Sand } from './sand.ts';
 import { lang, join } from './say.ts';
-import { sameHead } from './diff.ts';
 
 type Side = 'left' | 'right' | 'up' | 'down';
 const SIDES: Record<Side, Point> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -48,6 +47,10 @@ interface Hooks extends Song {
   /** 採用する */
   keep: (take: Pick<Take, 'name' | 'code'>, where: Where) => void;
   leave: () => void;
+  /** いまの寄せ方を、コードの所に出す。null ならしまう */
+  draft: (take: Pick<Take, 'name' | 'code'> | null, where?: Where) => void;
+  /** トラックの文が見えるようにする */
+  look: (name: string) => void;
   /** AI に頼めないと分かった */
   lost: () => void;
   /** AI につないでいないのに頼まれた。つなぐ所へ案内する */
@@ -115,8 +118,7 @@ export class Magnet implements Frame {
   private readonly level = el('output', '', '25');
   private readonly slope = el('span', 'slope', this.odd);
   private readonly seek = el('button', 'seek');
-  /* 下の帯 */
-  private readonly code = el('code', 'line');
+  /* コードの上の、戻す・残す */
   private readonly drop = el('button', 'drop');
   private readonly ok = el('button', 'keep', 'Keep');
 
@@ -164,7 +166,7 @@ export class Magnet implements Frame {
     );
   }
 
-  /** 下の帯。いまの寄せ方の文と、戻す・残す */
+  /** タブの右。戻す・残す */
   private buildBar(): void {
     this.drop.innerHTML = ICONS.reset;
     this.drop.title = 'Back to the current sound (Esc)';
@@ -172,7 +174,7 @@ export class Magnet implements Frame {
     this.drop.onclick = () => this.glide([0, 0]);
     this.ok.insertAdjacentHTML('afterbegin', ICONS.keep);
     this.ok.onclick = () => this.keep();
-    this.bar.append(this.code, this.drop, this.ok);
+    this.bar.append(this.drop, this.ok);
   }
 
   /** 舞台の大きさと、明暗の切り替えに付いていく */
@@ -225,6 +227,7 @@ export class Magnet implements Frame {
     this.home();
     this.earlier = null;
     this.pull.start(name, brief, after);
+    if (name) this.hooks.look(name);
     this.list();
     this.layout();
     if (brief) void this.ask('Again', '');
@@ -613,13 +616,15 @@ export class Magnet implements Frame {
     this.tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  /** 下の帯と、中央の数字と、四辺の数字。音を変えていれば、変わり方を言葉でも伝える */
+  /** 下書きと、中央の数字と、四辺の数字。音を変えていれば、変わり方を言葉でも伝える */
   private told(): void {
     const { top, near } = this.pull;
     const pulled = top >= 0.03;
-    this.bar.classList.toggle('on', this.moved && !this.pull.unread);
+    const on = this.moved && !this.pull.unread;
+    const name = this.pull.track;
+    this.bar.hidden = !on;
     this.ok.disabled = this.drop.disabled = !this.moved;
-    this.write();
+    this.hooks.draft(on && name !== null ? { name, code: this.pull.text } : null, this.pull.where);
     this.pct.textContent = pulled ? String(Math.round(top * 100)) : '';
     this.me.setAttribute('aria-label', pulled ? `${Math.round(top * 100)}%` : 'Current sound');
     [...this.labels.children].forEach((b, i) => b.classList.toggle('near', near[i] >= 0.5));
@@ -631,15 +636,6 @@ export class Magnet implements Frame {
       else delete b.dataset.n;
     }
     if (this.moved) this.hooks.say(this.story(top));
-  }
-  /** いまの文。もとの文から変わった所から先を青くする */
-  private write(): void {
-    const line = this.pull.lineNow;
-    const text = this.moved ? this.pull.text : (line ?? '');
-    const at = this.moved ? sameHead(line ?? '', text) : text.length;
-    const rest = at < text.length;
-    this.code.replaceChildren(text.slice(0, at), ...(rest ? [el('mark', '', text.slice(at))] : []));
-    this.code.scrollTop = at && rest ? this.code.scrollHeight : 0;
   }
   private get unreadable(): string {
     return `The line of ${this.name} has an error. Fix it and apply to pull it again`;

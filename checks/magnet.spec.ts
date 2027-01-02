@@ -11,7 +11,7 @@ test('頼む・引く・残す・戻す', async ({ openMagnet }) => {
   await check(p.locator('#magnet .stage'), '磁石が開く').toBeVisible();
   await check(p.locator('#score'), '磁石が開く').toBeHidden();
   await check(code(p), 'コードは出たまま').toBeVisible();
-  await check(p.locator('#pull'), '寄せるまで帯は出ない').toBeHidden();
+  await check(p.locator('#pull'), '寄せるまで下書きは出ない').toBeHidden();
   check(await calls(p), '開くだけでは頼まない').toHaveLength(0);
   await shot(p, 'm0');
   await side(p, 'left').click();
@@ -52,7 +52,7 @@ test('頼む・引く・残す・戻す', async ({ openMagnet }) => {
   await keep(p).click();
   await check(code(p), '途中で Keep').toHaveValue(/toward/);
   await check(code(p), '途中で Keep').not.toHaveValue(c0);
-  await check(p.locator('#pull'), '帯が消える').toBeHidden();
+  await check(p.locator('#pull'), '下書きが消える').toBeHidden();
   await p.click('#to-magnet');
   await W(p, 400);
   const before = tags(p).filter({ hasText: '前の形' });
@@ -64,7 +64,7 @@ test('頼む・引く・残す・戻す', async ({ openMagnet }) => {
   await check(code(p), '前の形で元通り').toHaveValue(c0);
   await p.keyboard.press('Control+z');
   await check(code(p), '磁石のまま取り消し').toHaveValue(/toward/);
-  await check(line(p), '磁石のまま取り消し').toHaveText(/toward/);
+  await check(p.locator('#pull'), '取り消した後は、引くまで下書きは出ない').toBeHidden();
   await W(p, 300);
   await p.keyboard.press('Control+z');
   await check(code(p), 'もう一度取り消し').toHaveValue(c0);
@@ -183,7 +183,7 @@ test('もう一度押すと止まる', async ({ openMagnet }) => {
   await shot(p, 'md');
 });
 
-// 案に近づくと、下の帯が出て、知らせも長くなる。縮むのはコードの欄だけで、舞台と案の位置は変わらない
+// 案に近づくと、下書きが出て、知らせも長くなる。舞台と案の位置は変わらない
 for (const reducedMotion of ['no-preference', 'reduce'] as const)
   test(`狭い画面でも、押した案に重なる(${reducedMotion})`, async ({ openMagnet }) => {
     const p = await openMagnet(390, 780, 'light');
@@ -196,7 +196,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
     const before = await height();
     await tags(p).first().click();
     await W(p, 1500);
-    await check(p.locator('#pull'), '下の帯が出る').toBeVisible();
+    await check(p.locator('#pull'), '下書きが出る').toBeVisible();
     check(await height(), '舞台の高さは変わらない').toBe(before);
     await check(circle(p), '案そのもの').toHaveText('100');
     await circle(p).focus();

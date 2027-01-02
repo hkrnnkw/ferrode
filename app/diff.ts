@@ -1,7 +1,7 @@
 // 二つの文字の違い
 
 /** a と b の頭で、同じ文字が続く長さ */
-export function sameHead(a: string, b: string): number {
+function sameHead(a: string, b: string): number {
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i;
   return n;

@@ -264,53 +264,67 @@
   color: var(--mark);
 }
 
-/* いまの混ざり方を文字にした帯。寄せている間だけ、コードの下に出る */
+/* いまの混ざり方の下書き。寄せている間だけ、コードのその文の下に重ねて出す */
 #pull {
-  flex: none;
   display: none;
-  align-items: stretch;
-  border-top: var(--w) solid var(--line);
-  background: var(--page);
+  position: absolute;
+  inset: auto 0 auto;
+  z-index: 1;
+  padding: 0 20px;
+  background: var(--field);
+  box-shadow: inset var(--w) 0 var(--mark);
+  cursor: default;
 }
 #pull.on {
-  display: flex;
+  display: block;
+}
+/* その文が見えないとき。知らせの上に出す */
+#pull.pinned {
+  bottom: var(--foot, 0px);
+  max-height: 50%;
+  overflow: auto;
+  border-top: var(--w) solid var(--line);
+  font: 400 17px/1.8 var(--code);
 }
 #pull .line {
-  flex: 1;
-  height: 52px;
-  margin: 10px 20px;
-  overflow: auto;
-  font: 400 15px/26px var(--code);
+  display: block;
+  font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+#pull.clip .line {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
 }
 #pull mark {
   background: none;
   color: var(--mark);
 }
-#pull button {
+#acts {
   flex: none;
-}
-#pull .drop {
-  width: 64px;
-  padding: 0;
+  display: flex;
   border-left: var(--w) solid var(--line);
 }
-#pull .keep {
+#acts[hidden] {
+  display: none;
+}
+#acts .drop {
+  width: 52px;
+}
+#acts .drop .icon {
+  margin: auto;
+}
+#acts .keep {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  padding: 0 18px;
   border-left: var(--w) solid var(--line);
-  font-size: 17px;
+  font-size: 15px;
   background: var(--hot);
   color: var(--on-hot);
 }
-#pull .keep:hover:not(:disabled) {
+#acts .keep:hover {
   background: var(--hot-over);
-}
-#pull button:disabled {
-  background: none;
-  color: var(--soft);
-  opacity: 0.55;
-  cursor: default;
 }

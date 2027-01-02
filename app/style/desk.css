@@ -245,6 +245,7 @@ main {
   scroll-padding-bottom: var(--foot, 0px);
 }
 .sheet {
+  position: relative;
   display: grid;
   min-height: 100%;
 }
@@ -302,6 +303,11 @@ main {
 }
 ::highlight(key) {
   color: var(--key);
+}
+/* 磁石の下書きに替わる行 */
+::highlight(old) {
+  color: var(--soft);
+  text-decoration: line-through;
 }
 ::highlight(active) {
   background-color: var(--sound);
