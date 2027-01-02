@@ -132,6 +132,10 @@ export class Editor {
   get text(): string {
     return this.area.value;
   }
+  /** 選んでいる範囲。カーソルなら両端が同じ */
+  get sel(): Span {
+    return [this.area.selectionStart, this.area.selectionEnd];
+  }
   private get page(): Page {
     return this.pageOf(this.path);
   }

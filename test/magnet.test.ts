@@ -210,3 +210,147 @@ test('舞台の大きさが変わって案が動けば、重ねた円も付い�
   pull.move(small, pull.p[0] + 0.5, pull.p[1]);
   assert.equal(pull.top, 1);
 });
+test('舞台を出す前に案を選んでも、その案の音になり、置き場所が決まれば円も重なる', () => {
+  const { pull } = make(null, []);
+  for (const code of ['c: 0 | pad', 'd: 0 3 | bell']) {
+    const t = pull.check({ note: code, code });
+    assert.ok(t && pull.add(t, { count: 4, bright: 0.2 }));
+  }
+  pull.choose(1);
+  assert.deepEqual([pull.near, pull.track, pull.text], [[0, 1], 'd', 'd: 0 3 | bell']);
+  pull.arrange(frame);
+  assert.deepEqual(pull.p, [pull.takes[1].x, pull.takes[1].y]);
+  assert.ok(Math.hypot(...pull.p) > 0);
+  pull.choose(0);
+  assert.deepEqual([pull.near, pull.track], [[1, 0], 'c']);
+  assert.ok(pull.center());
+  assert.ok(!pull.moved);
+});
+test('中央に置いた案は、まだ曲になくても、トラックのように引ける。戻せば元の一覧になる', () => {
+  const { song, pull, keep } = make(null, ['c: 0 3 5 7 | acid', 'd: 0 3 | bell', 'e: 0 | pad']);
+  const list = pull.takes.map(t => t.code);
+  pull.plant();
+  assert.equal(pull.name, null, '選んでいなければ、何もしない');
+  pull.choose(0);
+  pull.plant();
+  pull.arrange(frame);
+  assert.deepEqual([pull.name, pull.adding, pull.moved, pull.differs], ['c', true, false, true]);
+  assert.equal(pull.text, 'c: 0 3 5 7 | acid');
+  assert.deepEqual(
+    pull.takes.map(t => t.code),
+    ['c: 0 3 | bell', 'c: 0 | pad'],
+  );
+  assert.match(pull.base, /^c: 0 3 5 7 \| acid$/m);
+  assert.equal(song.src, SRC);
+  const [x] = frameSpan(frame);
+  pull.move(frame, x, 0);
+  assert.match(pull.text, /^c: 0 3 5 7 \| acid\s+\| tilt [\d.]+/);
+  assert.equal(pull.choices.at, 0);
+
+  pull.uproot();
+  assert.deepEqual([pull.name, pull.near, pull.takes.map(t => t.code)], [null, [1, 0, 0], list]);
+
+  pull.plant();
+  pull.arrange(frame);
+  pull.move(frame, x, 0);
+  keep();
+  assert.match(song.src, /^c: 0 3 5 7 \| acid\s+\| tilt [\d.]+/m);
+  assert.deepEqual([pull.name, pull.adding, pull.differs], ['c', false, false]);
+  assert.equal(pull.takes.at(-1)?.code, 'c: 0 3 5 7 | acid', '引く前の形へ戻れる');
+});
+
+test('新しいパートの案は、残す前に書き直せる。鳴らせない文なら、理由を返して何も変えない', () => {
+  const { song, pull, keep } = make(null, ['c: 0 3 5 7 | acid', 'd: 0 3 | bell', 'e: 0 | pad']);
+  assert.equal(pull.edit(''), 'Keep this to one track, like hook: 0 3 5 | pluck');
+  pull.choose(1);
+  assert.equal(pull.edit('a: 0 | bell'), '"a" is already in the tune. Use another name');
+  assert.equal(pull.edit('d: . | bell'), 'This line makes no sound yet');
+  assert.ok(pull.edit('d: 0 3 | nosuch'));
+  assert.equal(pull.text, 'd: 0 3 | bell');
+  assert.equal(pull.edit('d: 0 3 5 | bell'), null);
+  assert.deepEqual([pull.text, pull.near, pull.track], ['d: 0 3 5 | bell', [0, 0, 1, 0], 'd']);
+  assert.equal(pull.takes[1].code, 'd: 0 3 | bell', '元の案は隣に残る');
+
+  pull.plant();
+  pull.arrange(frame);
+  const [x] = frameSpan(frame);
+  pull.move(frame, x, 0);
+  const pulled = pull.text;
+  assert.equal(pull.edit(`${pulled.replace('d:', 'f:')} | gain 0.5`), null);
+  assert.deepEqual([pull.name, pull.moved, pull.differs], ['f', false, true], '引いた分も文に入り、中央に戻る');
+  assert.match(pull.text, /^f: 0 3 5 \| bell\s+\| tilt [\d.]+[^]* \| gain 0\.5$/);
+  assert.ok(pull.takes.every(t => t.name === 'f'));
+  assert.equal(pull.choices.takes.length, 4, '手で直した案は、増やさずに替える');
+  assert.equal(pull.choices.at, 2);
+  assert.equal(song.src, SRC);
+  keep();
+  assert.match(song.src, /^f: 0 3 5 \| bell\s+\| tilt [\d.]+[^]* \| gain 0\.5$/m);
+});
+
+test('曲にあるトラックも、残す前に書き直せる。書いた文が中央に来て、そこから引ける', () => {
+  const { song, pull, keep } = make('a', ['a: 0 3 | bell', 'a: 0 | pad']);
+  const [x] = frameSpan(frame);
+  pull.move(frame, x, 0);
+  const pulled = pull.text;
+  assert.equal(pull.edit('z: 0 | acid'), 'Keep the name a here. You can rename the track in the code');
+  assert.equal(pull.edit('a: . | acid'), 'This line makes no sound yet');
+  assert.equal(pull.text, pulled, '鳴らせない文では何も変わらない');
+  assert.equal(pull.edit(`${pulled} | gain 0.5`), null);
+  assert.deepEqual([pull.name, pull.adding, pull.seeded, pull.moved, pull.differs], ['a', false, true, false, true]);
+  assert.equal(pull.text, `${pulled} | gain 0.5`);
+  assert.equal(pull.takes.length, 2, '周りの案は残る');
+  assert.equal(song.src, SRC);
+
+  pull.uproot();
+  const own = lineOf(SRC, 'a') ?? '';
+  assert.deepEqual([pull.differs, pull.lineNow], [false, own], '外せば曲の文に戻る');
+  assert.equal(pull.edit(own), null);
+  assert.equal(pull.back, true, '曲の文と同じ');
+  assert.equal(pull.edit(`${own} | gain 0.4`), null);
+  assert.equal(pull.back, false);
+  keep();
+  assert.ok(song.src.includes(`${own} | gain 0.4`));
+  assert.deepEqual([pull.seeded, pull.differs], [false, false]);
+});
+
+test('手で書いた文は、曲のほかの所が変わっても持ち越す。その文が変わっていれば、しまう', () => {
+  const { song, pull } = make('a', ['a: 0 3 | bell']);
+  pull.edit('a: 0 3 5 | acid | gain 0.4');
+  song.src = SRC.replace('b: x x', 'b: x x x');
+  assert.equal(pull.carry(false), true);
+  pull.rebase();
+  assert.equal(pull.text, 'a: 0 3 5 | acid | gain 0.4');
+  song.src = song.src.replace('a: 0 3 5 7', 'a: 0 3');
+  assert.equal(pull.carry(false), false);
+
+  const pulled = make('a', ['a: 0 3 | bell']);
+  pulled.to(0);
+  assert.equal(pulled.pull.carry(false), null, '手で書いていなければ、これまでどおり曲の音に戻る');
+
+  const part = make(null, ['c: 0 3 | bell', 'd: 0 | pad']);
+  part.pull.choose(0);
+  part.pull.edit('c: 0 3 5 | bell');
+  part.song.src = `${SRC}\n\ne: 0 | pluck`;
+  assert.equal(part.pull.carry(false), true);
+  part.pull.rebase();
+  assert.deepEqual([part.pull.text, part.pull.takes.length], ['c: 0 3 5 | bell', 3]);
+});
+
+test('新しいパートの案は、同じ名前のトラックを自分で書いたら外れる', () => {
+  const { song, pull } = make(null, ['c: 0 3 | bell', 'd: 0 | pad']);
+  song.src = `${SRC}\nc: 0 0 | bell`;
+  pull.rebase();
+  assert.deepEqual(
+    pull.takes.map(t => t.name),
+    ['d'],
+  );
+});
+
+test('手で書いた文の後ろの注釈は残す。前の注釈は、後ろへ書くように知らせる', () => {
+  const { song, pull, keep } = make('a', []);
+  assert.equal(pull.edit('# memo\na: 0 3 | acid'), 'Put notes after the line here, not above it');
+  assert.equal(pull.edit('a: 0 3 | acid # memo'), null);
+  keep();
+  assert.match(song.src, /^a: 0 3 \| acid # memo$/m);
+  assert.match(song.src, /^b: x x \| bd$/m);
+});

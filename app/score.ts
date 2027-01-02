@@ -65,7 +65,7 @@ interface Cell {
   dim: number;
 }
 /** 左の列のボタンがすること。見た目の class も同じ名前にする */
-export type Act = 'mute' | 'solo' | 'chop' | 'spark' | 'grid' | 'clear' | 'hush';
+export type Act = 'mute' | 'solo' | 'chop' | 'magnet' | 'part' | 'grid' | 'clear' | 'hush';
 type Press = (name: string | undefined, act: Act, value: string) => void;
 
 interface Face {
@@ -99,12 +99,23 @@ function trackRow(t: Track, chop: Chop): HTMLElement {
   li.append(
     button('solo', { icon: ICONS.solo, title: 'Solo', label: `Solo ${t.name}`, pressed: t.solo }),
     button('chop', { icon: ICONS.chop, title: 'Chop', label: `Chop ${t.name}`, expanded: open }),
-    button('spark', { icon: ICONS.spark, title: 'Takes from the AI', label: `Takes of ${t.name}` }),
+    button('magnet', {
+      icon: ICONS.magnet,
+      title: 'Pull the disc to change the sound',
+      label: `Pull the sound of ${t.name}`,
+    }),
   );
   if (open) {
     li.append(chopTools(chop));
     li.classList.add('open');
   }
+  return li;
+}
+/** 試聴している新しいパート。まだコードにないので、消音も独奏もできない */
+function trialRow(t: Track): HTMLElement {
+  const li = document.createElement('li');
+  li.className = 'trial';
+  li.textContent = t.name;
   return li;
 }
 /** 刻みの幅と、断片を元に戻すボタン */
@@ -122,12 +133,12 @@ function chopTools({ grids, grid, edited }: Chop): HTMLElement {
   return tools;
 }
 /** 左の列のいちばん下。新しいパートと、全体の消音 */
-function outRow(quiet: boolean): HTMLElement {
+function outRow(quiet: boolean, adding: boolean): HTMLElement {
   const li = document.createElement('li');
   li.className = 'out';
   li.style.height = `${OUT}px`;
   li.append(
-    button('spark', { icon: ICONS.spark, text: 'Part', title: 'A new part from the AI' }),
+    button('part', { icon: ICONS.plus, text: 'Part', title: 'A new part from the AI', expanded: adding }),
     button('hush', {
       icon: quiet ? ICONS.silent : ICONS.output,
       title: quiet ? 'Turn the sound back on' : 'Turn all sound off',
@@ -271,8 +282,12 @@ export class Score {
     this.stale();
   }
 
-  /** was は、試聴している間の、元の曲とトラック */
-  setProgram(program: Program, chop: Chop, quiet = false, was: Score['was'] = null): void {
+  /** was は、試聴している間の、元の曲とトラック。adding は、新しいパートの帯を開いているか */
+  setProgram(
+    program: Program,
+    chop: Chop,
+    { quiet = false, adding = false, was = null }: { quiet?: boolean; adding?: boolean; was?: Score['was'] } = {},
+  ): void {
     this.stale();
     this.was = was;
     const tracks = [...program.tracks.values()];
@@ -283,7 +298,9 @@ export class Score {
     around.style.setProperty('--lane', `${this.lane}px`);
     around.style.setProperty('--strip', `${STRIP}px`);
     this.list.style.paddingTop = `${RULER}px`;
-    this.list.replaceChildren(...tracks.map(t => trackRow(t, chop)), outRow(quiet));
+    const trial = (t: Track) => t.name === was?.name && !was.program.tracks.has(t.name);
+    const had = !!this.list.querySelector('.trial');
+    this.list.replaceChildren(...tracks.map(t => (trial(t) ? trialRow(t) : trackRow(t, chop))), outRow(quiet, adding));
     // バスは音を鳴らさないので、譜面の代わりにどこから受け取っているかを示す
     this.buses = tracks
       .flatMap((t, i): [number, Track][] => (t.bus ? [[i, t]] : []))
@@ -300,6 +317,7 @@ export class Score {
     this.index = new Map(tracks.map((t, i) => [t.name, i]));
     chop.box.style.top = `${this.top(this.open) + this.lane}px`;
     this.fit();
+    if (!had) this.list.querySelector('.trial')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** program の、もう調べた小節 */

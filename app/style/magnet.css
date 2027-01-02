@@ -34,6 +34,11 @@
 #magnet .chips:empty {
   display: none;
 }
+#magnet .tracks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
 #magnet .tabs {
   flex: 1;
 }
@@ -134,6 +139,9 @@
   padding: 0 18px;
   min-height: 48px;
   border-right: 1px solid var(--hair);
+}
+#magnet #to-score {
+  border-right: var(--w) solid var(--line);
 }
 #magnet .chips button:last-child {
   border-right: 0;
@@ -293,6 +301,25 @@
   font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+#pull .line[contenteditable] {
+  cursor: text;
+  outline: 0;
+  caret-color: var(--ink);
+}
+#pull:has(.line:focus) {
+  box-shadow:
+    inset var(--w) 0 var(--mark),
+    inset 0 0 0 1px var(--mark);
+}
+#acts .keep:disabled {
+  background: none;
+  color: var(--soft);
+  cursor: default;
+}
+#pull .bad,
+#pull .bad mark {
+  color: var(--bad);
 }
 #pull .row {
   display: block;

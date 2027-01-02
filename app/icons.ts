@@ -11,6 +11,8 @@ export const ICONS = {
   magnet: svg(
     '<path d="M5 3v9a7 7 0 0 0 14 0V3" stroke-width="5"/><path d="M1.5 8.6h7M15.5 8.6h7" stroke-width="2" stroke="var(--cut)"/>',
   ),
+  plus: svg('<path d="M12 2.5v19M2.5 12h19"/>'),
+  back: svg('<path d="M16.5 3.5L8 12l8.5 8.5"/>'),
   keep: svg('<path d="M3 12.5l6 6L21 5.5"/>'),
   loop: svg('<path d="M3.5 12.5v-7h14M20.5 11.5v7h-14"/><path class="f" d="M15.5 0.5l7 5-7 5zM8.5 13.5l-7 5 7 5z"/>'),
   auto: svg('<circle cx="12" cy="12" r="8.5"/><path class="f" d="M12 3.5a8.5 8.5 0 0 1 0 17z"/>'),

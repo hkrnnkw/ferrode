@@ -7,6 +7,7 @@
 //   diagnosis 入力中の誤り            message  画面の下の知らせ
 //   filing    ファイルの操作          tree     その一覧
 //   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
+//   parts     譜面の下の、新しいパートの帯
 //   draft     磁石で寄せている文の下書き
 //   menu      書き出しと読み込み、早見表、曲例
 
@@ -25,7 +26,7 @@ import { asking } from './errand.ts';
 import { lent, offered } from './lent.ts';
 import { sampler } from './service.ts';
 import { Chop, readChop, editChop } from './chop.ts';
-import { Diagnosis } from './diagnosis.ts';
+import { Diagnosis, issuesIn } from './diagnosis.ts';
 import { $ } from './dom.ts';
 import { Draft } from './draft.ts';
 import { Editor } from './editor.ts';
@@ -41,6 +42,7 @@ import { Menu } from './menu.ts';
 import { Message } from './message.ts';
 import { Player } from './player.ts';
 import { tr } from './say.ts';
+import { Parts } from './parts.ts';
 import { type Act, Score } from './score.ts';
 import { Split } from './split.ts';
 import { loadFiles, Opening, recall, remember, Vault } from './storage.ts';
@@ -136,8 +138,18 @@ const filing = new Filing({ editor, tree, work, message, open, save, changed, se
 
 /** 反映待ちの文字の中では、注釈の次という場所は当てにできない */
 const placeIn = (src: string, where: Where): Where => (src === work.applied ? where : { ...where, after: null });
-const draft = new Draft(editor, { where: placeIn });
-const magnet = new Magnet($('magnet'), $('acts'), {
+const draft: Draft = new Draft(editor, {
+  where: placeIn,
+  base: () => work.applied,
+  key: e => hints.key(e),
+  began: () => magnet.hush(),
+  edit: code => magnet.edit(code),
+  checked: () => magnet.guard(),
+  edited: () => void magnet.edited(),
+  keep: () => magnet.keep(),
+  say,
+});
+const magnet: Magnet = new Magnet($('magnet'), $('acts'), {
   base: () => work.applied,
   files: () => work.appliedFiles,
   imported: () => work.imported,
@@ -161,19 +173,34 @@ const magnet = new Magnet($('magnet'), $('acts'), {
   },
   leave: () => {
     view(false);
-    const star = magnet.name
-      ? lane(magnet.name, 'spark')
-      : $('lanes').querySelector<HTMLElement>('.out [data-act="spark"]');
-    // 星のボタンは、AI につないでいなければ隠れている
-    (star?.offsetParent ? star : $('to-magnet')).focus(quietly);
+    const from = magnet.adding ? partButton() : lane(magnet.name ?? '', 'magnet');
+    // Part のボタンは、AI につないでいなければ隠れている
+    (from?.offsetParent ? from : ($('lanes').querySelector<HTMLElement>('.magnet') ?? $('code'))).focus(quietly);
   },
   draft: (take, where) => draft.show(take, where),
+  stuck: () => draft.stuck,
+  writing: () => draft.writing,
   settled: () => draft.settle(),
   look: name => draft.look(name),
   lost: () => {
     connect.lost();
   },
   invite,
+  changed: () => parts.refresh(),
+});
+const parts: Parts = new Parts($('parts'), {
+  magnet: () => magnet,
+  turned: (open, had) => {
+    stage(flow.program);
+    if (open) $('lanes').querySelector('.out')?.scrollIntoView({ block: 'nearest' });
+    else if (had && magnet.name) lane(magnet.name, 'magnet')?.focus(quietly);
+  },
+  left: () => partButton()?.focus(quietly),
+  mix: () => {
+    magnet.plant();
+    view(true);
+    magnet.me.focus(quietly);
+  },
 });
 
 const alarm = new Alarm($('alarm'), {
@@ -192,6 +219,12 @@ const hints = new Hints(editor, {
     say(`Added: import ${path}`);
   },
 });
+/** 下書きを曲に入れたつもりで調べた結果 */
+const studyDraft = () => work.suppose(draft.field.text);
+hints.attach(draft.field, {
+  analysis: studyDraft,
+  issuesAt: pos => issuesIn(studyDraft(), pos),
+});
 const diagnosis = new Diagnosis(editor, work, message, { redraw: redrawTree });
 
 const flow = new Flow(
@@ -202,8 +235,9 @@ const flow = new Flow(
       setTimeout(() => opening.done(), 500); // 譜面を描き終えるのを待つ
     },
     rebase: () => {
-      audition.end();
-      magnet.settle(); // 円を中央に戻す
+      audition.drop();
+      const trial = magnet.settle(); // 円を中央に戻す
+      return trial && audition.carry(flow.program, trial);
     },
     due,
     rewrite,
@@ -223,6 +257,7 @@ function lane(name: string, act: Act, value = ''): HTMLElement | null {
     `li[data-name="${name}"] [data-act="${act}"]${value ? `[value="${value}"]` : ''}`,
   );
 }
+const partButton = () => $('lanes').querySelector<HTMLElement>('.out .part');
 /** いま聞こえている位置(小節)。止まっていれば、次に再生を始める所 */
 function position(): number {
   return player.position ?? loop.range?.[0] ?? 0;
@@ -232,8 +267,9 @@ const bar = () => F(Math.floor(position()));
 /** 譜面に曲を映す。切り分けの帯も、いまの文字に合わせ直す */
 function stage(next: Program): void {
   chop.sync();
-  const before = audition.base && magnet.moved && magnet.name ? { program: audition.base, name: magnet.name } : null;
-  score.setProgram(next, chop, player.quiet, before);
+  const { track } = magnet;
+  const was = audition.base && magnet.differs && track ? { program: audition.base, name: track } : null;
+  score.setProgram(next, chop, { quiet: player.quiet, adding: parts.open, was });
 }
 
 /* ---------- 書き換えと反映待ち ---------- */
@@ -289,8 +325,9 @@ function frame(): void {
 
 function press(name: string | undefined, act: Act, value: string): void {
   if (act === 'hush') hush();
-  else if (act === 'spark') askFor({ name: name ?? null });
+  else if (act === 'part') parts.toggle();
   else if (name === undefined) return;
+  else if (act === 'magnet') askFor({ name });
   else if (act === 'chop') chop.toggle(name);
   else if (act === 'grid') {
     chop.setGrid(Number(value));
@@ -386,10 +423,6 @@ $('code').addEventListener('click', e => {
 /** 上半分を、on なら磁石、そうでなければ譜面にする。下のコードにも、演奏にも、寄せ方にも触らない */
 function view(on: boolean): void {
   document.body.classList.toggle('field', on);
-  $('to-magnet').setAttribute('aria-pressed', String(on));
-  $('to-score').setAttribute('aria-pressed', String(!on));
-  if (on && !magnet.name && !magnet.asked && !magnet.brief)
-    magnet.show({ name: [...flow.program.tracks.values()].find(t => !t.bus)?.name ?? null });
   magnet.view(on);
   score.fit();
 }
@@ -430,9 +463,7 @@ function askHere(): void {
 const connect = new Connect($('ai'), link => {
   magnet.lend(link === 'lent' ? lent : link && asking(sampler(link)));
   document.body.classList.toggle('ai', !!link);
-  $('to-magnet').title = link
-    ? 'Pull the sound toward takes from the AI (Ctrl+I)'
-    : 'Pull the disc to change the sound';
+  parts.refresh();
 });
 // 手元のサーバーは貸さない
 if (hosted()) void offered().then(model => connect.lend(model));
@@ -441,10 +472,6 @@ if (hosted()) void offered().then(model => connect.lend(model));
 
 $('play').onclick = () => flow.play();
 $('apply').onclick = () => flow.evaluate('bar');
-$('to-score').innerHTML = ICONS.score;
-$('to-score').onclick = () => view(false);
-$('to-magnet').innerHTML = ICONS.magnet;
-$('to-magnet').onclick = () => view(true);
 view(false);
 new Split($('split'), $('head'), $('lower'), () => {
   // ResizeObserver を待つと、引いている間の一コマごとに絵が遅れる
@@ -459,9 +486,14 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
   if (shiftKey && (key === '>' || code === 'Period')) return () => loop.toggle();
   if (key === '.') return () => flow.play();
   if (shiftKey || altKey) return undefined;
-  if (key.toLowerCase() === 'z' && !document.activeElement?.matches('input:not([type=range]), textarea'))
+  if (
+    key.toLowerCase() === 'z' &&
+    !document.activeElement?.matches('input:not([type=range]), textarea, [contenteditable]')
+  )
     return () => flow.undo(); // コードの欄では editor.ts が、ほかの欄ではブラウザが受け持つ
-  if (key.toLowerCase() === 'i') return askHere;
+  if (key.toLowerCase() === 'i')
+    // 下書きを書いている間は、コードのカーソルの場所から頼まない。書いた文が消えてしまう
+    return document.activeElement?.matches('[contenteditable]') ? () => undefined : askHere;
   if (key.toLowerCase() === 'b') return () => tree.show(!tree.shown, true);
   return undefined;
 }

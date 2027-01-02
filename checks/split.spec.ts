@@ -1,7 +1,7 @@
 // 画面の上下: 上の譜面と磁石の切り替え、下に出たままのコード、境の線
 import type { Page } from '@playwright/test';
 import { blanks, check, code, example, fits, msg, shot, W } from './kit.ts';
-import { circle, done, keep, line, me, seek, side, spark, tags, test } from './magnet.ts';
+import { circle, done, keep, line, me, seek, side, lift, tags, test, enter } from './magnet.ts';
 
 const bar = (p: Page) => p.locator('#split');
 const height = (p: Page, id: string) => p.locator(id).evaluate(e => e.getBoundingClientRect().height);
@@ -23,7 +23,7 @@ test('境を引く・半分に戻す・覚えている', async ({ openMagnet }) 
 
   await pull(p, 90);
   check(Math.abs((await height(p, '#score')) - half - 90), '引いた分だけ伸びる').toBeLessThanOrEqual(1);
-  await p.click('#to-magnet');
+  await enter(p);
   check(Math.abs((await height(p, '#magnet')) - half - 90), '磁石に替えても、境は同じ所').toBeLessThanOrEqual(1);
   await p.reload();
   await check.poll(async () => Math.abs((await height(p, '#score')) - half - 90), '開き直しても残る').toBeLessThan(2);
@@ -89,7 +89,7 @@ test('境を引いている間も、譜面の絵は途切れない', async ({ op
 
 test('磁石を出したまま書く・反映する・曲を替える', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'dark');
-  await p.click('#to-magnet');
+  await enter(p);
   await code(p).fill('lead: 0 3 5 7 | acid\ndrum: x x x x | bd\n');
   await check(p.locator('#magnet'), '書いても磁石のまま').toBeVisible();
   await p.keyboard.press('Control+Enter');
@@ -116,7 +116,7 @@ const on = (p: Page) => p.locator('#magnet .tabs [aria-pressed=true]');
 test('引いている行を書き損じても、案は残り、直せばまた引ける', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'dark', 'ok', 'en');
   const was = await code(p).inputValue();
-  await spark(p, 'bass').click();
+  await lift(p, 'bass').click();
   await seek(p).click();
   await done(p);
   const many = await tags(p).count();
@@ -158,7 +158,7 @@ test('注釈から頼んだパートは、書き足した後でも注釈の次�
 
 test('円を引いたまま境を動かしても、円は舞台の中にいて、音は変わらない', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'dark');
-  await p.click('#to-magnet');
+  await enter(p);
   const [x, y] = await me(p);
   await p.mouse.move(x, y);
   await p.mouse.down();
@@ -209,7 +209,7 @@ for (const [width, height] of [
     await pull(p, 400);
     await foot('境を下の端まで引く');
     await bar(p).dblclick({ position: { x: 300, y: 1 } });
-    await p.click('#to-magnet');
+    await enter(p);
     await foot('磁石');
     for (const to of ['down', 'up'] as const) {
       await side(p, to).scrollIntoViewIfNeeded();
@@ -228,7 +228,7 @@ for (const [width, height] of [
 
 test('狭い画面でも、上下に分かれる', async ({ openMagnet }) => {
   const p = await openMagnet(390, 800, 'dark');
-  for (const to of ['#to-magnet', '#to-score']) {
+  for (const to of ['#lanes .magnet >> nth=0', '#to-score']) {
     await p.click(to);
     check(await height(p, '#editor'), `${to} でコードが見える`).toBeGreaterThan(150);
     await fits(p);

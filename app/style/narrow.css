@@ -39,7 +39,8 @@
     font-size: 12px;
   }
   #lanes .mute,
-  #lanes .out .spark {
+  #lanes .out .part,
+  #lanes .trial {
     padding-left: 12px;
   }
   #lanes .hush {
@@ -50,7 +51,7 @@
   }
   #lanes .solo:is(button),
   #lanes .chop,
-  #lanes .spark {
+  #lanes .magnet {
     width: 31px;
   }
   #slices.tight button {
@@ -68,7 +69,7 @@
   #magnet .rail {
     flex-direction: column;
   }
-  #magnet .tabs {
+  #magnet .tracks {
     flex: none;
   }
   #magnet .wish {
@@ -99,6 +100,23 @@
     line-height: 1.3;
     padding: 4px 0;
   }
+  #parts .back {
+    width: auto;
+    max-width: 120px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  #parts .again {
+    width: 48px;
+    padding: 0;
+    justify-content: center;
+  }
+  #parts .again span {
+    display: none;
+  }
+  #parts .end {
+    width: 48px;
+  }
   #pull {
     padding-inline: 14px;
   }
@@ -107,9 +125,6 @@
   }
   #acts {
     margin-right: -14px;
-  }
-  #views {
-    width: 88px;
   }
   .sheet > * {
     padding-inline: 14px;

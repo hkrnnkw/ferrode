@@ -83,7 +83,10 @@ export const side = (p: Page, to: 'left' | 'right' | 'up' | 'down') => p.locator
 export const seek = (p: Page) => p.locator('#magnet .seek');
 export const circle = (p: Page) => p.locator('#magnet .me');
 export const calls = (p: Page) => p.evaluate(() => window.calls);
-export const spark = (p: Page, track: string) => p.locator(`li[data-name="${track}"] .spark`);
+/** トラックの横の磁石。押すと、そのトラックの磁石が開く */
+export const lift = (p: Page, track: string) => p.locator(`li[data-name="${track}"] .magnet`);
+/** 初めのトラックの磁石を開く */
+export const enter = (p: Page) => p.locator('#lanes .magnet').first().click();
 
 type Point = [x: number, y: number];
 /** 円の中心 */
