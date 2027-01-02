@@ -138,7 +138,7 @@ function outRow(quiet: boolean, adding: boolean): HTMLElement {
   li.className = 'out';
   li.style.height = `${OUT}px`;
   li.append(
-    button('part', { icon: ICONS.plus, text: 'Part', title: 'A new part from the AI', expanded: adding }),
+    button('part', { icon: ICONS.plus, text: 'Track', title: 'A new track from the AI', expanded: adding }),
     button('hush', {
       icon: quiet ? ICONS.silent : ICONS.output,
       title: quiet ? 'Turn the sound back on' : 'Turn all sound off',

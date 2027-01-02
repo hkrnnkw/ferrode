@@ -123,7 +123,7 @@ test('注釈から新しいパートを頼む', async ({ openMagnet }) => {
   await glide(p, '100');
   await keep(p).click();
   await check(code(p), '注釈の下に入る').toHaveValue(/# a small bell answer\n\w+:/);
-  await check(p.locator('#magnet .tabs [aria-pressed=true]'), '新しいトラックが選ばれる').not.toHaveText('Part');
+  await check(p.locator('#magnet .tabs [aria-pressed=true]'), '新しいトラックが選ばれる').not.toHaveText('Track');
   await W(p, 300);
   await shot(p, 'm9');
 });
