@@ -1,65 +1,25 @@
 /* 狭い画面と、指で触る画面。ほかを上書きするので、最後に読む */
-/* 狭い画面では、題字と位置を上の段に、ボタンを下の段に置く */
-@media (max-width: 860px) {
-  #views {
-    flex-direction: row;
-    width: 104px;
-    border-left: 0;
-    border-top: var(--w) solid var(--line);
-  }
-  #views button + button {
-    border-top: 0;
-    border-left: 1px solid var(--hair);
-  }
-  #play {
-    border-left: var(--w) solid var(--line);
-  }
-  header {
-    display: grid;
-    grid-template-columns: auto 1fr 1fr auto;
-    height: auto;
-  }
-  h1 {
-    grid-area: 1 / 1 / 2 / -1;
-  }
-  #pos {
-    grid-area: 1 / 2 / 2 / -1;
-    justify-self: end;
-    width: 176px;
-    font-size: 46px;
-  }
-  .go {
-    width: auto;
-    height: 60px;
-    border-top: var(--w) solid var(--line);
-  }
-  #more {
-    height: 60px;
-    border-top: var(--w) solid var(--line);
-  }
-}
 @media (max-width: 560px) {
+  header {
+    height: 54px;
+  }
   #pos {
-    width: 104px;
-    font-size: 30px;
-    padding-left: 12px;
+    width: 100px;
+    font-size: 28px;
+    padding: 13px 0 0 10px;
   }
   #pos small {
     font-size: 16px;
   }
-  .go,
-  #more {
-    height: 54px;
-  }
   .go {
-    font-size: 20px;
-    gap: 9px;
+    flex-shrink: 1; /* 360px より狭い画面でも、メニューまで収める */
+    width: 62px;
   }
   .go svg {
-    height: 24px;
+    height: 22px;
   }
   #more {
-    width: 66px;
+    width: 50px;
   }
   :root {
     --lanes: 164px;
@@ -142,7 +102,7 @@
     padding: 0 14px;
   }
   #views {
-    width: 84px;
+    width: 88px;
   }
   .sheet > * {
     padding-inline: 14px;
