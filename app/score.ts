@@ -300,7 +300,7 @@ export class Score {
     this.list.style.paddingTop = `${RULER}px`;
     const trial = (t: Track) => t.name === was?.name && !was.program.tracks.has(t.name);
     const had = !!this.list.querySelector('.trial');
-    this.list.replaceChildren(...tracks.map(t => (trial(t) ? trialRow(t) : trackRow(t, chop))), outRow(quiet, adding));
+    this.relist([...tracks.map(t => (trial(t) ? trialRow(t) : trackRow(t, chop))), outRow(quiet, adding)]);
     // バスは音を鳴らさないので、譜面の代わりにどこから受け取っているかを示す
     this.buses = tracks
       .flatMap((t, i): [number, Track][] => (t.bus ? [[i, t]] : []))
@@ -318,6 +318,17 @@ export class Score {
     chop.box.style.top = `${this.top(this.open) + this.lane}px`;
     this.fit();
     if (!had) this.list.querySelector('.trial')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** 左の列を並べ直す。ボタンは作り直しになるので、焦点があれば、同じトラックの同じボタンへ戻す */
+  private relist(rows: HTMLElement[]): void {
+    const was = [...this.list.querySelectorAll('button')].find(b => b === document.activeElement);
+    const ring = !!was?.matches(':focus-visible');
+    const key = (b: HTMLButtonElement) => [b.closest('li')?.dataset.name, b.dataset.act, b.value].join('/');
+    this.list.replaceChildren(...rows);
+    if (!was) return;
+    const same = [...this.list.querySelectorAll('button')].find(b => key(b) === key(was));
+    same?.focus({ preventScroll: true, focusVisible: ring });
   }
 
   /** program の、もう調べた小節 */
