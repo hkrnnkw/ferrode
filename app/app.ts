@@ -7,6 +7,7 @@
 //   diagnosis 入力中の誤り            message  画面の下の知らせ
 //   filing    ファイルの操作          tree     その一覧
 //   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
+//   find      コードの中の検索と置換
 //   draft     磁石で寄せている文の下書き
 //   menu      書き出しと読み込み、早見表、曲例
 
@@ -31,6 +32,7 @@ import { Draft } from './draft.ts';
 import { Editor } from './editor.ts';
 import { type Kept, addImport } from './files.ts';
 import { Filing } from './filing.ts';
+import { Find } from './find.ts';
 import { Flow } from './flow.ts';
 import { Glow } from './glow.ts';
 import { Hints } from './hints.ts';
@@ -62,8 +64,9 @@ const editor = new Editor($('code'), $('paint'), {
     diagnosis.later();
     due();
     draft.place();
+    if (path === editor.path) find.refresh();
   },
-  onKey: e => hints.key(e),
+  onKey: e => hints.key(e) || find.escape(e),
   onScrub: () => flow.evaluate('now', true),
 });
 const glow = new Glow(editor);
@@ -191,6 +194,18 @@ const hints = new Hints(editor, {
     editor.replace(...e, null);
     say(`Added: import ${path}`);
   },
+});
+const find = new Find($('find'), editor, {
+  reach: () => {
+    $('menu').hidePopover();
+    if (narrow.matches) tree.show(false);
+    if (getComputedStyle($('desk')).visibility === 'hidden') $('shut').click(); // 狭い画面の早見表は、コードを隠す
+  },
+  moved: () => {
+    hints.dismiss();
+    offerOut();
+  },
+  say,
 });
 const diagnosis = new Diagnosis(editor, work, message, { redraw: redrawTree });
 
@@ -354,6 +369,7 @@ function open(path: string, from?: number, to?: number): void {
   editor.open(path);
   glow.forget();
   draft.place();
+  find.turn();
   $('code').placeholder = path === 'main' ? '' : tr('Write synth, fn or fx here, then import this file from main');
   tree.reveal(editor.path);
   if (from !== undefined) editor.goto(from, to);

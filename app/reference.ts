@@ -16,6 +16,8 @@ const S: [title: string, rows: [code: string, text: string][], plain?: boolean][
       ['Alt+↑ ↓', 'Nudge a number and hear it at once. Shift for 10×'],
       ['Alt+drag', 'Drag a number left or right'],
       ['Ctrl+/', 'Comment out the line'],
+      ['Ctrl+F', 'Find in this file. Enter for the next match, Shift+Enter for the previous'],
+      ['Ctrl+H', 'Replace (⌥⌘F on Mac too)'],
       ['Ctrl+I', 'Ask the AI for takes. On a track: variations. On a comment: a new part that fits it'],
       ['Hover', 'What a word means. On a touch screen, tap the word'],
       ['Ctrl+K Ctrl+I', 'What the word at the cursor means'],

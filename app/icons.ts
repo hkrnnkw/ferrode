@@ -22,6 +22,8 @@ export const ICONS = {
   file: svg('<path d="M12.5 21H4V3h11v7"/><path d="M18 13v9M13.5 17.5h9"/>'),
   folder: svg('<path d="M11 20H2.5V4.5H9l2.5 3.5h9V11"/><path d="M18 13v9M13.5 17.5h9"/>'),
   twist: svg('<path class="f" d="M7 3.5l11 8.5-11 8.5z"/>'),
+  up: svg('<path d="M12 21V4M4.5 11.5L12 4l7.5 7.5"/>'),
+  down: svg('<path d="M12 3v17M4.5 12.5L12 20l7.5-7.5"/>'),
   main: svg('<path class="f" d="M4 4h16v16H4z"/>'),
   pen: svg('<path d="M4 20l1.2-5L16 4.2 19.8 8 9 18.8z"/>'),
   bin: svg('<path d="M3 6.5h18M8.5 6V3h7v3M5.5 7l1 14h11l1-14"/>'),

@@ -14,7 +14,21 @@ export interface Edit {
   ins: number;
 }
 /** 色や線の種類 */
-type Ink = 'comment' | 'number' | 'pipe' | 'verb' | 'head' | 'key' | 'warn' | 'error' | 'active' | 'old';
+const INKS = [
+  'comment',
+  'number',
+  'pipe',
+  'verb',
+  'head',
+  'key',
+  'warn',
+  'error',
+  'active',
+  'old',
+  'found',
+  'spot',
+] as const;
+type Ink = (typeof INKS)[number];
 /** 書き換えの由来。scrub は数字をつまんだとき、put は画面の操作 */
 type Origin = 'type' | 'scrub' | 'put';
 /** 取り消せる書き換え 1 つ。out が消えた文字、in が入った文字 */
@@ -99,15 +113,17 @@ export class Editor {
     this.canPaint = 'highlights' in CSS && typeof Highlight === 'function';
     document.documentElement.classList.toggle('nohl', !this.canPaint);
     if (this.canPaint)
-      for (const k of ['comment', 'number', 'pipe', 'verb', 'head', 'key', 'warn', 'error', 'active', 'old'] as const) {
+      for (const k of INKS) {
         this.marks[k] = new Highlight();
         CSS.highlights.set(k, this.marks[k]);
       }
     if (this.canPaint) {
       this.marks.comment.priority = 5;
+      this.marks.found.priority = 6;
       this.marks.old.priority = 7;
       this.marks.error.priority = 8;
       this.marks.active.priority = 9;
+      this.marks.spot.priority = 10;
     }
     area.addEventListener('input', () => this.sync('type'));
     area.addEventListener('compositionstart', () => {
@@ -197,6 +213,8 @@ export class Editor {
     this.issues = { error: [], warn: [] };
     this.mark('active', []);
     this.mark('old', []);
+    this.mark('found', []);
+    this.mark('spot', []);
     this.sync();
   }
 
@@ -335,6 +353,11 @@ export class Editor {
 
   goto(from: number, to = from): void {
     this.area.focus();
+    this.select(from, to);
+  }
+
+  /** 焦点を移さずに選び、見える所まで送る */
+  select(from: number, to: number): void {
     this.area.setSelectionRange(from, to);
     this.reveal(from);
   }

@@ -222,6 +222,94 @@ main {
 #tabs .tab:has([aria-selected='true']).due .name::after {
   background: var(--trail);
 }
+/* 検索と置換。コードを隠さないように、重ねずにタブの下へはめる。狭ければ、置換は次の段へ回る */
+#find {
+  flex: none;
+  display: flex;
+  background: var(--page);
+  border-bottom: var(--w) solid var(--line);
+}
+#find[hidden],
+#find .row[hidden] {
+  display: none;
+}
+#find button {
+  flex: none;
+  width: 36px;
+  min-height: 0;
+  padding: 0;
+}
+#find .icon {
+  width: 15px;
+  height: 15px;
+}
+#find .fold {
+  border-right: 1px solid var(--hair);
+}
+#find .fold .icon {
+  width: 11px;
+  height: 11px;
+}
+#find .fold[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+#find .shut {
+  border-left: 1px solid var(--hair);
+}
+#find .rows {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--hair);
+}
+#find .row {
+  flex: 1 1 340px;
+  display: flex;
+  height: 38px;
+  background: var(--page);
+}
+#find input {
+  flex: 1;
+  width: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 16px/1 var(--code);
+}
+#find input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+#find input:focus-visible {
+  outline: 3px solid var(--mark);
+  outline-offset: -3px;
+}
+#find input.no {
+  outline: 3px solid var(--bad);
+  outline-offset: -3px;
+}
+#find output {
+  align-self: center;
+  padding: 0 10px;
+  white-space: nowrap;
+  color: var(--soft);
+  font: 500 13px/1 var(--code);
+}
+#find .option {
+  font: 600 14px/1 var(--code);
+}
+#find .option[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+#find .word {
+  width: auto;
+  padding: 0 14px;
+  border-left: 1px solid var(--hair);
+  font-size: 13px;
+}
 #code::placeholder {
   color: var(--soft);
   opacity: 1;
@@ -308,6 +396,15 @@ main {
 ::highlight(old) {
   color: var(--soft);
   text-decoration: line-through;
+}
+/* 検索に合う所と、いま選んでいる所。鳴っている所の青とは分ける */
+::highlight(found) {
+  background-color: var(--press);
+  color: var(--ink);
+}
+::highlight(spot) {
+  background-color: var(--ink);
+  color: var(--on-ink);
 }
 ::highlight(active) {
   background-color: var(--sound);

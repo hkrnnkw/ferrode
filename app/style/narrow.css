@@ -111,6 +111,15 @@
   #views {
     width: 88px;
   }
+  #find button:not(.word) {
+    width: 30px;
+  }
+  #find input {
+    padding: 0 8px;
+  }
+  #find output {
+    padding: 0 6px;
+  }
   .sheet > * {
     padding-inline: 14px;
     font-size: 16px;
@@ -141,7 +150,8 @@
     width: 38px;
   }
   #tree .bar,
-  #tabs {
+  #tabs,
+  #find .row {
     height: 44px;
   }
 }
