@@ -223,7 +223,6 @@ export const SCALE_WORDS: Record<string, string> = {
   blues: 'Blues',
   whole: 'Whole tones only. Dreamlike',
   chromatic: 'Every semitone',
-  yo: 'Japanese folk songs',
   miyako: 'Japanese city style, for koto and shamisen',
   ritsu: 'Japanese court music',
   ryukyu: 'Okinawan',

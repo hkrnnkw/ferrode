@@ -14,7 +14,7 @@ export const RENAMED = {
   part: { sin: 'sine', sqr: 'square', mem: 'prev', super: 'supersaw', sh: 'hold' } as Names,
   synth: { shk: 'shaker' } as Names,
   fx: { tube: 'pipe' } as Names,
-  scale: { minorpenta: 'pentaminor' } as Names,
+  scale: { minorpenta: 'pentaminor', yo: 'ritsu' } as Names,
 };
 type Group = keyof typeof RENAMED;
 /** 標準の音色と fx の、引数の前の名前 */

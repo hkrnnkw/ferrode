@@ -322,7 +322,7 @@ pad:  <0 3> | pad | send rev 0.6
 | `room 0.7` | 残響の長さ |
 | `master 0.8` | 全体の音量 |
 
-音階: `major minor harmonic dorian phrygian lydian mixolydian locrian pentatonic pentaminor blues whole chromatic yo miyako ritsu ryukyu hirajoshi iwato`
+音階: `major minor harmonic dorian phrygian lydian mixolydian locrian pentatonic pentaminor blues whole chromatic miyako ritsu ryukyu hirajoshi iwato`
 
 ## 曲の構成
 
@@ -356,6 +356,13 @@ song intro@4 drop@8
 | 音色の式 | `sin` → `sine`、`sqr` → `square`、`super` → `supersaw`、`sh` → `hold`、`mem` → `prev` |
 | 音色と fx | `shk` → `shaker`、`tube` → `pipe` |
 | 引数 | `acid` の `reso` → `squelch`、`tape` と `pingpong` の `repeat` → `feedback` |
-| 音階 | `minorpenta` → `pentaminor` |
+| 音階 | `minorpenta` → `pentaminor`、`yo` → `ritsu`(同じ並びだったので一つにした) |
 
-今の名前も、ほかの組み込みの言葉と同じように扱います。`gate` や `roll` などを自分の音色・`fx`・音色の引数の名前に使っている曲では、その定義が誤りになるので、別の名前に変えてください。`fn` と、標準の音色や `fx` は、同じ名前で書けばこれまでどおり上書きになります。
+今の名前も、ほかの組み込みの言葉と同じように扱います。自分で付けた名前が次のものとぶつかる曲では、その定義が誤りになるので、別の名前に変えてください。
+
+- 変換・パラメータ・`drift` の名前を付けた音色、変換・パラメータの名前を付けた `fx` や、音色と `fx` の引数
+- `pipe` という音色や音色の引数、`shaker` `squelch` という `fx`
+
+音色の引数の `squelch` は、`cut` などと同じく、`acid` と共有できるので誤りになりません。ただし、`acid` と、引数に `squelch` を持つ自作の音色を一つのトラックで切り替える曲では、`| squelch 0.1` が `acid` にも効くようになり、音が変わります。
+
+`fn` と、標準の音色や `fx` は、同じ名前で書けばこれまでどおり上書きになります。

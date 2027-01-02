@@ -5,6 +5,7 @@ import { analyze } from '../src/lang/analyze.ts';
 import { complete } from '../src/lang/complete.ts';
 import { F } from '../src/core/fraction.ts';
 import { describe } from '../src/lang/describe.ts';
+import { RENAMED } from '../src/lang/names.ts';
 import { toJa } from '../app/say.ts';
 
 const listSounds = (src: string, files: Record<string, string> = {}) => {
@@ -43,6 +44,7 @@ const PAIRS: [old: string, now: string, names: string[]][] = [
   ['a: 0 | acid | reso 0.3', 'a: 0 | acid | squelch 0.3', ['reso']],
   ['scale a minorpenta\na: 3', 'scale a pentaminor\na: 3', ['minorpenta']],
   ['a: 3 | scale a minorpenta', 'a: 3 | scale a pentaminor', ['minorpenta']],
+  ['scale a yo\na: 3', 'scale a ritsu\na: 3', ['yo']],
   [
     'synth s = sin(freq) + sqr(freq) + super(freq) + mem(sh(3)) | amp(perc)\na: 0 | s',
     'synth s = sine(freq) + square(freq) + supersaw(freq) + prev(hold(3)) | amp(perc)\na: 0 | s',
@@ -59,6 +61,33 @@ test('前の名前でも同じ音になり、いまの名前を知らせる', ()
     );
     assert.deepEqual(listTold(now), [], now);
   }
+});
+
+test('日本語の知らせと説明でも、いまの名前は訳さない', () => {
+  for (const [old, now] of [...Object.values(RENAMED), { reso: 'squelch', repeat: 'feedback' }].flatMap(
+    Object.entries,
+  )) {
+    assert.match(toJa(`${old} is now called ${now}. The old name still works`), new RegExp(`^${old} は ${now} という`));
+    assert.match(toJa(`${old} is the old name of ${now}`), new RegExp(`^${old} は ${now} の前`));
+  }
+});
+test('前の名前といまの名前が混ざっても、後ろに書いたほうが効く', () => {
+  const body = ' | reso 0.5 | acid reso=0.2 | reso 0.8';
+  for (const [src, want] of [
+    [`a: 0${body}`, [0.8]],
+    ['a: 0 | squelch 0.5 | acid reso=0.2 | squelch 0.8', [0.8]],
+    ['a: 0*4 | maybe 0.5 (reso 0.1) | acid reso=0.9 | reso 0.3', [0.3]],
+    ['a: 0 | acid squelch=0.3 | reso [. 0.5]', [0.5]],
+  ] as const) {
+    const sounds = analyze(src).program.listEvents(F(0), F(4));
+    assert.deepEqual([...new Set(sounds.map(e => e.p.squelch))], want, src);
+  }
+  const { warnings } = analyze('a: 0 | acid squelch=0.3 | reso 0.5');
+  assert.ok(warnings.some(w => w.message.startsWith('Overridden by reso')));
+});
+test('いまの名前で上書きしている曲では、前の名前を書き換えるよう勧めない', () => {
+  for (const src of ['synth shaker = noise | amp(perc)\na: shk', 'fx pipe = in*2\na: 0 | tube'])
+    assert.deepEqual(listTold(src), [], src);
 });
 
 test('いまの名前を自分の音色・fx・引数に付けると、誤りになる', () => {

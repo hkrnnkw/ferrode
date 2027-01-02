@@ -32,9 +32,13 @@ const applyValue = (p: Notes, arg: Values, f: (c: Tone, v: number) => Tone): Not
     p.steps,
   );
 
-/** 音の長さにわたる引数の動きを、鳴らす直前に調べるよう覚えておく */
+/** 音の長さにわたる引数の動きを、鳴らす直前に調べるよう覚えておく。前の名前と混ざっても後ろに書いたほうが勝つように、書いた順に並べる */
 const attachParam = (p: Notes, name: string, arg: Values): Notes =>
-  p.map((c, ev) => (ev.w ? { ...c, p: { ...c.p, [name]: { arg, b: ev.w.b, e: ev.w.e } } } : c));
+  p.map((c, ev) => {
+    if (!ev.w) return c;
+    const { [name]: _, ...rest } = c.p ?? {};
+    return { ...c, p: { ...rest, [name]: { arg, b: ev.w.b, e: ev.w.e } } };
+  });
 
 /** 音を切り取ったら、引数の動きも同じ所だけを読む */
 const cutParams = (c: Tone, f: Fraction, t: Fraction): Tone =>

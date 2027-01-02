@@ -223,7 +223,9 @@ export class Program {
     if (curves)
       for (const [k, { arg, b, e }] of Object.entries(c.p ?? {})) {
         const v = P.sampleCurve(arg, b, e);
-        if (v !== undefined) p[getArgName(synth, k)] = v;
+        const name = getArgName(synth, k);
+        if (v === undefined) delete p[name];
+        else p[name] = v;
       }
     const midi = (c.note ?? convertDegreeToMidi(c.deg ?? 0, c.scale ?? this.scale)) + (c.semi ?? 0) + 12 * (c.oct ?? 0);
     const gate = Array.isArray(p.gate) ? p.gate[0] : (p.gate ?? 1);

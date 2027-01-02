@@ -241,7 +241,7 @@ function lintTwice(statements: Statement[], warn: Warn): void {
   }
 }
 
-/** 前の名前を使っている所 */
+/** 前の名前を使っている所。いまの名前で標準のものを上書きしていれば、書き換えると音が変わるので知らせない */
 function lintOldNames(statements: Statement[], pg: Known & Pick<Program, 'fns'>, warn: Warn): void {
   const tell = (old: string, now: string, from: number, to: number) => {
     if (old !== now) warn(`${old} is now called ${now}. The old name still works`, from, to);
@@ -251,7 +251,7 @@ function lintOldNames(statements: Statement[], pg: Known & Pick<Program, 'fns'>,
       if (l.k === 'signal') tell(l.word, l.v, l.from, l.from + l.word.length);
       else if (l.k === 'word') {
         const def = pg.synths.get(l.v);
-        if (def) tell(l.v, def.name, l.from, l.to);
+        if (def && pg.synths.get(def.name) === def) tell(l.v, def.name, l.from, l.to);
       }
   };
   const checkScale = (mode: { v: string | number; from: number; to: number } | undefined) => {
@@ -266,7 +266,8 @@ function lintOldNames(statements: Statement[], pg: Known & Pick<Program, 'fns'>,
     }
     const def = kind === 'synth' ? pg.synths.get(s.name) : kind === 'fx' ? pg.fx.get(s.name) : undefined;
     if (def && !def.broken) {
-      tell(s.word, def.name, s.from, s.nameTo);
+      const table = kind === 'synth' ? pg.synths : pg.fx;
+      if (table.get(def.name) === def) tell(s.word, def.name, s.from, s.nameTo);
       for (const a of s.named) tell(a.name, getArgName(def, a.name), a.from, a.to);
     }
     if (s.name === 'scale') checkScale(s.args[1] as Word | undefined);
@@ -458,7 +459,7 @@ function lintStage(s: Stage, pg: Program, warn: Warn): void {
   }
 }
 
-/** パラメータを決めている所。書いた場所がなければ、jux が決めている */
+/** パラメータを決めている所。書いた場所がなければ、sides が決めている */
 type Setter = { name: string; d: number; by: string; self?: boolean; from?: number; to?: number };
 /** top は、鳴る音色を決めている変換の番号。それより前の音色の引数は数えない */
 const collectSetters = (all: Nested[], top: number, pg: Program): Setter[] =>
@@ -568,7 +569,16 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
   const top = all.findLastIndex(([s, d]) => d === 0 && getKind(s.name, pg) === 'synth');
   const sets = collectSetters(all, top, pg);
   lintReplaced(st, all, top, pg, warn);
-  lintOverridden(sets, warn);
+  const defs = [...collectSounds(st, pg)].flatMap(n => pg.synths.get(n) ?? []);
+  /** 鳴る音色のどれもが名前を変えた引数なら、前の名前もいまの名前とみなす */
+  const unify = (name: string) => {
+    const [now, ...more] = new Set(defs.map(d => getArgName(d, name)));
+    return more.length ? name : (now ?? name);
+  };
+  lintOverridden(
+    sets.map(s => ({ ...s, name: unify(s.name) })),
+    warn,
+  );
   lintUnheard(st, all, sets, pg, warn);
   lintSilent(st, all, track, warn);
 }
