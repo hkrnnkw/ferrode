@@ -4,7 +4,7 @@
 //   ferrode render 曲.ferrode [-o 曲.wav] [--bars 16]   音声ファイルに書き出す
 //   ferrode check 曲.ferrode                            誤りと、効かない書き方を調べる
 
-import { brokenNotice, fullNotice } from '../src/runtime/notice.ts';
+import { formatBrokenNotice, formatFullNotice } from '../src/runtime/notice.ts';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,16 +12,17 @@ import { analyze, look } from '../src/lang/assist.ts';
 import type { Warning } from '../src/lang/lint.ts';
 import { type LangError, parse } from '../src/lang/parser.ts';
 import { render, encodeWav } from '../src/runtime/render.ts';
-import { editorServer } from './serve.ts';
+import { createEditorServer } from './serve.ts';
 
 const [cmd, ...rest] = process.argv.slice(2);
-const opt = (...names: string[]) => {
+const readOpt = (...names: string[]) => {
   const i = rest.findIndex(a => names.includes(a));
   return i < 0 ? undefined : rest.splice(i, 2)[1];
 };
 
 /** 曲やファイルの名前に紛れた制御文字を、端末が命令として読まないように置き換える */
-const plain = (s: string) => s.replace(/(?!\t)\p{Cc}|[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '\ufffd');
+const stripControls = (s: string) =>
+  s.replace(/(?!\t)\p{Cc}|[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '\ufffd');
 
 const EXT = '.ferrode';
 /** import をたどって、曲のあるフォルダから読み集める。見つからないものは、後で誤りとして知らせる */
@@ -52,7 +53,7 @@ async function load(path: string) {
   const dir = dirname(path);
   const files = await gather(dir, src);
   const a = analyze(src, null, files);
-  const spot = (e: LangError | Warning, file: string | null = null) => {
+  const formatSpot = (e: LangError | Warning, file: string | null = null) => {
     const text = (file ? files.get(file) : src) ?? '';
     const before = text.slice(0, e.from).split('\n');
     const col = before[before.length - 1].length + 1;
@@ -62,18 +63,18 @@ async function load(path: string) {
     };
   };
   for (const e of a.errors) {
-    const s = spot(e, e.file);
-    console.error(`${plain(`${s.at}: ${e.message}`)}\n  ${plain(s.line)}`);
+    const s = formatSpot(e, e.file);
+    console.error(`${stripControls(`${s.at}: ${e.message}`)}\n  ${stripControls(s.line)}`);
   }
   const warnings = [null, ...files.keys()].flatMap(f =>
-    look(a, f).warnings.map(w => plain(`${spot(w, f).at}: warning: ${w.message}`)),
+    look(a, f).warnings.map(w => stripControls(`${formatSpot(w, f).at}: warning: ${w.message}`)),
   );
   return { program: a.program, errors: a.errors, warnings };
 }
 
 if (cmd === 'render') {
-  const out = opt('-o', '--out');
-  const bars = Number(opt('--bars') ?? 0);
+  const out = readOpt('-o', '--out');
+  const bars = Number(readOpt('--bars') ?? 0);
   const [path] = rest;
   if (!path) fail('Name the file to render');
   const { program, errors } = await load(path);
@@ -83,12 +84,12 @@ if (cmd === 'render') {
   const notices = new Set<string>();
   const sound = render(program, {
     bars: n,
-    onBroken: (t, fx) => notices.add(brokenNotice(t, fx)),
-    onFull: t => notices.add(fullNotice(t)),
+    onBroken: (t, fx) => notices.add(formatBrokenNotice(t, fx)),
+    onFull: t => notices.add(formatFullNotice(t)),
   });
   await writeFile(file, encodeWav(sound));
-  for (const t of notices) console.error(plain(`warning: ${t}`));
-  console.log(plain(`Wrote ${n} bars (${(n * program.barSec).toFixed(1)} s) to ${file}`));
+  for (const t of notices) console.error(stripControls(`warning: ${t}`));
+  console.log(stripControls(`Wrote ${n} bars (${(n * program.barSec).toFixed(1)} s) to ${file}`));
 } else if (cmd === 'check') {
   if (!rest[0]) fail('Name the file to check');
   const { errors, warnings } = await load(rest[0]);
@@ -98,7 +99,7 @@ if (cmd === 'render') {
 } else if (cmd === 'serve') {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const port = Number(rest[0] ?? 4321);
-  editorServer(root).listen(port, '127.0.0.1', () => console.log(`Open http://localhost:${port}`));
+  createEditorServer(root).listen(port, '127.0.0.1', () => console.log(`Open http://localhost:${port}`));
 } else fail();
 
 function fail(msg?: string): never {

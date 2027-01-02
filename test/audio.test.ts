@@ -5,7 +5,7 @@ import { render, encodeWav } from '../src/runtime/render.ts';
 import { Transport } from '../src/runtime/transport.ts';
 
 const SR = 48000;
-const audio = (src: string, bars = 1, tail = 0) => {
+const renderAudio = (src: string, bars = 1, tail = 0) => {
   const { program, errors } = compile(src);
   assert.deepEqual(
     errors.map(e => e.message),
@@ -13,14 +13,14 @@ const audio = (src: string, bars = 1, tail = 0) => {
   );
   return render(program, { bars, tail, sampleRate: SR }).left;
 };
-const peak = (x: Float32Array, a = 0, b = x.length) => {
+const findPeak = (x: Float32Array, a = 0, b = x.length) => {
   let m = 0;
   for (let i = a; i < b; i++) m = Math.max(m, Math.abs(x[i]));
   return m;
 };
 /** 自己相関による音の高さ */
-const pitch = (x: Float32Array, a: number, n: number, lo: number, hi: number) => {
-  const r = (lag: number) => {
+const measurePitch = (x: Float32Array, a: number, n: number, lo: number, hi: number) => {
+  const correlate = (lag: number) => {
     let s = 0;
     let p = 0;
     let q = 0;
@@ -34,40 +34,40 @@ const pitch = (x: Float32Array, a: number, n: number, lo: number, hi: number) =>
   const from = Math.floor(SR / hi);
   const to = Math.ceil(SR / lo);
   let best = from;
-  for (let l = from; l <= to; l++) if (r(l) > r(best)) best = l;
-  const [y0, y1, y2] = [r(best - 1), r(best), r(best + 1)];
+  for (let l = from; l <= to; l++) if (correlate(l) > correlate(best)) best = l;
+  const [y0, y1, y2] = [correlate(best - 1), correlate(best), correlate(best + 1)];
   return SR / (best + (y0 - y2) / (2 * (y0 - 2 * y1 + y2)));
 };
 
 test('すべての標準音色が鳴り、発散せず、鳴り終わる', () => {
   for (const name of builtinSynths.keys()) {
-    const x = audio(`tempo 120\na: 0 . . . | ${name}`, 1, 4);
+    const x = renderAudio(`tempo 120\na: 0 . . . | ${name}`, 1, 4);
     assert.ok(x.every(Number.isFinite), name);
-    assert.ok(peak(x) > 0.05, `${name} が小さすぎる ${peak(x)}`);
-    assert.ok(peak(x, x.length - 1000) < 1e-3, `${name} が鳴り止まない`);
+    assert.ok(findPeak(x) > 0.05, `${name} が小さすぎる ${findPeak(x)}`);
+    assert.ok(findPeak(x, x.length - 1000) < 1e-3, `${name} が鳴り止まない`);
   }
 });
 
 test('音程が正しい(誤差 5 セント以内)', () => {
   for (const name of ['pluck', 'keys', 'organ', 'koto', 'sub']) {
-    const f = pitch(audio(`tempo 60\na: a3 | ${name} | len 0.9`), 24000, 4096, 180, 260);
+    const f = measurePitch(renderAudio(`tempo 60\na: a3 | ${name} | len 0.9`), 24000, 4096, 180, 260);
     assert.ok(Math.abs(1200 * Math.log2(f / 220)) < 5, `${name}: ${f}`);
   }
 });
 
 test('発音の時刻はサンプル単位で正確', () => {
-  const x = audio('tempo 120\na: . x | rim');
-  assert.ok(peak(x, 0, SR) < 1e-9);
-  assert.ok(peak(x, SR, SR + 200) > 0.05);
+  const x = renderAudio('tempo 120\na: . x | rim');
+  assert.ok(findPeak(x, 0, SR) < 1e-9);
+  assert.ok(findPeak(x, SR, SR + 200) > 0.05);
 });
 
 test('duck は相手が鳴ると音量を沈める', () => {
-  const x = audio('tempo 60\nk: bd . | gain 0\np: 0 | sub | duck k 1 0.5');
-  assert.ok(peak(x, 2400, 4800) < peak(x, 72000, 96000) * 0.4);
+  const x = renderAudio('tempo 60\nk: bd . | gain 0\np: 0 | sub | duck k 1 0.5');
+  assert.ok(findPeak(x, 2400, 4800) < findPeak(x, 72000, 96000) * 0.4);
 });
 
 test('音量を上げすぎても割れない', () =>
-  assert.ok(peak(audio('a: bd*4 | gain 20\nb: [0,2,4] | reese | gain 20')) <= 1));
+  assert.ok(findPeak(renderAudio('a: bd*4 | gain 20\nb: [0,2,4] | reese | gain 20')) <= 1));
 
 test('差し替えは次の小節の頭で起こり、テンポが変わっても時間が飛ばない', () => {
   const t = new Transport(compile('tempo 120\na: bd*4').program, SR);

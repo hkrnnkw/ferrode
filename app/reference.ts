@@ -2,7 +2,7 @@
 
 import { SCALES } from '../src/lang/compile.ts';
 import { PRELUDE } from '../src/lang/prelude.ts';
-import { keys, tr } from './say.ts';
+import { formatKeys, tr } from './say.ts';
 
 /** [見出し, [書き方, 説明] の並び, 押しても書き込まないもの(キー)か] */
 const S: [title: string, rows: [code: string, text: string][], plain?: boolean][] = [
@@ -164,7 +164,7 @@ export function buildReference(el: HTMLElement, insert: (text: string) => void):
       const dd = document.createElement('dd');
       if (plain) {
         const c = document.createElement('code');
-        c.textContent = keys(code);
+        c.textContent = formatKeys(code);
         dt.append(c);
       } else {
         const b = document.createElement('button');

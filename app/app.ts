@@ -13,23 +13,23 @@
 //   draft     磁石で寄せている文の下書き
 //   menu      書き出しと読み込み、早見表、曲例
 
-import { brokenNotice, fullNotice } from '../src/runtime/notice.ts';
+import { formatBrokenNotice, formatFullNotice } from '../src/runtime/notice.ts';
 import { F } from '../src/core/fraction.ts';
-import { origin } from '../src/lang/assist.ts';
+import { findOrigin } from '../src/lang/assist.ts';
 import { parse } from '../src/lang/parser.ts';
 import type { Program } from '../src/lang/program.ts';
-import { ofType } from '../src/lang/syntax.ts';
-import { type Where, lineOf, placeTake } from './ask.ts';
+import { filterByType } from '../src/lang/syntax.ts';
+import { type Where, findLine, placeTake } from './ask.ts';
 import { Alarm } from './alarm.ts';
 import { Audition } from './audition.ts';
-import { hosted } from './claude.ts';
+import { isHosted } from './claude.ts';
 import { Connect } from './connect.ts';
-import { asking } from './errand.ts';
-import { type Deed, LaneMenu, copyName, duplicate, remove, tracksIn } from './lane.ts';
-import { lent, offered } from './lent.ts';
-import { sampler } from './service.ts';
+import { makeAsk } from './errand.ts';
+import { type Deed, LaneMenu, makeCopyName, duplicate, remove, listTracks } from './lane.ts';
+import { askLent, fetchOffered } from './lent.ts';
+import { makeSampler } from './service.ts';
 import { Chop, readChop, editChop } from './chop.ts';
-import { Diagnosis, issuesIn } from './diagnosis.ts';
+import { Diagnosis, filterIssuesAt } from './diagnosis.ts';
 import { $ } from './dom.ts';
 import { Draft } from './draft.ts';
 import { Editor } from './editor.ts';
@@ -63,14 +63,14 @@ const TREE = 'ferrode.tree'; // ファイルの一覧を出しているか
 
 const editor = new Editor($('code'), $('paint'), {
   onEdit: (edits, path) => {
-    if (path === 'main') glow.typed(edits);
+    if (path === 'main') glow.recordEdits(edits);
     save();
-    diagnosis.later();
-    due();
+    diagnosis.schedule();
+    showDue();
     draft.place();
     if (path === editor.path) find.refresh();
   },
-  onKey: e => hints.key(e) || find.escape(e),
+  onKey: e => hints.handleKey(e) || find.escape(e),
   onScrub: () => flow.evaluate('now', true),
 });
 const glow = new Glow(editor);
@@ -79,37 +79,37 @@ const message = new Message($('msg'), editor, open);
 const { say } = message;
 
 const player = new Player({
-  hurry: () => magnet.touched,
-  onBroken: broken,
-  onFull: full,
-  onDead: () => flow.died(),
+  shouldHurry: () => magnet.touched,
+  onBroken: reportBroken,
+  onFull: reportFull,
+  onDead: () => flow.handleDeath(),
 });
 const audition = new Audition({
-  applied: () => work.applied,
-  program: () => flow.program,
+  getApplied: () => work.applied,
+  getProgram: () => flow.program,
   perform: text => flow.perform(text),
 });
 
 const score = new Score($('roll'), $('lanes'), press);
 const chop = new Chop($('slices'), {
   read: name => {
-    const st = work.track(name);
+    const st = work.findTrack(name);
     return st && !flow.program.tracks.get(name)?.bus ? { beats: flow.program.beats, chop: readChop(st) } : null;
   },
   write: (name, slices) =>
     flow.amend(src => {
-      const st = ofType(parse(src).statements, 'track').find(s => s.name === name);
+      const st = filterByType(parse(src).statements, 'track').find(s => s.name === name);
       return st && editChop(src, st, slices);
     }),
   say,
-  onOpen: () => stage(flow.program),
+  onOpen: () => showProgram(flow.program),
 });
-chop.onClose = name => lane(name, 'more')?.focus();
-new LaneMenu(deed, () => chop.name);
+chop.onClose = name => findLaneButton(name, 'more')?.focus();
+new LaneMenu(runDeed, () => chop.name);
 const loop = new Loop($('loop'), $('ruler'), {
-  here: () => Math.floor(position()),
-  barAt: x => score.barAt(x),
-  change: range => {
+  getHere: () => Math.floor(getPosition()),
+  getBarAt: x => score.getBarAt(x),
+  onChange: range => {
     player.setLoop(range);
     if (!range) say('Loop off');
     else if (range[1] - range[0] === 1) say(`Looping bar ${range[0] + 1}`);
@@ -118,13 +118,13 @@ const loop = new Loop($('loop'), $('ruler'), {
 });
 
 const tree = new Tree($('tree'), $('tabs'), {
-  paths: () => [...editor.files.keys()],
-  at: () => editor.path,
-  marks: path => work.marks(path),
-  within: dir => work.marksWithin(dir, tree.shut.has(dir)),
+  listPaths: () => [...editor.files.keys()],
+  getPath: () => editor.path,
+  getMarks: path => work.getMarks(path),
+  getMarksWithin: dir => work.getMarksWithin(dir, tree.shut.has(dir)),
   say,
   save,
-  shown: on => remember(TREE, on ? 'open' : 'shut'),
+  onShow: on => remember(TREE, on ? 'open' : 'shut'),
   open: (path, type) => {
     open(path);
     if (narrow.matches) tree.show(false);
@@ -140,84 +140,84 @@ const tree = new Tree($('tree'), $('tabs'), {
   remove: (path, folder) => filing.remove(path, folder),
   bring: path => filing.bring(path),
 });
-const filing = new Filing({ editor, tree, work, message, open, save, changed, settle });
+const filing = new Filing({ editor, tree, work, message, open, save, onChange: handleChange, settle });
 
 /** 反映待ちの文字の中では、注釈の次という場所は当てにできない */
-const placeIn = (src: string, where: Where): Where => (src === work.applied ? where : { ...where, after: null });
+const adjustWhere = (src: string, where: Where): Where => (src === work.applied ? where : { ...where, after: null });
 const draft: Draft = new Draft(editor, {
-  where: placeIn,
-  base: () => work.applied,
-  key: e => hints.key(e),
-  began: () => magnet.hush(),
+  adjustWhere,
+  getBase: () => work.applied,
+  handleKey: e => hints.handleKey(e),
+  onBegin: () => magnet.hush(),
   edit: code => magnet.edit(code),
-  checked: () => magnet.guard(),
-  edited: () => void magnet.edited(),
+  onCheck: () => magnet.guard(),
+  onEdit: () => void magnet.handleEdit(),
   keep: () => magnet.keep(),
   say,
 });
 const magnet: Magnet = new Magnet($('magnet'), $('acts'), {
-  base: () => work.applied,
-  files: () => work.appliedFiles,
-  imported: () => work.imported,
-  line: name => lineOf(work.applied, name),
-  names: () => [...(audition.base ?? flow.program).tracks.values()].filter(t => !t.bus).map(t => t.name),
-  scene: () => flow.program.sceneAt(bar()) || null,
+  getBase: () => work.applied,
+  getFiles: () => work.appliedFiles,
+  getImported: () => work.imported,
+  findLine: name => findLine(work.applied, name),
+  listNames: () => [...(audition.base ?? flow.program).tracks.values()].filter(t => !t.bus).map(t => t.name),
+  getScene: () => flow.program.getSceneAt(getBar()) || null,
   say,
-  draw: () => ({ pos: position(), live: player.playing, program: audition.base ?? flow.program }),
+  getPlayback: () => ({ pos: getPosition(), live: player.playing, program: audition.base ?? flow.program }),
   hear: (text, name, where) => audition.hear(text, name, where),
-  silent: name => {
+  findSilentScene: name => {
     const t = name === null ? undefined : flow.program.tracks.get(name);
-    return !t || flow.program.audible(t, bar()) ? null : (flow.program.sceneAt(bar()) ?? '');
+    return !t || flow.program.isAudible(t, getBar()) ? null : (flow.program.getSceneAt(getBar()) ?? '');
   },
   wake: () => {
     if (!player.playing) void flow.play(audition.text ?? work.applied);
   },
   keep: (take, where) => {
     audition.drop();
-    flow.amend(src => placeTake(src, take, placeIn(src, where)));
+    flow.amend(src => placeTake(src, take, adjustWhere(src, where)));
     say('Written into the code');
   },
   leave: () => {
-    view(false);
-    const from = magnet.adding ? partButton() : lane(magnet.name ?? '', 'magnet');
+    setView(false);
+    const from = magnet.adding ? findPartButton() : findLaneButton(magnet.name ?? '', 'magnet');
     // Part のボタンは、AI につないでいなければ隠れている
     (from?.offsetParent ? from : ($('lanes').querySelector<HTMLElement>('.magnet') ?? $('code'))).focus(quietly);
   },
-  draft: (take, where) => draft.show(take, where),
-  stuck: () => draft.stuck,
-  writing: () => draft.writing,
-  settled: () => draft.settle(),
+  showDraft: (take, where) => draft.show(take, where),
+  isStuck: () => draft.stuck,
+  isWriting: () => draft.writing,
+  onSettle: () => draft.settle(),
   look: name => draft.look(name),
-  lost: () => {
-    connect.lost();
+  onLost: () => {
+    connect.handleLost();
   },
   invite,
-  changed: () => parts.refresh(),
+  onChange: () => parts.refresh(),
 });
 const parts: Parts = new Parts($('parts'), {
-  magnet: () => magnet,
-  turned: (open, had) => {
-    stage(flow.program);
+  getMagnet: () => magnet,
+  onTurn: (open, had) => {
+    showProgram(flow.program);
     if (open) $('lanes').querySelector('.out')?.scrollIntoView({ block: 'nearest' });
-    else if (had && magnet.name) lane(magnet.name, 'magnet')?.focus(quietly);
+    else if (had && magnet.name) findLaneButton(magnet.name, 'magnet')?.focus(quietly);
   },
-  left: () => partButton()?.focus(quietly),
+  onLeave: () => findPartButton()?.focus(quietly),
   mix: () => {
     magnet.plant();
-    view(true);
+    setView(true);
     magnet.me.focus(quietly);
   },
 });
 
 const alarm = new Alarm($('alarm'), {
-  backup: () => void menu.saveZip(),
-  keep: () => alarm.show(vault.force(state())),
-  other: () => location.reload(),
+  backUp: () => void menu.saveZip(),
+  keep: () => alarm.show(vault.force(getState())),
+  useOther: () => location.reload(),
 });
 
 const hints = new Hints(editor, {
-  analysis: () => work.analysis,
-  issuesAt: pos => diagnosis.issuesAt(pos),
+  getAnalysis: () => work.analysis,
+  findIssuesAt: pos => diagnosis.findIssuesAt(pos),
   bring: path => {
     const e = addImport(editor.text, path);
     if (!e) return;
@@ -231,7 +231,7 @@ const find = new Find($('find'), editor, {
     if (narrow.matches) tree.show(false);
     if (getComputedStyle($('desk')).visibility === 'hidden') $('shut').click(); // 狭い画面の早見表は、コードを隠す
   },
-  moved: () => {
+  onMove: () => {
     hints.dismiss();
     offerOut();
   },
@@ -240,50 +240,50 @@ const find = new Find($('find'), editor, {
 /** 下書きを曲に入れたつもりで調べた結果 */
 const studyDraft = () => work.suppose(draft.field.text);
 hints.attach(draft.field, {
-  analysis: studyDraft,
-  issuesAt: pos => issuesIn(studyDraft(), pos),
+  getAnalysis: studyDraft,
+  findIssuesAt: pos => filterIssuesAt(studyDraft(), pos),
 });
 const diagnosis = new Diagnosis(editor, work, message, { redraw: redrawTree });
 
 const flow = new Flow(
   { editor, work, player, glow, diagnosis },
   {
-    stage: next => {
-      stage(next);
-      setTimeout(() => opening.done(), 500); // 譜面を描き終えるのを待つ
+    showProgram: next => {
+      showProgram(next);
+      setTimeout(() => opening.finish(), 500); // 譜面を描き終えるのを待つ
     },
     rebase: () => {
       audition.drop();
       const trial = magnet.settle(); // 円を中央に戻す
       return trial && audition.carry(flow.program, trial);
     },
-    due,
+    showDue,
     rewrite,
-    playing: on => {
+    onPlayingChange: on => {
       if (on) score.clear();
       document.body.classList.toggle('on', on);
       $('play').setAttribute('aria-label', on ? 'Stop' : 'Play');
     },
-    loop: () => loop.range,
+    getLoop: () => loop.range,
     say,
   },
 );
 
 /** 譜面の左にある、トラック name のボタン。刻みの幅のように同じ kind が並ぶ所は、value で選ぶ */
-function lane(name: string, act: Act, value = ''): HTMLElement | null {
+function findLaneButton(name: string, act: Act, value = ''): HTMLElement | null {
   return $('lanes').querySelector<HTMLElement>(
     `li[data-name="${name}"] [data-act="${act}"]${value ? `[value="${value}"]` : ''}`,
   );
 }
-const partButton = () => $('lanes').querySelector<HTMLElement>('.out .part');
+const findPartButton = () => $('lanes').querySelector<HTMLElement>('.out .part');
 /** いま聞こえている位置(小節)。止まっていれば、次に再生を始める所 */
-function position(): number {
+function getPosition(): number {
   return player.position ?? loop.range?.[0] ?? 0;
 }
-const bar = () => F(Math.floor(position()));
+const getBar = () => F(Math.floor(getPosition()));
 
 /** 譜面に曲を映す。切り分けの帯も、いまの文字に合わせ直す */
-function stage(next: Program): void {
+function showProgram(next: Program): void {
   chop.sync();
   const { track } = magnet;
   const was = audition.base && magnet.differs && track ? { program: audition.base, name: track } : null;
@@ -293,7 +293,7 @@ function stage(next: Program): void {
 /* ---------- 書き換えと反映待ち ---------- */
 
 /** まだ反映していない変更があれば、Apply を青く灯す */
-function due(redraw = false): void {
+function showDue(redraw = false): void {
   $('apply').classList.toggle('due', work.waiting);
   const changed = work.remark();
   if (redraw || changed) redrawTree();
@@ -308,35 +308,35 @@ function rewrite(from: number, to: number, s: string): void {
   const value = was instanceof HTMLButtonElement ? was.value : '';
   editor.write('main', from, to, s);
   if (slot) setTimeout(() => $('slices').querySelectorAll('button')[Number(slot)]?.focus(quietly));
-  else if (name && act) setTimeout(() => lane(name, act, value)?.focus(quietly));
+  else if (name && act) setTimeout(() => findLaneButton(name, act, value)?.focus(quietly));
 }
 
 /* ---------- 演奏 ---------- */
 
 /** 発散した音を止めた知らせ */
-function broken(track: string, fx?: string): void {
-  message.seldom(brokenNotice(track, fx));
+function reportBroken(track: string, fx?: string): void {
+  message.saySeldom(formatBrokenNotice(track, fx));
 }
 /** 音が多すぎて、鳴らさない小節に来た知らせ */
-function full(track: string): void {
-  message.seldom(fullNotice(track));
+function reportFull(track: string): void {
+  message.saySeldom(formatFullNotice(track));
 }
 
-function frame(): void {
-  requestAnimationFrame(frame);
-  const now = position();
+function drawFrame(): void {
+  requestAnimationFrame(drawFrame);
+  const now = getPosition();
   const heard = player.hear();
   if (heard) glow.show(calm.matches ? [] : heard.notes);
   else glow.forget();
   const pg = heard?.program ?? flow.program;
-  magnet.frame();
+  magnet.drawFrame();
   const { firstChild, lastChild } = $('pos');
   const [bars, beats] = [`${Math.floor(now) + 1}`, `.${Math.floor((now % 1) * pg.beats) + 1}`];
   if (firstChild && firstChild.nodeValue !== bars) firstChild.nodeValue = bars;
   if (lastChild && lastChild.textContent !== beats) lastChild.textContent = beats;
   if (document.body.classList.contains('field')) return;
-  const programAt = (c: number) => (c > now ? (player.transport?.current.program ?? pg) : pg);
-  score.draw(now, heard?.wave ?? null, programAt, loop.range, loop.shown);
+  const getProgramAt = (c: number) => (c > now ? (player.transport?.current.program ?? pg) : pg);
+  score.draw(now, heard?.wave ?? null, getProgramAt, loop.range, loop.shown);
 }
 
 /* ---------- 譜面のボタン ---------- */
@@ -350,33 +350,33 @@ function press(name: string | undefined, act: Act, value: string): void {
     return; // 開け閉めは LaneMenu が受け持つ
   else if (act === 'grid') {
     chop.setGrid(Number(value));
-    lane(name, act, value)?.focus(quietly);
+    findLaneButton(name, act, value)?.focus(quietly);
   } else if (act === 'clear') chop.clear();
   else toggle(name, act);
 }
 /** トラックのメニューで選んだこと */
-function deed(name: string, what: Deed): void {
+function runDeed(name: string, what: Deed): void {
   if (what === 'chop') {
     chop.toggle(name);
-    lane(name, 'more')?.focus(quietly);
+    findLaneButton(name, 'more')?.focus(quietly);
   } else if (what === 'duplicate') {
     // 反映待ちの文字と鳴っている文字の両方に書くので、どちらでも空いている名前にする
-    const taken = [editor.read('main'), work.applied].flatMap(tracksIn);
-    const copy = copyName(name, new Set([...taken, ...flow.program.tracks.keys()]));
+    const taken = [editor.read('main'), work.applied].flatMap(listTracks);
+    const copy = makeCopyName(name, new Set([...taken, ...flow.program.tracks.keys()]));
     flow.amend(src => duplicate(src, name, copy));
   } else {
-    const row = lane(name, 'more')?.closest('li');
+    const row = findLaneButton(name, 'more')?.closest('li');
     const near = [row?.nextElementSibling, row?.previousElementSibling].map(
       x => (x as HTMLElement | null)?.dataset.name,
     );
     flow.amend(src => remove(src, name));
-    const next = near.map(n => n && lane(n, 'more')).find(Boolean);
+    const next = near.map(n => n && findLaneButton(n, 'more')).find(Boolean);
     (next || $('lanes').querySelector<HTMLElement>('.hush'))?.focus(quietly);
   }
 }
 function hush(): void {
   player.hush();
-  stage(flow.program);
+  showProgram(flow.program);
   $('lanes').querySelector<HTMLElement>('[data-act="hush"]')?.focus(quietly);
   say(player.quiet ? 'Sound off' : 'Sound on');
 }
@@ -393,7 +393,7 @@ function toggle(name: string, act: 'mute' | 'solo'): void {
 /* ---------- ファイル ---------- */
 
 /** 保存するもの */
-function state(): Kept {
+function getState(): Kept {
   return {
     main: editor.read('main'),
     files: editor.files,
@@ -404,17 +404,17 @@ function state(): Kept {
   };
 }
 function save(): void {
-  alarm.show(vault.save(state()));
+  alarm.show(vault.save(getState()));
 }
 /** 名前を打っている間は、木を書き直さない */
 function redrawTree(): void {
   if (!tree.edit) tree.draw();
 }
 /** ファイルが増えたり減ったりした後 */
-function changed(): void {
+function handleChange(): void {
   save();
-  diagnosis.later();
-  due(true);
+  diagnosis.schedule();
+  showDue(true);
 }
 /** 音の変わらない操作の後。ほかに待っている変更がなければ(quiet)、そのまま反映する */
 function settle(quiet: boolean): void {
@@ -422,8 +422,8 @@ function settle(quiet: boolean): void {
     flow.evaluate('now', true);
     return;
   }
-  diagnosis.later();
-  due(true);
+  diagnosis.schedule();
+  showDue(true);
 }
 /** ファイルを開く。from があれば、その場所へ移る */
 function open(path: string, from?: number, to?: number): void {
@@ -454,20 +454,20 @@ $('out').onclick = () => {
 /** Ctrl を押しながらのクリックで、その言葉が定義されている所を開く */
 $('code').addEventListener('click', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-  const o = origin(work.analysis, $('code').selectionStart);
+  const o = findOrigin(work.analysis, $('code').selectionStart);
   if (o) open(o.file ?? 'main', o.from, o.to);
 });
 
 /* ---------- 画面の切り替えと、AI への頼み ---------- */
 
 /** 上半分を、on なら磁石、そうでなければ譜面にする。下のコードにも、演奏にも、寄せ方にも触らない */
-function view(on: boolean): void {
+function setView(on: boolean): void {
   document.body.classList.toggle('field', on);
-  magnet.view(on);
+  magnet.setView(on);
   score.fit();
 }
 function askFor(what: Request): void {
-  view(true);
+  setView(true);
   magnet.show(what);
   magnet.me.focus(quietly); // 続けて矢印で引き、Enter で頼める
 }
@@ -495,24 +495,24 @@ function askHere(): void {
     askFor({ brief: note[1].slice(0, 300), after: eol });
     return;
   }
-  const st = ofType(work.analysis.statements, 'track').find(s => s.from <= caret && caret <= s.to);
+  const st = filterByType(work.analysis.statements, 'track').find(s => s.from <= caret && caret <= s.to);
   const track = st && flow.program.tracks.get(st.name);
   askFor(st && track && !track.bus ? { name: st.name } : {});
 }
 
 const connect = new Connect($('ai'), link => {
-  magnet.lend(link === 'lent' ? lent : link && asking(sampler(link)));
+  magnet.lend(link === 'lent' ? askLent : link && makeAsk(makeSampler(link)));
   document.body.classList.toggle('ai', !!link);
   parts.refresh();
 });
 // 手元のサーバーは貸さない
-if (hosted()) void offered().then(model => connect.lend(model));
+if (isHosted()) void fetchOffered().then(model => connect.lend(model));
 
 /* ---------- ボタンとキー ---------- */
 
 $('play').onclick = () => flow.play();
 $('apply').onclick = () => flow.evaluate('bar');
-view(false);
+setView(false);
 new Split($('split'), $('head'), $('lower'), () => {
   // ResizeObserver を待つと、引いている間の一コマごとに絵が遅れる
   score.fit();
@@ -521,7 +521,7 @@ new Split($('split'), $('head'), $('lower'), () => {
 });
 
 /** Ctrl と一緒に押すキー。当てはまらなければ undefined */
-function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) | undefined {
+function findShortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) | undefined {
   if (key === 'Enter') return () => flow.evaluate(shiftKey ? 'now' : 'bar');
   if (shiftKey && (key === '>' || code === 'Period')) return () => loop.toggle();
   if (key === '.') return () => flow.play();
@@ -539,7 +539,7 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
 }
 addEventListener('keydown', e => {
   if (e.defaultPrevented && e.target === $('code')) return; // 説明を出す Ctrl+I のように、コードの欄で使ったキー
-  const act = (e.ctrlKey || e.metaKey) && shortcut(e);
+  const act = (e.ctrlKey || e.metaKey) && findShortcut(e);
   if (!act) return;
   e.preventDefault();
   act();
@@ -553,7 +553,7 @@ function bringIn(main: string | null, files: Record<string, string>, notes: stri
   const moved = filing.install(files);
   if (main === null) {
     save();
-    due(true);
+    showDue(true);
     diagnosis.cancel(); // 後から出る診断に、下の知らせを消させない
     diagnosis.check(true);
   } else {
@@ -573,23 +573,23 @@ function insert(s: string): void {
   editor.replace(p, p, (p && !/\s/.test(editor.text[p - 1]) ? ' ' : '') + s);
 }
 const menu = new Menu({
-  song: () => {
+  getSong: () => {
     const { program, errors, warnings } = work.held ? work.study() : work.whole;
     if (errors.length) diagnosis.report(errors, warnings, '');
     return errors.length ? null : program;
   },
-  state,
+  getState,
   bringIn,
   insert,
   find: () => find.open(),
   relabel: () => {
-    stage(flow.program);
+    showProgram(flow.program);
     magnet.list();
-    diagnosis.later();
+    diagnosis.schedule();
     message.clear();
   },
-  onBroken: broken,
-  onFull: full,
+  onBroken: reportBroken,
+  onFull: reportFull,
   say,
 });
 
@@ -601,15 +601,15 @@ for (const [p, text] of kept?.files ?? []) editor.add(p, text);
 tree.folders = new Set(kept?.folders);
 tree.shut = new Set(kept?.shut);
 tree.opened = kept?.tabs ?? [];
-const vault = new Vault(state());
+const vault = new Vault(getState());
 const opening = new Opening();
 addEventListener('pagehide', () => {
-  if (!work.held) opening.done();
+  if (!work.held) opening.finish();
 });
 $('code').setSelectionRange(0, 0);
 if (opening.stuck) {
   work.held = true;
-  due(true);
+  showDue(true);
 } else flow.evaluate();
 tree.show(!narrow.matches && recall(TREE) !== 'shut');
 if (kept?.at && kept.at !== 'main') open(kept.at);
@@ -624,4 +624,4 @@ new ResizeObserver(([{ target }]) => {
   draft.place();
 }).observe($('foot'));
 void document.fonts?.ready.then(() => editor.sync());
-requestAnimationFrame(frame);
+requestAnimationFrame(drawFrame);

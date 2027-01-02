@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
  * 読み込めるものを、ページ自身のファイルに限る。よそのスクリプトが紛れ込んでも動かず、ほかのサイトの枠の中にも開けない。
  * page は index.html の文字。中に直に書いたスクリプトは、その中身のものだけを許す
  */
-export function headersOf(page: string): Record<string, string> {
+export function buildHeaders(page: string): Record<string, string> {
   const inline = [...page.matchAll(/<script>([^]*?)<\/script>/g)].map(
     ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`,
   );

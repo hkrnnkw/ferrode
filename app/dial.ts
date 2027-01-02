@@ -19,7 +19,7 @@ export interface Dot {
 export const TURN = 2; // 一周の小節数
 const cache = new WeakMap<Program, Map<string, Dot[]>>();
 /** program の中の name が、bar からの一周で鳴らす音 */
-export function shape(program: Program, name: string, bar: number): Dot[] {
+export function collectDots(program: Program, name: string, bar: number): Dot[] {
   const m = cache.get(program) ?? new Map<string, Dot[]>();
   cache.set(program, m);
   const key = `${name}/${bar}`;
@@ -27,7 +27,9 @@ export function shape(program: Program, name: string, bar: number): Dot[] {
   if (known) return known;
   if (m.size > 12) m.clear();
   const track = program.tracks.get(name); // 引いている間に何度も呼ぶので、このトラックだけを調べる
-  const evs = track ? program.starts(track, F(bar), F(bar + TURN), ev => program.finish(track, ev, true, true)) : [];
+  const evs = track
+    ? program.collectStarts(track, F(bar), F(bar + TURN), ev => program.finish(track, ev, true, true))
+    : [];
   const dots = evs.map(e => {
     const t = e.cycle.valueOf() - bar;
     const id = `${t.toFixed(4)}/${e.midi.toFixed(2)}`;
@@ -76,7 +78,7 @@ export interface Heights {
   of: Map<number, number>;
 }
 /** 高さの割り振り。出てくる高さを低い順に、内側から均等に並べる。飛び抜けた音があっても、面を使い切れる */
-export const range = (lists: Dot[][]): Heights => {
+export const measureRange = (lists: Dot[][]): Heights => {
   const all = [
     ...new Set(
       lists
@@ -107,7 +109,7 @@ const { cos, sin, exp, min, max, abs, floor, round, PI } = Math;
  * r は外側の半径、hole は中央の空き。ink は変わらない音、mark は新しい音の色。抜けた音は輪郭だけを faint で残す。
  * head(いまの位置)があれば、鳴っている音がひと回り太くなる
  */
-export function dial(
+export function drawDial(
   g: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -119,11 +121,11 @@ export function dial(
   const pitch = (r * (0.94 - hole)) / n;
   const size = max(144, round((r * 3.6) / 32) * 32);
   const at = head === null ? null : ((head % TURN) + TURN) % TURN;
-  const R = (i: number) => r * hole + (i + 0.5) * pitch;
+  const getRadius = (i: number) => r * hole + (i + 0.5) * pitch;
   const full = pitch * 0.84;
   const even = span.count < 2;
   /** 音の集まりを、輪ごとの線の太さにする */
-  const field = (list: Dot[]) => {
+  const makeField = (list: Dot[]) => {
     const f = new Float32Array(n * size);
     for (const e of list) {
       const long = e.flat ? 0.05 : e.d;
@@ -153,7 +155,7 @@ export function dial(
     }
     return f;
   };
-  const turn = (j: number) => -PI / 2 + (j / size) * PI * 2;
+  const toAngle = (j: number) => -PI / 2 + (j / size) * PI * 2;
   /** 太った所だけを、閉じた形にしてたどる */
   const trace = (f: Float32Array, least: number) => {
     g.beginPath();
@@ -162,14 +164,14 @@ export function dial(
         if (f[i * size + j] <= least) continue;
         const from = j;
         while (j < size && f[i * size + j] > least) j++;
-        const q = R(i);
+        const q = getRadius(i);
         for (let k = from; k < j; k++) {
-          const a = turn(k);
+          const a = toAngle(k);
           const o = q + f[i * size + k] / 2;
           g[k === from ? 'moveTo' : 'lineTo'](cos(a) * o, sin(a) * o);
         }
         for (let k = j - 1; k >= from; k--) {
-          const a = turn(k);
+          const a = toAngle(k);
           const o = q - f[i * size + k] / 2;
           g.lineTo(cos(a) * o, sin(a) * o);
         }
@@ -184,24 +186,24 @@ export function dial(
   g.globalAlpha = 0.34 * up;
   g.beginPath();
   for (let i = 0; i < n; i++) {
-    g.moveTo(R(i), 0);
-    g.arc(0, 0, R(i), 0, PI * 2);
+    g.moveTo(getRadius(i), 0);
+    g.arc(0, 0, getRadius(i), 0, PI * 2);
   }
   g.stroke();
   if (gone.length) {
     g.strokeStyle = faint;
     g.lineWidth = 0.6;
     g.globalAlpha = 0.55;
-    trace(field(gone), 0.5);
+    trace(makeField(gone), 0.5);
     g.stroke();
   }
   g.globalAlpha = up;
   g.fillStyle = ink;
-  trace(field(fresh ? now.filter(e => !fresh.has(e)) : now), 0.5);
+  trace(makeField(fresh ? now.filter(e => !fresh.has(e)) : now), 0.5);
   g.fill();
   if (fresh?.size) {
     g.fillStyle = mark;
-    trace(field([...fresh]), 0.5);
+    trace(makeField([...fresh]), 0.5);
     g.fill();
   }
   g.restore();

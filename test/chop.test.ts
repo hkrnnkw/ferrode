@@ -2,21 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '../src/lang/parser.ts';
 import { compile } from '../src/lang/compile.ts';
-import { type TrackSt, ofType } from '../src/lang/syntax.ts';
-import { type Slices, readChop, editChop, formatChop, regrid, grids } from '../app/chop.ts';
+import { type TrackSt, filterByType } from '../src/lang/syntax.ts';
+import { type Slices, readChop, editChop, formatChop, regrid, listGrids } from '../app/chop.ts';
 
-const track = (src: string): TrackSt => {
-  const st = ofType(parse(src).statements, 'track')[0];
+const parseTrack = (src: string): TrackSt => {
+  const st = filterByType(parse(src).statements, 'track')[0];
   assert.ok(st, src);
   return st;
 };
-const of = (s: string): Slices =>
+const parseSlices = (s: string): Slices =>
   s
     .trim()
     .split(' ')
     .map(x => (x === '.' ? null : { k: Number(x.split('*')[0]), roll: Number(x.split('*')[1] ?? 1) }));
 const edit = (src: string, s: string) => {
-  const e = editChop(src, track(src), of(s));
+  const e = editChop(src, parseTrack(src), parseSlices(s));
   return e ? src.slice(0, e[0]) + e[2] + src.slice(e[1]) : src;
 };
 
@@ -35,7 +35,7 @@ test('帯の内容を、行の末尾の chop に書き戻す', () => {
 test('書いた chop は読み戻せて、誤りにならない', () => {
   for (const s of ['0 . 2*3 1', '. . . .', '3 3 3 3*8']) {
     const src = edit('a: x x | bd', s);
-    const back = readChop(track(src));
+    const back = readChop(parseTrack(src));
     assert.equal(formatChop(back!.slices!), `chop 4 ${s}`);
     assert.deepEqual(compile(src).errors, []);
   }
@@ -47,18 +47,18 @@ test('書いた chop は読み戻せて、誤りにならない', () => {
     'chop <4 8> 0 1 2 3',
     'chop 2 0 [1 0]',
   ])
-    assert.equal(readChop(track(`a: x | ${s}`))?.slices, null, s);
+    assert.equal(readChop(parseTrack(`a: x | ${s}`))?.slices, null, s);
 });
 
 test('刻みは拍子に合い、変えても並びが残る', () => {
   assert.deepEqual(
-    [grids(4), grids(3), grids(3.5)],
+    [listGrids(4), listGrids(3), listGrids(3.5)],
     [
       [4, 8, 16],
       [3, 6, 12],
       [7, 14, 28],
     ],
   );
-  assert.equal(formatChop(regrid(of('1 0'), 4)), 'chop 4 2 3 0 1');
-  assert.equal(formatChop(regrid(regrid(of('3 . 1*2 0'), 16), 4)), 'chop 4 3 . 1*2 0');
+  assert.equal(formatChop(regrid(parseSlices('1 0'), 4)), 'chop 4 2 3 0 1');
+  assert.equal(formatChop(regrid(regrid(parseSlices('3 . 1*2 0'), 16), 4)), 'chop 4 3 . 1*2 0');
 });

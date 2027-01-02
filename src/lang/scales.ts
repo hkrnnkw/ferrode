@@ -50,9 +50,9 @@ export const parseScale = (root: Spot, mode?: Spot): Scale => {
 };
 
 /** 音階の度数(0 = 主音)を MIDI ノート番号へ */
-export function degreeToMidi(deg: number, { root, steps }: Scale): number {
+export function convertDegreeToMidi(deg: number, { root, steps }: Scale): number {
   const lo = Math.floor(deg);
   const n = steps.length;
-  const at = (d: number) => root + 12 * Math.floor(d / n) + steps[((d % n) + n) % n];
-  return at(lo) + (at(lo + 1) - at(lo)) * (deg - lo);
+  const toMidi = (d: number) => root + 12 * Math.floor(d / n) + steps[((d % n) + n) % n];
+  return toMidi(lo) + (toMidi(lo + 1) - toMidi(lo)) * (deg - lo);
 }

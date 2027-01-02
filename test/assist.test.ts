@@ -7,32 +7,32 @@ import type { Program } from '../src/lang/program.ts';
 import { PART_NAMES } from '../src/dsp/parts.ts';
 import * as W from '../src/lang/words.ts';
 import { EXAMPLES } from '../examples/index.ts';
-import { edits, gap, holds, text } from './fuzz.ts';
+import { makeEdits, gap, holds, makeText } from './fuzz.ts';
 
 /** ¦ の位置を pos とする */
-const cursor = (s: string): [src: string, pos: number] => {
+const splitCursor = (s: string): [src: string, pos: number] => {
   const pos = s.indexOf('¦');
   return [s.replace('¦', ''), pos];
 };
 const hover = (s: string) => {
-  const [src, pos] = cursor(s);
+  const [src, pos] = splitCursor(s);
   return describe(analyze(src), pos);
 };
 const offer = (s: string) => {
-  const [src, pos] = cursor(s);
+  const [src, pos] = splitCursor(s);
   return complete(analyze(src), pos);
 };
-const labels = (s: string) => offer(s)?.items.map(i => i.label) ?? [];
+const listLabels = (s: string) => offer(s)?.items.map(i => i.label) ?? [];
 /** 候補を選んだ後の文字。カーソルの位置に ¦ を入れる */
 const accept = (s: string, label: string) => {
-  const [src] = cursor(s);
+  const [src] = splitCursor(s);
   const c = offer(s);
   assert.ok(c, s);
   const it = c.items.find(i => i.label === label);
   assert.ok(it, `${label} が候補にない: ${s}`);
   return `${src.slice(0, c.from)}${it.insert.slice(0, it.caret)}¦${it.insert.slice(it.caret)}${src.slice(c.to)}`;
 };
-const warnings = (src: string) => {
+const listWarnings = (src: string) => {
   const a = analyze(src);
   assert.deepEqual(
     a.errors.map(e => e.message),
@@ -41,20 +41,20 @@ const warnings = (src: string) => {
   );
   return a.warnings.map(w => [src.slice(w.from, w.to), w.message]);
 };
-const warned = (src: string, at: string, msg: RegExp) => {
-  const w = warnings(src);
+const checkWarned = (src: string, at: string, msg: RegExp) => {
+  const w = listWarnings(src);
   assert.equal(w.length, 1, `${src}\n${JSON.stringify(w)}`);
   assert.equal(w[0][0], at, src);
   assert.match(w[0][1], msg, src);
 };
 
 test('言葉には、すべて説明がある', () => {
-  const same = (table: object, names: readonly string[]) =>
+  const checkSame = (table: object, names: readonly string[]) =>
     assert.deepEqual(Object.keys(table).sort(), [...names].sort());
-  same(W.STAGE_WORDS, Object.keys(STAGES));
-  same(W.PARAM_WORDS, PARAMS);
-  same(W.FUNC_WORDS, [...PART_NAMES]);
-  same(W.SCALE_WORDS, Object.keys(SCALES));
+  checkSame(W.STAGE_WORDS, Object.keys(STAGES));
+  checkSame(W.PARAM_WORDS, PARAMS);
+  checkSame(W.FUNC_WORDS, [...PART_NAMES]);
+  checkSame(W.SCALE_WORDS, Object.keys(SCALES));
   const a = analyze('');
   for (const [type, defs] of [
     ['synth', builtinSynths],
@@ -119,40 +119,40 @@ test('式の数字は、何番目の引数かを示す', () => {
 });
 
 test('候補は場所に合ったものだけ', () => {
-  assert.ok(labels('kick: x | b¦').includes('bd'));
-  assert.ok(labels('te¦').includes('tempo'));
-  assert.deepEqual(labels('kick: x | bd\nrev: in | hall\na: 0 | duck ¦'), ['kick']);
-  assert.deepEqual(labels('kick: x | bd\nrev: in | hall\na: 0 | send ¦'), ['rev']);
-  assert.deepEqual(labels('a: 0 | scale d dor¦'), ['dorian']);
-  assert.deepEqual(labels('a: 0 | arp up¦'), ['up', 'updown']);
-  assert.ok(labels('a: 0 | acid | c¦').indexOf('cut') < 4);
-  assert.ok(!labels('a: x | bd | cu¦').includes('cut'), 'bd に cut はない');
-  assert.deepEqual(labels('a: 0 | hall siz¦'), ['size=']);
-  assert.ok(!labels('a: 0 | hall size=0.5 s¦').includes('size='));
-  assert.ok(labels('rev: in | ¦').includes('hall'));
-  assert.ok(!labels('rev: in | ¦').some(l => ['fast', 'bd', 'gain'].includes(l)), 'バスで使えないものは出さない');
-  assert.ok(!labels('a: 0 | every 4 (¦)').some(l => ['send', 'hall', 'duck'].includes(l)));
-  assert.ok(labels('synth s(cut=3) = saw(freq) | ¦').includes('lpf'));
-  assert.ok(!labels('synth s = saw(freq) | n¦').includes('noise'), '入力を取らない関数は | の後に置けない');
-  assert.ok(labels('synth s(cut=3) = c¦').indexOf('cut') === 0);
-  assert.ok(!labels('fx f = fr¦').includes('freq'));
-  assert.ok(labels('fx f = i¦').includes('in'));
-  assert.ok(!labels('fx f = ad¦').includes('adsr'));
-  assert.deepEqual(labels('scene a = x\nk: x\nsong ¦'), labels('scene a = x\nk: x\nsong ¦'));
-  assert.deepEqual(labels('kick: x\nscene a = ki¦'), ['kick']);
+  assert.ok(listLabels('kick: x | b¦').includes('bd'));
+  assert.ok(listLabels('te¦').includes('tempo'));
+  assert.deepEqual(listLabels('kick: x | bd\nrev: in | hall\na: 0 | duck ¦'), ['kick']);
+  assert.deepEqual(listLabels('kick: x | bd\nrev: in | hall\na: 0 | send ¦'), ['rev']);
+  assert.deepEqual(listLabels('a: 0 | scale d dor¦'), ['dorian']);
+  assert.deepEqual(listLabels('a: 0 | arp up¦'), ['up', 'updown']);
+  assert.ok(listLabels('a: 0 | acid | c¦').indexOf('cut') < 4);
+  assert.ok(!listLabels('a: x | bd | cu¦').includes('cut'), 'bd に cut はない');
+  assert.deepEqual(listLabels('a: 0 | hall siz¦'), ['size=']);
+  assert.ok(!listLabels('a: 0 | hall size=0.5 s¦').includes('size='));
+  assert.ok(listLabels('rev: in | ¦').includes('hall'));
+  assert.ok(!listLabels('rev: in | ¦').some(l => ['fast', 'bd', 'gain'].includes(l)), 'バスで使えないものは出さない');
+  assert.ok(!listLabels('a: 0 | every 4 (¦)').some(l => ['send', 'hall', 'duck'].includes(l)));
+  assert.ok(listLabels('synth s(cut=3) = saw(freq) | ¦').includes('lpf'));
+  assert.ok(!listLabels('synth s = saw(freq) | n¦').includes('noise'), '入力を取らない関数は | の後に置けない');
+  assert.ok(listLabels('synth s(cut=3) = c¦').indexOf('cut') === 0);
+  assert.ok(!listLabels('fx f = fr¦').includes('freq'));
+  assert.ok(listLabels('fx f = i¦').includes('in'));
+  assert.ok(!listLabels('fx f = ad¦').includes('adsr'));
+  assert.deepEqual(listLabels('scene a = x\nk: x\nsong ¦'), listLabels('scene a = x\nk: x\nsong ¦'));
+  assert.deepEqual(listLabels('kick: x\nscene a = ki¦'), ['kick']);
   for (const s of ['# b¦', 'a: 0 | gain 0.5¦', 'a: c4¦', 'a: 0 | pluck # b¦', 'tempo 12¦', 'synth sa¦'])
     assert.equal(offer(s), null, s);
 });
 test('まだ選んでいないものを先に出す', () => {
-  assert.equal(labels('a: 0 | ¦')[0], 'bd');
-  assert.equal(labels('a: 0 | acid | ¦')[0], 'cut');
-  assert.equal(labels('a: bd | ¦')[0], 'tune');
-  assert.equal(labels('a: 0 | every 4 (¦)')[0], 'fast');
+  assert.equal(listLabels('a: 0 | ¦')[0], 'bd');
+  assert.equal(listLabels('a: 0 | acid | ¦')[0], 'cut');
+  assert.equal(listLabels('a: bd | ¦')[0], 'tune');
+  assert.equal(listLabels('a: 0 | every 4 (¦)')[0], 'fast');
 });
 test('日本語で説明の中からも探せる', () => {
-  const l = labels('a: 0 | reverb¦');
+  const l = listLabels('a: 0 | reverb¦');
   assert.ok(l.includes('hall') && l.includes('room'));
-  assert.ok(labels('a: 0 | distort¦').includes('drive'));
+  assert.ok(listLabels('a: 0 | distort¦').includes('drive'));
 });
 test('選ぶと、続きが書ける形で入る', () => {
   assert.equal(accept('a: 0 | ga¦', 'gain'), 'a: 0 | gain ¦');
@@ -170,7 +170,7 @@ test('候補を選んだ結果は、そこが原因の誤りにならない', ()
     ['k: x\nr: in\na: 0 | off 1/8 (¦)', '0.5'],
   ])
     for (const it of offer(s)!.items) {
-      const [src, pos] = cursor(accept(s, it.label));
+      const [src, pos] = splitCursor(accept(s, it.label));
       const words: Record<string, string> = { duck: 'k', send: 'r', to: 'r', scale: 'c', arp: 'up' };
       const v = it.label === 'toward' ? '0 3 | rev' : CHAINS.has(it.label) ? 'rev' : (words[it.label] ?? fill);
       const full = `${src.slice(0, pos)}${it.insert.endsWith(' ') || CHAINS.has(it.label) ? v : ''}${src.slice(pos)}`;
@@ -222,8 +222,8 @@ test('効かない書き方を知らせる', () => {
     ['a: 0\nb: 0\nscene s = a\nsong s', 'b', /Not in any scene/],
     ['a: 0\nscene s = a\nscene u = a\nsong s', 'u', /this scene is not used/],
   ] as [string, string, RegExp | null][])
-    if (msg) warned(src, at, msg);
-    else assert.equal(warnings(src).length, 2, src);
+    if (msg) checkWarned(src, at, msg);
+    else assert.equal(listWarnings(src).length, 2, src);
 });
 test('意味のある書き方には何も言わない', () => {
   for (const src of [
@@ -250,7 +250,7 @@ test('意味のある書き方には何も言わない', () => {
     'fx f(k=1) = in*k\na: 0 | f k=0.5',
     'synth s(freq=3) = sin(freq)\na: 0 | s',
   ])
-    assert.deepEqual(warnings(src), [], src);
+    assert.deepEqual(listWarnings(src), [], src);
   for (const e of EXAMPLES)
     assert.deepEqual(
       analyze(e.code, null, new Map(Object.entries(e.files ?? {}))).warnings.map(w => w.message),
@@ -316,7 +316,7 @@ test('でたらめな文字でも落ちない', async () => {
     'constructor',
     '__proto__',
   ];
-  await holds(1200, edits(text(bits, 2, 15, gap)), list => {
+  await holds(1200, makeEdits(makeText(bits, 2, 15, gap)), list => {
     let prev: Program | null = null;
     for (const src of list) {
       const a = analyze(src, prev);

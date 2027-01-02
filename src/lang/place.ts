@@ -7,7 +7,7 @@ export const CHAIN = ['every', 'off', 'maybe', 'jux', 'toward'];
 
 const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy;
 const HEAD = /[-!]?[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*:/uy;
-const at = (re: RegExp, s: string, i: number) => {
+const matchAt = (re: RegExp, s: string, i: number) => {
   re.lastIndex = i;
   return re.exec(s);
 };
@@ -34,19 +34,19 @@ export type Place = Line | TrackLine;
 export const isTrack = (st: Place): st is TrackLine => st.kind === 'track';
 
 /** pos を含む文と、その種類。注釈の中なら null。まだ何もない行なら、word のない 'start' */
-export function statementAt(src: string, pos: number): Place | null {
+export function findStatement(src: string, pos: number): Place | null {
   const lineFrom = src.lastIndexOf('\n', pos - 1) + 1;
   const before = src.slice(lineFrom, pos);
   if (/(^|\s)#/.test(before)) return null;
   const st = split(src).find(s => s.from <= pos && pos <= s.end);
   if (!st) return { kind: 'start', from: pos, end: pos, word: '' };
-  const m = at(HEAD, src, st.from);
+  const m = matchAt(HEAD, src, st.from);
   if (m && m.index + m[0].length <= st.end) {
     const body = st.from + m[0].length;
     const nameFrom = st.from + m[0].indexOf(m[1]);
     return { ...st, kind: 'track', name: m[1], nameFrom, nameTo: nameFrom + m[1].length, body };
   }
-  const w = at(NAME, src, st.from);
+  const w = matchAt(NAME, src, st.from);
   return { ...st, kind: !w || pos <= st.from + w[0].length ? 'start' : w[0], word: w?.[0] ?? '' };
 }
 
@@ -72,7 +72,7 @@ export interface Spot {
 const PIECE = /(?<=\s)#[^\n]*|(?<name>[\p{L}_][\p{L}\p{N}_]*)(?<eq>=?)|[^]/gu;
 
 /** トラックの行で、pos の手前までを読む */
-export function trackPlace(src: string, from: number, pos: number): Spot {
+export function findTrackPlace(src: string, from: number, pos: number): Spot {
   const outer: Spot[] = []; // 開いている括弧の、外側
   const read = (f: Spot, [c, name, eq]: RegExpExecArray, i: number): Spot => {
     const prev = src[i - 1];
@@ -101,9 +101,9 @@ export function trackPlace(src: string, from: number, pos: number): Spot {
     .reduce((f, m) => read(f, m, m.index), { place: 'head', words: 0, named: [], chain: false, inside: false } as Spot);
 }
 
-export type Definition = NonNullable<ReturnType<typeof definition>>;
+export type Definition = NonNullable<ReturnType<typeof findDefinition>>;
 /** 定義の行。引数、途中の名前、本体の始まり */
-export function definition(src: string, st: Place) {
+export function findDefinition(src: string, st: Place) {
   const text = src.slice(st.from, st.end);
   const m = /^(?:synth|fn|fx)\s+([\p{L}_][\p{L}\p{N}_]*)\s*(?:\(([^)]*)\))?\s*=/u.exec(text);
   if (!m) return null;
@@ -130,7 +130,7 @@ export interface Token {
   text: string;
   type: string;
 }
-export function tokenAt(src: string, from: number, end: number, pos: number, re: RegExp): Token | null {
+export function findToken(src: string, from: number, end: number, pos: number, re: RegExp): Token | null {
   for (const m of src.slice(from, end).matchAll(re)) {
     const f = from + m.index;
     const t = f + m[0].length;

@@ -1,7 +1,7 @@
 // 計算の量を数えて、終わりそうにないものを途中で止める。x*1000000000 のような一行で、画面ごと固まらないようにするため。
 // 時間ではなく回数で決めるので、どの機械でも同じ所で止まる。
 
-/** 決めた量を超えた。within が受け止める */
+/** 決めた量を超えた。runWithin が受け止める */
 class TooMuch extends Error {
   constructor() {
     super('There is too much to work out');
@@ -11,7 +11,7 @@ class TooMuch extends Error {
 export class Meter {
   private rest = Infinity;
 
-  /** あとどれだけ計算してよいか。within の外では限りがない */
+  /** あとどれだけ計算してよいか。runWithin の外では限りがない */
   get left(): number {
     return this.rest;
   }
@@ -31,9 +31,9 @@ export class Meter {
   }
   /**
    * work を most までの量で行う。超えたらそこで止めて false。入れ子にすると、使った分は外側からも減る。
-   * 使った量は、work が誤りを投げたときも spent に渡す
+   * 使った量は、work が誤りを投げたときも onSpent に渡す
    */
-  within(most: number, work: () => void, spent: (used: number) => void = () => {}): boolean {
+  runWithin(most: number, work: () => void, onSpent: (used: number) => void = () => {}): boolean {
     const outer = this.rest;
     const start = Math.min(most, Math.max(0, outer));
     this.rest = start;
@@ -46,7 +46,7 @@ export class Meter {
     } finally {
       const used = this.rest > 0 ? start - this.rest : start;
       this.rest = outer - used;
-      spent(used);
+      onSpent(used);
     }
   }
 }

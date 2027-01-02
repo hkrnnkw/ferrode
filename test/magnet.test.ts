@@ -1,22 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/lang/assist.ts';
-import { follow, lineOf, placeTake, splice } from '../app/ask.ts';
-import { type Box, frameOf, frameSpan, settleAt } from '../app/orbit.ts';
+import { follow, findLine, placeTake, splice } from '../app/ask.ts';
+import { type Box, makeFrame, measureSpan, settleAt } from '../app/orbit.ts';
 import { Pull } from '../app/pull.ts';
 
 const SRC = 'a: 0 3 5 7 | acid\nb: x x | bd';
 const TAKES = ['a: 7 5 3 0 | acid', 'a: 0 0 0 0 | pluck', 'a: 0 . 5 . | keys', 'a: 9 | pad'];
-const frame = frameOf(1200, 700);
+const frame = makeFrame(1200, 700);
 
 /** 曲と、そのトラックを引く磁石。codes を案として周りに置く */
 const make = (name: string | null, codes: string[]) => {
   const song = { src: SRC };
   const pull = new Pull({
-    base: () => song.src,
-    files: () => new Map(),
-    line: n => lineOf(song.src, n),
-    draw: () => ({ program: analyze(song.src, null).program, pos: 0, live: false }),
+    getBase: () => song.src,
+    getFiles: () => new Map(),
+    findLine: n => findLine(song.src, n),
+    getPlayback: () => ({ program: analyze(song.src, null).program, pos: 0, live: false }),
   });
   pull.start(name, '', null);
   for (const code of codes) {
@@ -30,38 +30,38 @@ const make = (name: string | null, codes: string[]) => {
     const take = { name: pull.track ?? '', code: pull.text };
     const before = { code: pull.lineNow ?? '', note: 'Before', program: analyze(song.src, null).program };
     song.src = splice(song.src, placeTake(song.src, take, pull.where));
-    pull.kept(before, most);
+    pull.cleanUpKept(before, most);
     pull.center();
     pull.rebase();
     pull.arrange(frame);
   };
-  const to = (i: number, k = 1) => pull.move(frame, pull.takes[i].x * k, pull.takes[i].y * k);
-  return { song, pull, keep, to };
+  const moveTo = (i: number, k = 1) => pull.move(frame, pull.takes[i].x * k, pull.takes[i].y * k);
+  return { song, pull, keep, moveTo };
 };
 
 test('中央では曲のまま。案に重ねれば、案そのものになる', () => {
-  const { pull, to } = make('a', TAKES);
+  const { pull, moveTo } = make('a', TAKES);
   assert.deepEqual([pull.moved, pull.text], [false, 'a: 0 3 5 7 | acid']);
   for (const [i, code] of TAKES.entries()) {
-    assert.ok(to(i), code);
+    assert.ok(moveTo(i), code);
     assert.deepEqual([pull.top, pull.nearest, pull.text], [1, i, code]);
   }
-  assert.ok(!to(3), '同じ所なら、音は変わらない');
+  assert.ok(!moveTo(3), '同じ所なら、音は変わらない');
   assert.ok(pull.center());
   assert.deepEqual([pull.moved, pull.text, pull.center()], [false, 'a: 0 3 5 7 | acid', false]);
 });
 test('途中まで寄せると、その割合が文に残り、聞こえる形もその文から決まる', () => {
-  const { pull, to } = make('a', [TAKES[1]]);
-  to(0, 0.6);
+  const { pull, moveTo } = make('a', [TAKES[1]]);
+  moveTo(0, 0.6);
   assert.ok(pull.top > 0.1 && pull.top < 1);
   assert.match(pull.text, new RegExp(`toward ${pull.top} \\(`));
-  to(0);
-  assert.equal(pull.sound(0).length, 8); // 円の一周は 2 小節
-  assert.notDeepEqual(pull.sound(0), pull.before(0));
+  moveTo(0);
+  assert.equal(pull.getSound(0).length, 8); // 円の一周は 2 小節
+  assert.notDeepEqual(pull.getSound(0), pull.getBefore(0));
 });
 test('案がなくても、端まで引けば明るさと音の数が最大になり、外へは出ない', () => {
   const { pull } = make('a', []);
-  const [x, y] = frameSpan(frame);
+  const [x, y] = measureSpan(frame);
   pull.move(frame, x, -y);
   assert.deepEqual(pull.force, [1, 1]);
   assert.match(pull.text, /\| density 1 \| tilt 1$/);
@@ -75,27 +75,27 @@ test('案がなくても、端まで引けば明るさと音の数が最大に�
   );
 });
 test('Keep の後は、前の形が磁石として残り、そこへ引けば元に戻る', () => {
-  const { song, pull, keep, to } = make('a', TAKES);
-  to(0);
+  const { song, pull, keep, moveTo } = make('a', TAKES);
+  moveTo(0);
   keep();
   assert.equal(song.src, 'a: 7 5 3 0 | acid\nb: x x | bd');
   assert.deepEqual(
     pull.takes.map(t => [t.code, !!t.old]),
     [...TAKES.slice(1).map(c => [c, false]), ['a: 0 3 5 7 | acid', true]],
   );
-  to(3);
+  moveTo(3);
   keep();
   assert.equal(song.src, SRC);
 });
 test('狭い画面では、遠かった案から外す', () => {
-  const { pull, keep, to } = make('a', TAKES);
-  to(0);
+  const { pull, keep, moveTo } = make('a', TAKES);
+  moveTo(0);
   keep(1);
   assert.equal(pull.takes.length, 2);
 });
 test('新しいパートは、残すとそのトラックの変奏になる', () => {
-  const { song, pull, keep, to } = make(null, ['c: 0 | pad']);
-  to(0);
+  const { song, pull, keep, moveTo } = make(null, ['c: 0 | pad']);
+  moveTo(0);
   assert.equal(pull.track, 'c');
   keep();
   assert.deepEqual([pull.name, pull.takes, pull.asked], ['c', [], null]);
@@ -128,11 +128,11 @@ test('低い舞台でも、案は上下にはみ出さず、中央の円にも�
     [390, 240],
     [320, 240],
   ]) {
-    const [, room] = frameSpan(frameOf(w, h));
+    const [, room] = measureSpan(makeFrame(w, h));
     assert.ok(room <= h / 2 - 40, `${w}×${h}: 円を上下の端まで引ける`);
-    assert.ok(frameOf(w, h).R <= h / 2 - 46, `${w}×${h}: 中央の円が、上下の言葉にかからない`);
+    assert.ok(makeFrame(w, h).R <= h / 2 - 46, `${w}×${h}: 中央の円が、上下の言葉にかからない`);
     for (const start of [-1.5, 0, 0.8, 3]) {
-      const f = frameOf(w, h);
+      const f = makeFrame(w, h);
       const at = `${w}×${h} で ${start} から`;
       const done: Box[] = [];
       const spots = notes.map((note, i) => {
@@ -154,9 +154,9 @@ test('低い舞台でも、案は上下にはみ出さず、中央の円にも�
 });
 test('舞台の大きさが変わっても、円は同じ割合の所にいて、外へ出ない', () => {
   const { pull } = make('a', []);
-  const [x, y] = frameSpan(frame);
+  const [x, y] = measureSpan(frame);
   pull.move(frame, x * 0.5, -y);
-  const low = frameOf(1200, 200);
+  const low = makeFrame(1200, 200);
   pull.refit(frame, low);
   const [px, py] = pull.p;
   assert.ok(py < 0 && py >= -60, `舞台の中: ${py}`);
@@ -167,16 +167,16 @@ test('舞台の大きさが変わっても、円は同じ割合の所にいて�
 test('注釈の後に入れる場所は、ほかの行が増えても減っても付いていく', () => {
   const was = '# pad\na: 0 | acid\n# pad\nb: x | bd';
   const second = was.lastIndexOf('# pad') + 5;
-  const at = (now: string, from = second) => {
+  const followAt = (now: string, from = second) => {
     const to = follow(was, now, from);
     return to === null ? null : `${now.slice(0, to)}@`;
   };
-  assert.equal(at(was), '# pad\na: 0 | acid\n# pad@');
-  assert.equal(at(`# new\n${was}\n# end`), '# new\n# pad\na: 0 | acid\n# pad@');
-  assert.equal(at(`# new\n${was}`, 5), '# new\n# pad@');
-  assert.equal(at('# pad\nb: x | bd'), null, '二つ目がなくなった');
-  assert.equal(at('# pad, slow\na: 0 | acid\n# pad, slow'), null, '書き直した');
-  assert.equal(at('', 5), null);
+  assert.equal(followAt(was), '# pad\na: 0 | acid\n# pad@');
+  assert.equal(followAt(`# new\n${was}\n# end`), '# new\n# pad\na: 0 | acid\n# pad@');
+  assert.equal(followAt(`# new\n${was}`, 5), '# new\n# pad@');
+  assert.equal(followAt('# pad\nb: x | bd'), null, '二つ目がなくなった');
+  assert.equal(followAt('# pad, slow\na: 0 | acid\n# pad, slow'), null, '書き直した');
+  assert.equal(followAt('', 5), null);
 
   const { song, pull } = make(null, []);
   song.src = `# pad\n${SRC}`;
@@ -189,18 +189,18 @@ test('注釈の後に入れる場所は、ほかの行が増えても減って�
   );
 });
 test('舞台の大きさが変わって案が動けば、重ねた円も付いていく。つかんでいる間は動かさない', () => {
-  const { pull, to } = make('a', TAKES);
-  const gap = () => [pull.p[0] - pull.takes[1].x, pull.p[1] - pull.takes[1].y].map(Math.round);
-  to(1);
+  const { pull, moveTo } = make('a', TAKES);
+  const getGap = () => [pull.p[0] - pull.takes[1].x, pull.p[1] - pull.takes[1].y].map(Math.round);
+  moveTo(1);
   pull.move(frame, pull.p[0] + 6, pull.p[1]);
   const [x] = pull.p;
-  const small = frameOf(390, 420);
+  const small = makeFrame(390, 420);
   pull.arrange(small, true);
   assert.equal(pull.p[0], x);
   pull.arrange(frame, true);
   pull.arrange(small);
   assert.notEqual(pull.p[0], x);
-  assert.deepEqual([pull.top, gap()], [1, [6, 0]]);
+  assert.deepEqual([pull.top, getGap()], [1, [6, 0]]);
 
   // 端に重ねた円は、舞台と一緒に案が小さくなっても、外れない
   pull.arrange(frame);
@@ -242,7 +242,7 @@ test('中央に置いた案は、まだ曲になくても、トラックのよ�
   );
   assert.match(pull.base, /^c: 0 3 5 7 \| acid$/m);
   assert.equal(song.src, SRC);
-  const [x] = frameSpan(frame);
+  const [x] = measureSpan(frame);
   pull.move(frame, x, 0);
   assert.match(pull.text, /^c: 0 3 5 7 \| acid\s+\| tilt [\d.]+/);
   assert.equal(pull.choices.at, 0);
@@ -273,7 +273,7 @@ test('新しいパートの案は、残す前に書き直せる。鳴らせな�
 
   pull.plant();
   pull.arrange(frame);
-  const [x] = frameSpan(frame);
+  const [x] = measureSpan(frame);
   pull.move(frame, x, 0);
   const pulled = pull.text;
   assert.equal(pull.edit(`${pulled.replace('d:', 'f:')} | gain 0.5`), null);
@@ -289,7 +289,7 @@ test('新しいパートの案は、残す前に書き直せる。鳴らせな�
 
 test('曲にあるトラックも、残す前に書き直せる。書いた文が中央に来て、そこから引ける', () => {
   const { song, pull, keep } = make('a', ['a: 0 3 | bell', 'a: 0 | pad']);
-  const [x] = frameSpan(frame);
+  const [x] = measureSpan(frame);
   pull.move(frame, x, 0);
   const pulled = pull.text;
   assert.equal(pull.edit('z: 0 | acid'), 'Keep the name a here. You can rename the track in the code');
@@ -302,7 +302,7 @@ test('曲にあるトラックも、残す前に書き直せる。書いた文�
   assert.equal(song.src, SRC);
 
   pull.uproot();
-  const own = lineOf(SRC, 'a') ?? '';
+  const own = findLine(SRC, 'a') ?? '';
   assert.deepEqual([pull.differs, pull.lineNow], [false, own], '外せば曲の文に戻る');
   assert.equal(pull.edit(own), null);
   assert.equal(pull.back, true, '曲の文と同じ');
@@ -324,7 +324,7 @@ test('手で書いた文は、曲のほかの所が変わっても持ち越す�
   assert.equal(pull.carry(false), false);
 
   const pulled = make('a', ['a: 0 3 | bell']);
-  pulled.to(0);
+  pulled.moveTo(0);
   assert.equal(pulled.pull.carry(false), null, '手で書いていなければ、これまでどおり曲の音に戻る');
 
   const part = make(null, ['c: 0 3 | bell', 'd: 0 | pad']);

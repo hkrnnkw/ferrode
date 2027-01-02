@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keys, toJa } from '../app/say.ts';
+import { formatKeys, toJa } from '../app/say.ts';
 import { SHEET } from '../app/reference.ts';
 import { EXAMPLES } from '../examples/index.ts';
 import { PRELUDE } from '../src/lang/prelude.ts';
@@ -22,11 +22,11 @@ test('言葉の説明には、すべて日本語がある', () => {
 });
 
 test('誤りと注意は、中の名前を残して日本語になる', () => {
-  const said = (src: string) => {
+  const listSaid = (src: string) => {
     const a = analyze(src, null);
     return [...a.errors, ...a.warnings].map(e => toJa(e.message));
   };
-  assert.deepEqual(said('a: x | plucc'), [
+  assert.deepEqual(listSaid('a: x | plucc'), [
     '「plucc」という変換・音色・fx・パラメータはありません。「pluck」のことですか?',
   ]);
   for (const src of [
@@ -44,7 +44,7 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
     'a: x(1,5000)',
     'a: [x!256]!256',
   ])
-    for (const m of said(src)) assert.match(m, kana, src);
+    for (const m of listSaid(src)) assert.match(m, kana, src);
   assert.equal(toJa('my own comment'), 'my own comment');
   assert.equal(
     toJa('This looks like a key for A, so it was not sent to B'),
@@ -53,11 +53,11 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
 });
 
 test('Mac では、Ctrl を ⌘、Alt を ⌥ と書く', () => {
-  assert.equal(keys('Ctrl+K Ctrl+I', true), '⌘+K ⌘+I');
-  assert.equal(keys('Ctrl+Shift+.', true), '⌘+Shift+.');
-  assert.equal(keys('Alt+↑↓ or Alt+drag', true), '⌥+↑↓ or ⌥+drag');
-  assert.equal(keys('Ctrl+H', true), '⌘+⌥+F');
-  assert.equal(keys('Ctrl+Alt+Enter', true), '⌘+⌥+Enter');
-  assert.equal(keys('Ctrl+Space', true), 'Ctrl+Space');
-  assert.equal(keys('Ctrl+Enter', false), 'Ctrl+Enter');
+  assert.equal(formatKeys('Ctrl+K Ctrl+I', true), '⌘+K ⌘+I');
+  assert.equal(formatKeys('Ctrl+Shift+.', true), '⌘+Shift+.');
+  assert.equal(formatKeys('Alt+↑↓ or Alt+drag', true), '⌥+↑↓ or ⌥+drag');
+  assert.equal(formatKeys('Ctrl+H', true), '⌘+⌥+F');
+  assert.equal(formatKeys('Ctrl+Alt+Enter', true), '⌘+⌥+Enter');
+  assert.equal(formatKeys('Ctrl+Space', true), 'Ctrl+Space');
+  assert.equal(formatKeys('Ctrl+Enter', false), 'Ctrl+Enter');
 });

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, compareWords } from '../app/draft.ts';
+import { makeChange, compareWords } from '../app/draft.ts';
 import { splice } from '../app/ask.ts';
 
 const SRC = '# song\na: 0 3\n  | acid # low\n-b: x x | bd\n';
 const see = (name: string, code: string, after: number | null = null) => {
-  const c = change(SRC, { name, code }, after);
+  const c = makeChange(SRC, { name, code }, after);
   assert.ok(c);
   return { ...c, old: SRC.slice(c.from, c.at) };
 };
@@ -26,11 +26,11 @@ test('減った行は、消えるとだけ分かる', () => {
 });
 test('消音の印は残す。同じ文なら何も出さない', () => {
   assert.equal(see('b', 'b: x | bd').now, '-b: x | bd');
-  assert.equal(change(SRC, { name: 'b', code: 'b: x x | bd' }), null);
+  assert.equal(makeChange(SRC, { name: 'b', code: 'b: x x | bd' }), null);
 });
 test('新しいパートは、差し込む所に出す', () => {
   assert.deepEqual(see('c', 'c: 0 | pad', 6), { from: 6, at: 6, was: '', now: 'c: 0 | pad', old: '' });
-  assert.equal(change('', { name: 'c', code: 'c: 0' })?.now, 'c: 0');
+  assert.equal(makeChange('', { name: 'c', code: 'c: 0' })?.now, 'c: 0');
 });
 test('変わった語だけを新しいとみなし、つなげば元の文になる', () => {
   const now = 'a: <0 1> | beat xx.x\n  | len 0.5';

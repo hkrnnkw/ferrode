@@ -3,7 +3,7 @@
 
 import { LETTERS, split } from '../src/lang/parser.ts';
 import { type Bytes, type Entry, unzip, zip } from '../src/runtime/zip.ts';
-import { type Kept, free, tidy } from './files.ts';
+import { type Kept, findFree, tidy } from './files.ts';
 
 const EXT = '.ferrode';
 
@@ -31,9 +31,9 @@ function isPart(text: string): boolean {
 /** 外側のフォルダごと包んだ ZIP も開く */
 export async function unbundle(bytes: Bytes): Promise<Unbundled> {
   // macOS は、本体のほかに __MACOSX/ と ._ で始まるものを入れる
-  const ours = (n: string) => n.endsWith(EXT) && !/(^|\/)(__MACOSX\/|\.)/.test(n);
+  const isOurs = (n: string) => n.endsWith(EXT) && !/(^|\/)(__MACOSX\/|\.)/.test(n);
   // macOS の名前は、濁点が分かれていることがある
-  const list = (await unzip(bytes, ours)).map(([n, data]): [string, string] => [
+  const list = (await unzip(bytes, isOurs)).map(([n, data]): [string, string] => [
     n.slice(0, -EXT.length).normalize('NFC'),
     new TextDecoder().decode(data).replace(/\r\n?/g, '\n'),
   ]);
@@ -52,7 +52,7 @@ export async function unbundle(bytes: Bytes): Promise<Unbundled> {
     }
     const path = tidy(name.startsWith(root) ? name.slice(root.length) : name);
     if (path === null || path.startsWith('main/')) out.skipped.push(name);
-    else out.files.set(free(path, new Set(['main', ...out.files.keys()])), text);
+    else out.files.set(findFree(path, new Set(['main', ...out.files.keys()])), text);
   }
   return out;
 }

@@ -17,7 +17,7 @@ export type Box = [left: number, top: number, right: number, bottom: number];
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** 舞台の大きさから決まる寸法 */
-export function frameOf(w: number, h: number): Frame {
+export function makeFrame(w: number, h: number): Frame {
   const small = w < 700;
   return {
     w,
@@ -29,26 +29,26 @@ export function frameOf(w: number, h: number): Frame {
 }
 
 /** 円を動かせる幅と高さの半分。ここまで引くと、明るさや音の数が最大になる */
-export const frameSpan = ({ w, h, R, small }: Frame): Point => [
+export const measureSpan = ({ w, h, R, small }: Frame): Point => [
   Math.max(40, w / 2 - R - (small ? 18 : 50)),
   Math.max(40, h / 2 - R - 34),
 ];
 
 /** 測った明るさと音の数から、案を置きたい向き。測れないか、いまの音とほぼ同じなら、順に散らす */
-export function wanted(own: Heard | null | undefined, heard: Heard | null | undefined, index: number): number {
+export function computeWanted(own: Heard | null | undefined, heard: Heard | null | undefined, index: number): number {
   const x = own?.bright && heard?.bright ? Math.log2(heard.bright / own.bright) / 1.1 : 0;
   const y = own?.count && heard?.count ? -Math.log2(heard.count / own.count) : 0;
   return Math.hypot(x, y) > 0.08 ? Math.atan2(y, x) : -0.6 + (index * Math.PI) / 2;
 }
 
 /** 案の中心を置ける、幅と高さの半分。説明の分を空けておく */
-const reachOf = ({ w, h, small, r }: Frame): Point => [
+const getReach = ({ w, h, small, r }: Frame): Point => [
   w / 2 - (small ? 70 : w < 1100 ? 250 : 310),
   h / 2 - r - (small ? 94 : 52),
 ];
 
 /** (x, y) に置いた案の、円と説明が占める範囲。狭い画面では説明を外側の上か下に、ほかでは外側の横に付ける */
-function area({ w, small, r: radius }: Frame, x: number, y: number, note: string): Box[] {
+function measureArea({ w, small, r: radius }: Frame, x: number, y: number, note: string): Box[] {
   const r = radius + 6;
   const long = [...note].reduce((n, c) => n + (c > '\u2fff' ? 15.5 : 8), 8);
   if (small) {
@@ -62,14 +62,14 @@ function area({ w, small, r: radius }: Frame, x: number, y: number, note: string
   return [[x - (x < 0 ? t : r), y - r, x + (x < 0 ? r : t), y + r]];
 }
 /** 舞台の上下からはみ出す分だけ、内へずらす長さ */
-function inward({ h }: Frame, boxes: Box[]): number {
+function measureInset({ h }: Frame, boxes: Box[]): number {
   const over = -h / 2 - Math.min(...boxes.map(b => b[1]));
   const under = Math.max(...boxes.map(b => b[3])) - h / 2;
   return Math.max(0, over) - Math.max(0, under);
 }
 
 /** 四辺の言葉(Darker など)がある範囲 */
-function edges({ w, h, small }: Frame): Box[] {
+function listEdges({ w, h, small }: Frame): Box[] {
   const x = w / 2;
   const y = h / 2;
   const half = small ? 48 : 70;
@@ -81,7 +81,7 @@ function edges({ w, h, small }: Frame): Box[] {
   ];
 }
 
-const overlap = (a: Box, b: Box) =>
+const measureOverlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 
 /**
@@ -93,19 +93,19 @@ export function settleAt(
   { want, reach, note }: { want: number; reach: number; note: string },
   taken: Box[],
 ): { x: number; y: number; boxes: Box[] } {
-  const filled = [...edges(frame), ...taken];
+  const filled = [...listEdges(frame), ...taken];
   const lo = frame.R + frame.r + 26;
-  const [mx, my] = reachOf(frame);
+  const [mx, my] = getReach(frame);
   const places = Array.from({ length: 64 }, (_, i) => {
     const turn = Math.ceil(i / 2) * 0.1; // 0, +0.1, -0.1, +0.2 … と、望みの向きから少しずつ離れる
     const angle = want + (i % 2 ? 1 : -1) * turn;
     return [reach, 0.6, 1].map(k => {
       const wide = Math.cos(angle) * (lo + (Math.max(lo, mx) - lo) * k);
       const tall = Math.sin(angle) * (lo + (Math.max(lo, my) - lo) * k);
-      const y = tall + inward(frame, area(frame, wide, tall, note));
+      const y = tall + measureInset(frame, measureArea(frame, wide, tall, note));
       const x = (wide < 0 ? -1 : 1) * Math.max(Math.abs(wide), Math.sqrt(Math.max(0, lo * lo - y * y))); // 内へずらした分は、横へ逃がす
-      const boxes = area(frame, x, y, note);
-      const hit = boxes.flatMap(a => filled.map(b => overlap(a, b))).reduce((n, v) => n + v, 0);
+      const boxes = measureArea(frame, x, y, note);
+      const hit = boxes.flatMap(a => filled.map(b => measureOverlap(a, b))).reduce((n, v) => n + v, 0);
       return { x, y, boxes, cost: (hit > 0 ? 10 : 0) + hit / 500 + turn + (k === 1 || k === 0.6 ? 0.3 : 0) };
     });
   }).flat();

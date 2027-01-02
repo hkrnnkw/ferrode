@@ -1,7 +1,7 @@
 // トラックごとの通り道。音色が出した音に fx をかけ、送り先へ流す。
 
 import type { Auto, ChannelSpec, Def, FxSpec, OnBroken } from './protocol.ts';
-import { type Buf, type Graph, type Host, BLOCK, instantiate, seedAt } from './synth.ts';
+import { type Buf, type Graph, type Host, BLOCK, instantiate, deriveSeed } from './synth.ts';
 
 /** 左右の音の置き場 */
 export interface Pair {
@@ -34,7 +34,7 @@ export class Glide {
     this.k = 1 - Math.exp(-1 / (time * sr));
     this.buf = new Float64Array(BLOCK).fill(v);
   }
-  toward(v: number, time: number): void {
+  moveToward(v: number, time: number): void {
     this.goal = v;
     this.k = 1 - Math.exp(-1 / (time * this.sr));
   }
@@ -92,8 +92,8 @@ class Effect implements Host {
     this.def = spec.def;
     this.sr = sr;
     this.mix = new Glide(0, sr);
-    const buf = () => new Float64Array(BLOCK);
-    this.inputs = { in: [buf(), buf()], t: buf(), bar: buf(), beat: buf(), pos: buf() };
+    const makeBuf = () => new Float64Array(BLOCK);
+    this.inputs = { in: [makeBuf(), makeBuf()], t: makeBuf(), bar: makeBuf(), beat: makeBuf(), pos: makeBuf() };
     for (const { name, value } of spec.def.params) this.params[name] = new Glide(value, sr);
     const given = Object.entries(this.params).map(([name, p]) => [name, p.buf] as const);
     const g = instantiate(spec.def.body, sr, this, { ...this.inputs, ...Object.fromEntries(given) });
@@ -101,7 +101,7 @@ class Effect implements Host {
     this.states = g.states;
     this.L = g.out;
     this.R = g.outR ?? g.out;
-    this.nodes.forEach((n, k) => n.reset?.(seedAt(20011, k)));
+    this.nodes.forEach((n, k) => n.reset?.(deriveSeed(20011, k)));
   }
 
   /** 書き換える前の fx から、同じ名前の部品の記憶を引き継ぐ */
@@ -186,7 +186,7 @@ export class Channel {
 
   /** 余韻を残しながら閉じる。鳴り続ける fx があっても必ず静かになる */
   close(): void {
-    this.open.toward(0, 1.5);
+    this.open.moveToward(0, 1.5);
   }
   /** 演奏の停止。発散して外した fx は捨て、次の再生で作り直す */
   stop(): void {
@@ -195,7 +195,7 @@ export class Channel {
   }
 
   /** s の fx。いまの was をそのまま使えなければ、作って記憶を引き継ぐ */
-  private effect(s: FxSpec, sig: string, was: Effect | undefined): Effect {
+  private makeEffect(s: FxSpec, sig: string, was: Effect | undefined): Effect {
     if (was && was.def.id === s.def.id && !(was.broken && was.sig !== sig)) return was;
     const e = new Effect(s, this.sr);
     if (was) e.adopt(was);
@@ -204,7 +204,7 @@ export class Channel {
   }
   configure(spec: ChannelSpec): void {
     if (spec.hush) this.close();
-    else this.open.toward(1, 0.01);
+    else this.open.moveToward(1, 0.01);
     this.gone = false;
     this.to = spec.to;
     this.quiet = 0;
@@ -212,7 +212,7 @@ export class Channel {
     const next: Effect[] = [];
     for (const s of spec.fx) {
       const sig = JSON.stringify([s.mix, s.params]);
-      const e = this.effect(s, sig, old.get(s.key));
+      const e = this.makeEffect(s, sig, old.get(s.key));
       e.mix.goal = s.mix;
       e.leaving = 0;
       e.sig = sig;
@@ -260,12 +260,12 @@ export class Channel {
     return this.quiet > this.sr * 11;
   }
 
-  /** 溜まった音に fx をかけて流す。route(名前) は送り先の Channel か null(= 全体の出口) */
+  /** 溜まった音に fx をかけて流す。findChannel(名前) は送り先の Channel か null(= 全体の出口) */
   run(
     n: number,
     time: Time,
     duck: Float32Array | undefined,
-    route: (name: string) => Channel | null,
+    findChannel: (name: string) => Channel | null,
     master: Pair,
     report: OnBroken,
   ): void {
@@ -292,7 +292,7 @@ export class Channel {
     }
     this.quiet = m > 1e-6 ? 0 : this.quiet + n;
     for (const [to, g] of this.sends) {
-      const c = route(to);
+      const c = findChannel(to);
       const a = g.run(n);
       if (c)
         for (let i = 0; i < n; i++) {
@@ -300,7 +300,7 @@ export class Channel {
           c.R[i] += R[i] * a[i];
         }
     }
-    const out: Pair = (this.to && route(this.to)) || master;
+    const out: Pair = (this.to && findChannel(this.to)) || master;
     for (let i = 0; i < n; i++) {
       out.L[i] += L[i];
       out.R[i] += R[i];

@@ -5,7 +5,7 @@ import { meter } from '../core/meter.ts';
 import * as P from '../core/pattern.ts';
 import type { Tone } from './build.ts';
 import type { Track } from './program.ts';
-import { tiltAt } from './route.ts';
+import { sumTiltAt } from './route.ts';
 
 /** 1 トラックが 1 小節に鳴らせる音の数 */
 export const MOST = 4096;
@@ -29,7 +29,7 @@ export class Pool {
   }
   /** 一本の分の work を行う。量が足りなければ、そこで止めて false */
   run(work: () => void): boolean {
-    return meter.within(this.own + this.spare, work, used => {
+    return meter.runWithin(this.own + this.spare, work, used => {
       this.spare -= Math.max(0, used - this.own);
     });
   }
@@ -61,15 +61,15 @@ export function weigh({ pattern, route }: Pick<Track, 'pattern' | 'route'>, c: F
   if (known.size > 256) known.clear();
   const room = meter.left;
   const costs: number[] = [];
-  const stage = (work: () => void) => meter.within(WORK, work, used => costs.push(used));
+  const runStage = (work: () => void) => meter.runWithin(WORK, work, used => costs.push(used));
   const found: P.Note<Tone>[][] = [];
-  const few = stage(() => found.push(pattern.onsets(c, c.add(ONE)))) && found[0].length <= MOST;
+  const few = runStage(() => found.push(pattern.queryOnsets(c, c.add(ONE)))) && found[0].length <= MOST;
   const calm =
     few &&
-    stage(() => {
+    runStage(() => {
       for (const { v, w } of found[0]) {
-        for (const { arg, b, e } of Object.values(v.p ?? {})) P.curve(arg, b, e);
-        tiltAt(route, w.b);
+        for (const { arg, b, e } of Object.values(v.p ?? {})) P.sampleCurve(arg, b, e);
+        sumTiltAt(route, w.b);
       }
     });
   if (meter.dry) {

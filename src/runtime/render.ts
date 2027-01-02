@@ -38,7 +38,7 @@ export function* renderSteps(
   const left = new Float32Array(total);
   const right = new Float32Array(total);
   /** i の手前から to まで、ほとんど音がないか。余韻が残っていれば、すぐに見つかる */
-  const silent = (i: number, to: number): boolean => {
+  const isSilent = (i: number, to: number): boolean => {
     for (let j = to - 1; j >= i - sampleRate * 0.5; j--)
       if (Math.abs(left[j]) + Math.abs(right[j]) > 3e-4) return false;
     return true;
@@ -52,7 +52,7 @@ export function* renderSteps(
       }
       const n = Math.min(BLOCK, total - i);
       engine.process(left.subarray(i, i + n), right.subarray(i, i + n), n);
-      if (tail === null && i >= least && silent(i, i + n)) return i;
+      if (tail === null && i >= least && isSilent(i, i + n)) return i;
     }
     return total;
   };
@@ -80,10 +80,10 @@ export function encodeWav({ left, right }: Stereo, sampleRate = 48000): Uint8Arr
   const n = left.length;
   const buf = new ArrayBuffer(44 + n * 4);
   const v = new DataView(buf);
-  const text = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  text(0, 'RIFF');
+  const writeText = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  writeText(0, 'RIFF');
   v.setUint32(4, 36 + n * 4, true);
-  text(8, 'WAVEfmt ');
+  writeText(8, 'WAVEfmt ');
   v.setUint32(16, 16, true);
   v.setUint16(20, 1, true);
   v.setUint16(22, 2, true);
@@ -91,7 +91,7 @@ export function encodeWav({ left, right }: Stereo, sampleRate = 48000): Uint8Arr
   v.setUint32(28, sampleRate * 4, true);
   v.setUint16(32, 4, true);
   v.setUint16(34, 16, true);
-  text(36, 'data');
+  writeText(36, 'data');
   v.setUint32(40, n * 4, true);
   for (let i = 0; i < n; i++) {
     v.setInt16(44 + i * 4, Math.max(-1, Math.min(1, left[i])) * 32767, true);

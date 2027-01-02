@@ -13,7 +13,7 @@ const DENIED: Record<Denied, true> = { spent: true, yours: true, big: true, busy
 export type Errands = Omit<Order, 'files'> & { files: [path: string, text: string][] };
 
 /** 貸してもらえるモデルの名前。ここが貸していなければ null */
-export async function offered(): Promise<string | null> {
+export async function fetchOffered(): Promise<string | null> {
   try {
     const r = await fetch(LENT);
     // 公開先は、ないページにも index.html を返すことがある。その時は JSON として読めない
@@ -24,13 +24,13 @@ export async function offered(): Promise<string | null> {
   }
 }
 
-async function denied(r: Response): Promise<Fault> {
+async function readDenied(r: Response): Promise<Fault> {
   const { error } = (await r.json().catch(() => ({}))) as { error?: unknown };
   return new Fault(typeof error === 'string' && Object.hasOwn(DENIED, error) ? (error as Denied) : 'failed');
 }
 
 /** 借りた AI に頼む */
-export const lent: Ask = async ({ files, ...rest }, { signal, onText }) => {
+export const askLent: Ask = async ({ files, ...rest }, { signal, onText }) => {
   const body: Errands = { ...rest, files: [...(files ?? [])] };
   const r = await fetch(LENT, {
     method: 'POST',
@@ -40,7 +40,7 @@ export const lent: Ask = async ({ files, ...rest }, { signal, onText }) => {
   }).catch((e: unknown) => {
     throw signal.aborted ? e : new Fault('unreachable');
   });
-  if (!r.ok) throw await denied(r);
+  if (!r.ok) throw await readDenied(r);
   const said = await gather(read(r, 'chat'), onText);
   if (!said.text) throw new Fault('failed'); // 何も読めなかったのを、使えない案が届いたことにしない
   return said;

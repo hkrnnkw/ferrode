@@ -2,7 +2,7 @@
 // 演奏の状態は常に文字の側にある。上半分は文字との行き来、下半分は帯の操作。
 
 import type { Arg, Stage, TrackSt } from '../src/lang/syntax.ts';
-import { closest, el } from './dom.ts';
+import { findClosest, el } from './dom.ts';
 import type { Change } from './files.ts';
 
 /** 断片 1 つ。k は元の番号、roll は連打の回数 */
@@ -19,11 +19,11 @@ export interface Chopped {
   slices: Slices | null;
 }
 
-const natural = (n: number): Slices => Array.from({ length: n }, (_, k) => ({ k, roll: 1 }));
+const makeNatural = (n: number): Slices => Array.from({ length: n }, (_, k) => ({ k, roll: 1 }));
 const isNatural = (s: Slices) => s.every((x, i) => x?.k === i && x.roll === 1);
 
 /** 選べる切り方。4 拍子なら 4・8・16、7/8 拍子なら 7・14・28 */
-export const grids = (beats: number): number[] => {
+export const listGrids = (beats: number): number[] => {
   const b = Number.isInteger(beats) ? beats : Math.max(1, Math.round(beats * 2));
   return [b, b * 2, b * 4].filter(n => n <= 64);
 };
@@ -38,13 +38,13 @@ export function readChop(st: TrackSt): Chopped | null {
   const [count, order] = stage.args;
   const n = count.k === 'num' ? count.v : 0;
   const items = order.k === 'seq' ? order.items : [];
-  const num = (x: Arg): x is Arg & { k: 'num'; v: number } => x.k === 'num' && Number.isInteger(x.v);
+  const isNum = (x: Arg): x is Arg & { k: 'num'; v: number } => x.k === 'num' && Number.isInteger(x.v);
   const slices = items.map(({ node, w }): Slice | null | undefined => {
     if (w !== 1) return undefined;
     if (node.k === 'rest') return null;
     const at = node.k === 'fast' ? node.node : node;
-    const roll = node.k !== 'fast' ? 1 : num(node.arg) ? node.arg.v : 0;
-    return num(at) && at.v >= 0 && at.v < n && roll >= 1 ? { k: at.v, roll } : undefined;
+    const roll = node.k !== 'fast' ? 1 : isNum(node.arg) ? node.arg.v : 0;
+    return isNum(at) && at.v >= 0 && at.v < n && roll >= 1 ? { k: at.v, roll } : undefined;
   });
   const whole = slices.every(s => s !== undefined) ? slices : [];
   return { stage, n, slices: whole.length === n && n > 0 ? whole : null };
@@ -67,7 +67,7 @@ export function regrid(s: Slices, n: number): Slices {
       return x && { k: Math.floor(x.k / f), roll: x.roll };
     });
   }
-  return natural(n);
+  return makeNatural(n);
 }
 
 /** トラックの文を slices に合わせる書き換え [from, to, 文字]。元の順のままなら chop を外す */
@@ -122,14 +122,14 @@ export class Chop {
     this.box = box;
     this.hooks = hooks;
     box.setAttribute('role', 'group');
-    box.addEventListener('pointerdown', e => this.down(e));
-    box.addEventListener('pointermove', e => this.move(e));
-    box.addEventListener('pointerup', e => this.up(e));
+    box.addEventListener('pointerdown', e => this.handleDown(e));
+    box.addEventListener('pointermove', e => this.handleMove(e));
+    box.addEventListener('pointerup', e => this.handleUp(e));
     box.addEventListener('pointercancel', () => {
       this.drag = null;
       this.show();
     });
-    box.addEventListener('keydown', e => this.key(e));
+    box.addEventListener('keydown', e => this.handleKey(e));
     box.addEventListener('contextmenu', e => {
       if (this.drag) e.preventDefault();
     });
@@ -153,12 +153,12 @@ export class Chop {
       this.box.hidden = true;
       return;
     }
-    this.grids = grids(at.beats);
+    this.grids = listGrids(at.beats);
     if (at.chop) {
       this.slices = at.chop.slices;
       this.grid = at.chop.n;
       if (!this.grids.includes(this.grid)) this.grids = [...this.grids, this.grid].sort((a, b) => a - b);
-    } else this.slices = natural((this.grid = this.grids.includes(this.grid) ? this.grid : this.grids[1]));
+    } else this.slices = makeNatural((this.grid = this.grids.includes(this.grid) ? this.grid : this.grids[1]));
     this.box.hidden = false;
     this.box.setAttribute('aria-label', `Slices of ${this.name}`);
     this.show();
@@ -223,21 +223,21 @@ export class Chop {
     else this.hooks.onOpen();
   }
   clear(): void {
-    if (this.name !== null) this.hooks.write(this.name, natural(this.slices?.length ?? this.grids[1]));
+    if (this.name !== null) this.hooks.write(this.name, makeNatural(this.slices?.length ?? this.grids[1]));
   }
 
-  private at(e: PointerEvent, n: number): number {
+  private findSlot(e: PointerEvent, n: number): number {
     const r = this.box.getBoundingClientRect();
     return Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n)));
   }
-  private down(e: PointerEvent): void {
-    const b = closest(e, 'button');
+  private handleDown(e: PointerEvent): void {
+    const b = findClosest(e, 'button');
     if (!b || e.button) return;
     this.box.setPointerCapture(e.pointerId);
     this.drag = { i: Number(b.dataset.i), x: e.clientX, y: e.clientY, way: null };
     b.focus({ preventScroll: true });
   }
-  private move(e: PointerEvent): void {
+  private handleMove(e: PointerEvent): void {
     const d = this.drag;
     const s = this.slices;
     if (!d || !s) return;
@@ -245,22 +245,22 @@ export class Chop {
     const dy = e.clientY - d.y;
     if (!d.way && Math.hypot(dx, dy) > 7) d.way = Math.abs(dx) > Math.abs(dy) ? 'swap' : 'roll'; // 先に動いた向きで、手を決める
     if (d.way === 'swap') {
-      d.over = this.at(e, s.length);
+      d.over = this.findSlot(e, s.length);
       this.show();
     }
     if (d.way === 'roll') this.show(this.roll(s, d.i, Math.round(-dy / STEP)));
   }
-  private up(e: PointerEvent): void {
+  private handleUp(e: PointerEvent): void {
     const d = this.drag;
     const s = this.slices;
     this.drag = null;
     if (!d || !s) return;
     if (!d.way) this.commit(this.cut(s, d.i));
-    else if (d.way === 'swap') this.commit(this.swap(s, d.i, this.at(e, s.length), e.shiftKey));
+    else if (d.way === 'swap') this.commit(this.swap(s, d.i, this.findSlot(e, s.length), e.shiftKey));
     else this.commit(this.roll(s, d.i, Math.round((d.y - e.clientY) / STEP)));
   }
-  private key(e: KeyboardEvent): void {
-    const i = Number(closest(e, 'button')?.dataset.i);
+  private handleKey(e: KeyboardEvent): void {
+    const i = Number(findClosest(e, 'button')?.dataset.i);
     const s = this.slices;
     const n = s?.length;
     if (!s || !n || Number.isNaN(i) || e.ctrlKey || e.metaKey) return;
