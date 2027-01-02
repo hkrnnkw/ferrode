@@ -1,12 +1,11 @@
 // 磁石の画面: 頼む・引く・残す・戻す、新しいパート、狭い画面、頼めないとき
 import { check, code, example, fits, msg, note, shot, W } from './kit.ts';
-import { calls, circle, done, glide, keep, line, me, seek, side, spark, tag, tags, test } from './magnet.ts';
+import { calls, circle, done, glide, keep, line, me, seek, side, lift, tag, tags, test, enter } from './magnet.ts';
 
 test('頼む・引く・残す・戻す', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'light');
   const c0 = await code(p).inputValue();
-  await check(p.locator('#to-magnet'), '切り替えが見える').toBeVisible();
-  await spark(p, 'bass').click();
+  await lift(p, 'bass').click();
   await W(p, 300);
   await check(p.locator('#magnet .stage'), '磁石が開く').toBeVisible();
   await check(p.locator('#score'), '磁石が開く').toBeHidden();
@@ -53,7 +52,7 @@ test('頼む・引く・残す・戻す', async ({ openMagnet }) => {
   await check(code(p), '途中で Keep').toHaveValue(/toward/);
   await check(code(p), '途中で Keep').not.toHaveValue(c0);
   await check(p.locator('#pull'), '下書きが消える').toBeHidden();
-  await p.click('#to-magnet');
+  await lift(p, 'bass').click();
   await W(p, 400);
   const before = tags(p).filter({ hasText: '前の形' });
   await check(before, '前の形が残る').not.toHaveCount(0);
@@ -88,7 +87,8 @@ for (const lang of ['en', 'ja'] as const)
     const p = await openMagnet(1280, 860, 'dark', 'ok', lang);
     await code(p).fill('Bass: 0 3 | acid\nPart: x x | bd\n\n');
     await p.click('#apply');
-    await p.locator('#lanes .out .spark').click();
+    await enter(p);
+    await p.click('#magnet .tabs .part');
     const chip = p.locator('#magnet [data-key="ask Bass"]');
     await chip.focus();
     await p.keyboard.press('Enter');
@@ -131,7 +131,7 @@ test('注釈から新しいパートを頼む', async ({ openMagnet }) => {
 test('狭い画面で頼む', async ({ openMagnet }) => {
   const p = await openMagnet(390, 800, 'light');
   await shot(p, 'ma');
-  await spark(p, 'bass').click();
+  await lift(p, 'bass').click();
   await side(p, 'up').click();
   await W(p, 400);
   await seek(p).click();
@@ -148,7 +148,7 @@ test('狭い画面で頼む', async ({ openMagnet }) => {
 
 test('断られても磁石のまま。次に頼むと、つなぐ所へ案内する', async ({ openMagnet }) => {
   const p = await openMagnet(900, 800, 'light', 'deny');
-  await spark(p, 'kick').click();
+  await lift(p, 'kick').click();
   await side(p, 'up').click();
   await W(p, 400);
   await seek(p).click();
@@ -160,7 +160,7 @@ test('断られても磁石のまま。次に頼むと、つなぐ所へ案内�
 
 test('使える量の上限なら知らせ、自動では繰り返さない', async ({ openMagnet }) => {
   const p = await openMagnet(900, 800, 'light', 'limit');
-  await p.click('#to-magnet');
+  await enter(p);
   await W(p, 200);
   await side(p, 'up').click();
   await W(p, 400);
@@ -172,7 +172,7 @@ test('使える量の上限なら知らせ、自動では繰り返さない', as
 
 test('もう一度押すと止まる', async ({ openMagnet }) => {
   const p = await openMagnet(1024, 700, 'light');
-  await p.click('#to-magnet');
+  await enter(p);
   await W(p, 200);
   await side(p, 'right').click();
   await W(p, 400);
@@ -188,7 +188,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
   test(`狭い画面でも、押した案に重なる(${reducedMotion})`, async ({ openMagnet }) => {
     const p = await openMagnet(390, 780, 'light');
     await p.emulateMedia({ reducedMotion });
-    await p.click('#to-magnet');
+    await enter(p);
     await p.click('#magnet .tabs .part');
     await p.locator('#magnet .chips button').nth(1).click();
     await done(p);
@@ -208,7 +208,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
 
 test('待つ間につなぎ先を外すと、頼みも止まる', async ({ openMagnet }) => {
   const p = await openMagnet(1024, 700, 'light');
-  await p.click('#to-magnet');
+  await enter(p);
   await W(p, 200);
   await side(p, 'right').click();
   await W(p, 400);

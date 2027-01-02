@@ -149,6 +149,13 @@ export class Pull {
     this.force = force;
     return !same;
   }
+  /** 円を i 番目の案に重ねる。舞台がまだなくてもよく、置き場所が決まれば円も付いていく */
+  choose(i: number): void {
+    const { x, y } = this.takes[i];
+    this.p = [x, y];
+    this.force = [0, 0];
+    this.near = this.takes.map((_, k) => (k === i ? 1 : 0));
+  }
   /** 円を中央へ戻す。音が変わるなら true */
   center(): boolean {
     const was = this.moved;

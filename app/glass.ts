@@ -56,7 +56,13 @@ const sand = (() => {
   return c;
 })();
 
-const TINTS: Record<string, string> = { score: 'tint-score', magnet: 'tint-score', ref: 'tint-ref', tree: 'tint-ref' };
+const TINTS: Record<string, string> = {
+  score: 'tint-score',
+  parts: 'tint-score',
+  magnet: 'tint-score',
+  ref: 'tint-ref',
+  tree: 'tint-ref',
+};
 /** 奥の像と、それをにじませたもの。key は、描いたときの条件 */
 interface Back {
   key: string;
@@ -104,7 +110,7 @@ function draw(was: Back | null): Back | null {
   g.drawImage(back.sharp, 0, 0);
   const grain = g.createPattern(sand, 'repeat');
 
-  for (const el of document.querySelectorAll('#pos, #views, #more, #score, #magnet, #tree, #ref')) {
+  for (const el of document.querySelectorAll('#pos, #more, #score, #parts, #magnet, #tree, #ref')) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     g.save();
@@ -135,6 +141,6 @@ class Redraw {
 }
 const { later } = new Redraw();
 const ro = new ResizeObserver(later);
-for (const q of ['#pos', '#more', '#score', '#magnet', '#tree', '#ref', 'body']) ro.observe($(q));
+for (const q of ['#pos', '#more', '#score', '#parts', '#magnet', '#tree', '#ref', 'body']) ro.observe($(q));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later);
 new MutationObserver(later).observe(root, { attributeFilter: ['data-theme'] });

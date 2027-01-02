@@ -210,3 +210,19 @@ test('舞台の大きさが変わって案が動けば、重ねた円も付い�
   pull.move(small, pull.p[0] + 0.5, pull.p[1]);
   assert.equal(pull.top, 1);
 });
+test('舞台を出す前に案を選んでも、その案の音になり、置き場所が決まれば円も重なる', () => {
+  const { pull } = make(null, []);
+  for (const code of ['c: 0 | pad', 'd: 0 3 | bell']) {
+    const t = pull.check({ note: code, code });
+    assert.ok(t && pull.add(t, { count: 4, bright: 0.2 }));
+  }
+  pull.choose(1);
+  assert.deepEqual([pull.near, pull.track, pull.text], [[0, 1], 'd', 'd: 0 3 | bell']);
+  pull.arrange(frame);
+  assert.deepEqual(pull.p, [pull.takes[1].x, pull.takes[1].y]);
+  assert.ok(Math.hypot(...pull.p) > 0);
+  pull.choose(0);
+  assert.deepEqual([pull.near, pull.track], [[1, 0], 'c']);
+  assert.ok(pull.center());
+  assert.ok(!pull.moved);
+});

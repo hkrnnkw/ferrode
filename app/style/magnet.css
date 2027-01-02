@@ -34,6 +34,11 @@
 #magnet .chips:empty {
   display: none;
 }
+#magnet .tracks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
 #magnet .tabs {
   flex: 1;
 }
@@ -134,6 +139,9 @@
   padding: 0 18px;
   min-height: 48px;
   border-right: 1px solid var(--hair);
+}
+#magnet #to-score {
+  border-right: var(--w) solid var(--line);
 }
 #magnet .chips button:last-child {
   border-right: 0;

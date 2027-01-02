@@ -7,6 +7,7 @@
 //   diagnosis 入力中の誤り            message  画面の下の知らせ
 //   filing    ファイルの操作          tree     その一覧
 //   score     上半分の譜面            magnet   上半分の磁石        split    上下の境
+//   parts     譜面の下の、新しいパートの帯
 //   draft     磁石で寄せている文の下書き
 //   menu      書き出しと読み込み、早見表、曲例
 
@@ -41,6 +42,7 @@ import { Menu } from './menu.ts';
 import { Message } from './message.ts';
 import { Player } from './player.ts';
 import { tr } from './say.ts';
+import { Parts } from './parts.ts';
 import { type Act, Score } from './score.ts';
 import { Split } from './split.ts';
 import { loadFiles, Opening, recall, remember, Vault } from './storage.ts';
@@ -161,11 +163,9 @@ const magnet = new Magnet($('magnet'), $('acts'), {
   },
   leave: () => {
     view(false);
-    const star = magnet.name
-      ? lane(magnet.name, 'spark')
-      : $('lanes').querySelector<HTMLElement>('.out [data-act="spark"]');
-    // 星のボタンは、AI につないでいなければ隠れている
-    (star?.offsetParent ? star : $('to-magnet')).focus(quietly);
+    const from = magnet.name ? lane(magnet.name, 'magnet') : partButton();
+    // Part のボタンは、AI につないでいなければ隠れている
+    (from?.offsetParent ? from : ($('lanes').querySelector<HTMLElement>('.magnet') ?? $('code'))).focus(quietly);
   },
   draft: (take, where) => draft.show(take, where),
   settled: () => draft.settle(),
@@ -174,6 +174,20 @@ const magnet = new Magnet($('magnet'), $('acts'), {
     connect.lost();
   },
   invite,
+  changed: () => parts.refresh(),
+});
+const parts: Parts = new Parts($('parts'), {
+  magnet: () => magnet,
+  turned: (open, had) => {
+    stage(flow.program);
+    if (open) $('lanes').querySelector('.out')?.scrollIntoView({ block: 'nearest' });
+    else if (had && magnet.name) lane(magnet.name, 'magnet')?.focus(quietly);
+  },
+  left: () => partButton()?.focus(quietly),
+  mix: () => {
+    view(true);
+    magnet.me.focus(quietly);
+  },
 });
 
 const alarm = new Alarm($('alarm'), {
@@ -223,6 +237,7 @@ function lane(name: string, act: Act, value = ''): HTMLElement | null {
     `li[data-name="${name}"] [data-act="${act}"]${value ? `[value="${value}"]` : ''}`,
   );
 }
+const partButton = () => $('lanes').querySelector<HTMLElement>('.out .part');
 /** いま聞こえている位置(小節)。止まっていれば、次に再生を始める所 */
 function position(): number {
   return player.position ?? loop.range?.[0] ?? 0;
@@ -232,8 +247,9 @@ const bar = () => F(Math.floor(position()));
 /** 譜面に曲を映す。切り分けの帯も、いまの文字に合わせ直す */
 function stage(next: Program): void {
   chop.sync();
-  const before = audition.base && magnet.moved && magnet.name ? { program: audition.base, name: magnet.name } : null;
-  score.setProgram(next, chop, player.quiet, before);
+  const { track } = magnet;
+  const was = audition.base && magnet.moved && track ? { program: audition.base, name: track } : null;
+  score.setProgram(next, chop, { quiet: player.quiet, adding: parts.open, was });
 }
 
 /* ---------- 書き換えと反映待ち ---------- */
@@ -289,8 +305,9 @@ function frame(): void {
 
 function press(name: string | undefined, act: Act, value: string): void {
   if (act === 'hush') hush();
-  else if (act === 'spark') askFor({ name: name ?? null });
+  else if (act === 'part') parts.toggle();
   else if (name === undefined) return;
+  else if (act === 'magnet') askFor({ name });
   else if (act === 'chop') chop.toggle(name);
   else if (act === 'grid') {
     chop.setGrid(Number(value));
@@ -386,10 +403,6 @@ $('code').addEventListener('click', e => {
 /** 上半分を、on なら磁石、そうでなければ譜面にする。下のコードにも、演奏にも、寄せ方にも触らない */
 function view(on: boolean): void {
   document.body.classList.toggle('field', on);
-  $('to-magnet').setAttribute('aria-pressed', String(on));
-  $('to-score').setAttribute('aria-pressed', String(!on));
-  if (on && !magnet.name && !magnet.asked && !magnet.brief)
-    magnet.show({ name: [...flow.program.tracks.values()].find(t => !t.bus)?.name ?? null });
   magnet.view(on);
   score.fit();
 }
@@ -430,9 +443,7 @@ function askHere(): void {
 const connect = new Connect($('ai'), link => {
   magnet.lend(link === 'lent' ? lent : link && asking(sampler(link)));
   document.body.classList.toggle('ai', !!link);
-  $('to-magnet').title = link
-    ? 'Pull the sound toward takes from the AI (Ctrl+I)'
-    : 'Pull the disc to change the sound';
+  parts.refresh();
 });
 // 手元のサーバーは貸さない
 if (hosted()) void offered().then(model => connect.lend(model));
@@ -441,10 +452,6 @@ if (hosted()) void offered().then(model => connect.lend(model));
 
 $('play').onclick = () => flow.play();
 $('apply').onclick = () => flow.evaluate('bar');
-$('to-score').innerHTML = ICONS.score;
-$('to-score').onclick = () => view(false);
-$('to-magnet').innerHTML = ICONS.magnet;
-$('to-magnet').onclick = () => view(true);
 view(false);
 new Split($('split'), $('head'), $('lower'), () => {
   // ResizeObserver を待つと、引いている間の一コマごとに絵が遅れる

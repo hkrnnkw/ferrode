@@ -1,7 +1,7 @@
 // メニューの AI の欄。つないだときだけ、AI の機能が出る
 import { type Page } from '@playwright/test';
 import { type Opening, W, check, code, fits, msg, shot, test } from './kit.ts';
-import { circle, keep, line, seek, side, spark } from './magnet.ts';
+import { circle, keep, line, seek, side, lift, enter } from './magnet.ts';
 
 /** OpenRouter の一覧のまね。キーがなくても見られる */
 const OPEN = [
@@ -54,8 +54,8 @@ const join = async (p: Page, key: string) => {
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('Connected');
 };
-/** トラックの横の星。AI に頼めるときだけ出る */
-const star = (p: Page) => spark(p, 'kick');
+/** 新しいパートを頼むボタン。AI に頼めるときだけ出る */
+const star = (p: Page) => p.locator('#lanes .out .part');
 const ready = async (open: (w: number, h: number, c: 'light' | 'dark', o?: Opening) => Promise<Page>, width = 1280) => {
   const p = await open(width, 860, 'light', { lang: 'en' });
   const calls = await serve(p);
@@ -123,7 +123,7 @@ test('何もつながなければアプリの AI に頼み、自分のキーを�
   const calls = await serve(p);
   await check(star(p), '設定しなくても使える').toBeVisible();
   const src = await code(p).inputValue();
-  await star(p).click();
+  await lift(p, 'kick').click();
   await seek(p).click();
   await check(p.locator('#magnet .tag')).toHaveCount(1);
   check(asked[0].map(a => [a.src, a.name])).toEqual([[src, 'kick']]);
@@ -173,7 +173,7 @@ test('自分のキーが途中で通らなくなっても、外すまではア�
     r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' } }),
   );
   await p.keyboard.press('Escape');
-  await star(p).click();
+  await lift(p, 'kick').click();
   await seek(p).click();
   await check(msg(p)).toHaveText('The API key was not accepted');
   await seek(p).click();
@@ -310,10 +310,10 @@ for (const [width, height] of [
   test(`つないでいなくても、磁石で音を変えて残せる(${width})`, async ({ open }) => {
     const p = await open(width, height, 'light', { lang: 'en' });
     const was = await code(p).inputValue();
-    await check(p.locator('#to-magnet'), '切り替えはいつも出ている').toBeVisible();
+    await check(lift(p, 'kick'), 'トラックの磁石はいつも出ている').toBeVisible();
     await check(star(p)).toBeHidden();
     await fits(p);
-    await p.click('#to-magnet');
+    await enter(p);
     await side(p, 'up').click();
     await W(p, 800);
     await check(line(p)).toHaveText(/density 0\.\d+/);
@@ -342,7 +342,7 @@ for (const [width, height] of [
     await circle(p).focus();
     await p.keyboard.press('Escape');
     await check(p.locator('#score'), '譜面へ戻る').toBeVisible();
-    await check(p.locator('#to-magnet'), '隠れた星の代わりに').toBeFocused();
+    await check(p.locator('#lanes .magnet').first(), '隠れた Part の代わりに').toBeFocused();
   });
 
 test('相手を選ぶまで、キーをどこにも送らない', async ({ open }) => {
