@@ -259,7 +259,7 @@ const flow = new Flow(
     },
     showDue,
     rewrite,
-    setPlaying: on => {
+    onPlayingChange: on => {
       if (on) score.clear();
       document.body.classList.toggle('on', on);
       $('play').setAttribute('aria-label', on ? 'Stop' : 'Play');

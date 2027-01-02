@@ -62,7 +62,7 @@ function measureArea({ w, small, r: radius }: Frame, x: number, y: number, note:
   return [[x - (x < 0 ? t : r), y - r, x + (x < 0 ? r : t), y + r]];
 }
 /** 舞台の上下からはみ出す分だけ、内へずらす長さ */
-function pushInward({ h }: Frame, boxes: Box[]): number {
+function measureInset({ h }: Frame, boxes: Box[]): number {
   const over = -h / 2 - Math.min(...boxes.map(b => b[1]));
   const under = Math.max(...boxes.map(b => b[3])) - h / 2;
   return Math.max(0, over) - Math.max(0, under);
@@ -102,7 +102,7 @@ export function settleAt(
     return [reach, 0.6, 1].map(k => {
       const wide = Math.cos(angle) * (lo + (Math.max(lo, mx) - lo) * k);
       const tall = Math.sin(angle) * (lo + (Math.max(lo, my) - lo) * k);
-      const y = tall + pushInward(frame, measureArea(frame, wide, tall, note));
+      const y = tall + measureInset(frame, measureArea(frame, wide, tall, note));
       const x = (wide < 0 ? -1 : 1) * Math.max(Math.abs(wide), Math.sqrt(Math.max(0, lo * lo - y * y))); // 内へずらした分は、横へ逃がす
       const boxes = measureArea(frame, x, y, note);
       const hit = boxes.flatMap(a => filled.map(b => measureOverlap(a, b))).reduce((n, v) => n + v, 0);

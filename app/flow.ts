@@ -34,7 +34,7 @@ interface Hooks {
   /** main の文字を、画面の操作で書き換える */
   rewrite: (...change: Change) => void;
   /** 演奏が始まった・止まった */
-  setPlaying: (on: boolean) => void;
+  onPlayingChange: (on: boolean) => void;
   getLoop: () => Loop | null;
   /** stay なら、次の知らせまで残す */
   say: (text: string, stay?: boolean) => void;
@@ -157,7 +157,7 @@ export class Flow {
     if (this.opening !== mine) return;
     this.opening = null;
     player.start(this.program, this.hooks.getLoop()); // 待つ間に反映していれば、program はもう新しいもの
-    this.hooks.setPlaying(true);
+    this.hooks.onPlayingChange(true);
   }
   private stop(): void {
     this.parts.player.stop();
@@ -169,7 +169,7 @@ export class Flow {
     this.hooks.say('The sound stopped because of an internal error. Press Play to start again', true);
   }
   private handleStop(): void {
-    this.hooks.setPlaying(false);
+    this.hooks.onPlayingChange(false);
     this.parts.editor.mark('active', []);
   }
 }

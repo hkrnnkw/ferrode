@@ -58,7 +58,15 @@ const make = (main = SRC) => {
   const work = new Work(editor as unknown as Editor, () => flow.program);
   const flow = new Flow(
     { editor, work, player, glow, diagnosis: { cancel() {}, report: (_e, _w, note) => say(note) } },
-    { showProgram() {}, rebase: () => null, showDue() {}, rewrite: write, setPlaying() {}, getLoop: () => null, say },
+    {
+      showProgram() {},
+      rebase: () => null,
+      showDue() {},
+      rewrite: write,
+      onPlayingChange() {},
+      getLoop: () => null,
+      say,
+    },
   );
   /** program のトラック a の最初の数字が鳴っているときに、光る文字 */
   const isLit = (program = flow.program) => {

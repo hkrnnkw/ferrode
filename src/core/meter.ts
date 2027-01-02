@@ -31,9 +31,9 @@ export class Meter {
   }
   /**
    * work を most までの量で行う。超えたらそこで止めて false。入れ子にすると、使った分は外側からも減る。
-   * 使った量は、work が誤りを投げたときも spent に渡す
+   * 使った量は、work が誤りを投げたときも onSpent に渡す
    */
-  runWithin(most: number, work: () => void, spent: (used: number) => void = () => {}): boolean {
+  runWithin(most: number, work: () => void, onSpent: (used: number) => void = () => {}): boolean {
     const outer = this.rest;
     const start = Math.min(most, Math.max(0, outer));
     this.rest = start;
@@ -46,7 +46,7 @@ export class Meter {
     } finally {
       const used = this.rest > 0 ? start - this.rest : start;
       this.rest = outer - used;
-      spent(used);
+      onSpent(used);
     }
   }
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadFiles, Opening, recall, remember, Vault } from '../app/storage.ts';
 
-const withStorage = (data: Record<string, string>, run: (map: Map<string, string>) => void) => {
+const runWithStorage = (data: Record<string, string>, run: (map: Map<string, string>) => void) => {
   const map = new Map(Object.entries(data));
   // 使うのは、この三つだけ
   globalThis.localStorage = {
@@ -19,10 +19,10 @@ const withStorage = (data: Record<string, string>, run: (map: Map<string, string
 
 test('ファイルが一つだったころの保存も、前の名前の保存も開ける', () => {
   for (const key of ['ferrode.code', 'temper.code', 'frond.code', 'shirabe.code'])
-    withStorage({ [key]: 'a: x | bd' }, () => assert.deepEqual(loadFiles(), { main: 'a: x | bd' }, key));
-  withStorage({ 'shirabe.code': 'old', 'ferrode.code': 'new' }, () => assert.equal(loadFiles()?.main, 'new'));
-  withStorage({ 'ferrode.files': '{broken', 'temper.code': 'kept' }, () => assert.equal(loadFiles()?.main, 'kept'));
-  withStorage({}, () => assert.equal(loadFiles(), null));
+    runWithStorage({ [key]: 'a: x | bd' }, () => assert.deepEqual(loadFiles(), { main: 'a: x | bd' }, key));
+  runWithStorage({ 'shirabe.code': 'old', 'ferrode.code': 'new' }, () => assert.equal(loadFiles()?.main, 'new'));
+  runWithStorage({ 'ferrode.files': '{broken', 'temper.code': 'kept' }, () => assert.equal(loadFiles()?.main, 'kept'));
+  runWithStorage({}, () => assert.equal(loadFiles(), null));
 });
 
 test('保存したものは、同じ形で戻る', () => {
@@ -34,7 +34,7 @@ test('保存したものは、同じ形で戻る', () => {
     shut: [],
     at: 'fx/a',
   };
-  withStorage({}, map => {
+  runWithStorage({}, map => {
     assert.equal(new Vault(state).save(state), 'saved');
     assert.deepEqual([...map.keys()], ['ferrode.files']);
     assert.deepEqual(loadFiles(), state);
@@ -44,12 +44,12 @@ test('保存したものは、同じ形で戻る', () => {
 test('保存できない環境でも落ちない', () => {
   assert.equal(recall('ferrode.look'), null); // Node には localStorage がない
   assert.doesNotThrow(() => remember('ferrode.look', 'dark'));
-  withStorage({ 'temper.look': 'dark' }, () => assert.equal(recall('ferrode.look', 'temper.look'), 'dark'));
+  runWithStorage({ 'temper.look': 'dark' }, () => assert.equal(recall('ferrode.look', 'temper.look'), 'dark'));
 });
 
 test('別のタブの保存を、黙って上書きしない', () => {
   const makeSong = (main: string, at = 'main') => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at });
-  withStorage({}, () => {
+  runWithStorage({}, () => {
     const [a, b] = [new Vault(makeSong('a: 0')), new Vault(makeSong('a: 0'))];
     assert.equal(a.save(makeSong('a: 1')), 'saved');
     assert.equal(b.save(makeSong('a: 0', 'x')), 'saved'); // 何も書いていないタブは、もう一方の保存に触らない
@@ -71,12 +71,12 @@ test('保存できなければ、書いたものがあるときだけ知らせ�
   const v = new Vault(makeSong('a: 0'));
   assert.equal(v.save(makeSong('a: 0')), 'saved');
   assert.equal(v.save(makeSong('a: 1')), 'failed');
-  withStorage({}, () => assert.equal(v.save(makeSong('a: 1')), 'saved'));
+  runWithStorage({}, () => assert.equal(v.save(makeSong('a: 1')), 'saved'));
 });
 
 test('上書きを選んだことは、書き込めなくても覚えている', () => {
   const makeSong = (main: string) => ({ main, files: new Map(), folders: [], tabs: [], shut: [], at: 'main' });
-  withStorage({}, map => {
+  runWithStorage({}, map => {
     const [a, b] = [new Vault(makeSong('a: 0')), new Vault(makeSong('a: 0'))];
     a.save(makeSong('a: 1'));
     assert.equal(b.save(makeSong('a: 2')), 'clash');
@@ -92,7 +92,7 @@ test('上書きを選んだことは、書き込めなくても覚えている',
 });
 
 test('開いている途中で固まったことが、次に開いたときに分かる', () => {
-  withStorage({}, map => {
+  runWithStorage({}, map => {
     const first = new Opening(1_000_000);
     assert.equal(first.stuck, false);
     first.finish();
@@ -106,6 +106,6 @@ test('開いている途中で固まったことが、次に開いたときに�
     next.finish();
     assert.equal(new Opening(1_062_000).stuck, false);
   });
-  withStorage({ 'ferrode.opening': 'broken' }, () => assert.equal(new Opening().stuck, true));
+  runWithStorage({ 'ferrode.opening': 'broken' }, () => assert.equal(new Opening().stuck, true));
   assert.equal(new Opening().stuck, false); // 保存できない環境
 });

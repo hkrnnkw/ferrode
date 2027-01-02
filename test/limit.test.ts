@@ -10,7 +10,8 @@ import { LETTERS } from '../src/lang/parser.ts';
 import { render } from '../src/runtime/render.ts';
 
 const listErrors = (src: string) => analyze(src).errors.map(e => e.message);
-const makeLines = (n: number, line: (i: number) => string) => Array.from({ length: n }, (_, i) => line(i)).join('\n');
+const makeLines = (n: number, makeLine: (i: number) => string) =>
+  Array.from({ length: n }, (_, i) => makeLine(i)).join('\n');
 
 test('1 小節に鳴らせるのは 4096 音まで', () => {
   assert.equal(MOST, 4096);

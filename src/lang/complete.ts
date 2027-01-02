@@ -111,7 +111,7 @@ export function complete(a: Analysis, pos: number, say: Say = x => x): Choices |
 
 const makeWordItems = (kind: string, table: Record<string, Entry>): Item[] =>
   Object.entries(table).map(([label, [, text]]) => ({ label, kind, text }));
-const withSpace = (it: Item, rest: string): Item => (/^[ \t]/.test(rest) ? it : { ...it, insert: `${it.label} ¦` });
+const appendSpace = (it: Item, rest: string): Item => (/^[ \t]/.test(rest) ? it : { ...it, insert: `${it.label} ¦` });
 
 function findCandidates(a: Analysis, st: Place, from: number, rest: string): Found {
   const { src } = a;
@@ -127,7 +127,7 @@ function findCandidates(a: Analysis, st: Place, from: number, rest: string): Fou
       items: [
         ...(a.file ? [] : makeWordItems('setting', SETTING_WORDS)),
         ...makeWordItems('statement', KEYWORDS).filter(it => !a.file || isKind(it.label) || it.label === 'import'),
-      ].map(it => withSpace(it, rest)),
+      ].map(it => appendSpace(it, rest)),
     };
   }
   if (isTrack(st)) {
@@ -238,7 +238,7 @@ function findTrackCandidates(
           : it.label === 'chop'
             ? { ...it, insert: 'chop 8 ¦' }
             : STAGES[it.label].length
-              ? withSpace(it, rest)
+              ? appendSpace(it, rest)
               : it,
       );
     const fx = top ? [...listDefs('fx', 'effect'), ...collectWaiting(a, ['fx'])] : [];
@@ -249,7 +249,7 @@ function findTrackCandidates(
     const params = [
       ...own.map(label => ({ label, kind: 'argument', text: getEntry(ARG_WORDS, label) ?? '' })),
       ...makeWordItems('parameter', PARAM_WORDS),
-    ].map(it => withSpace(it, rest));
+    ].map(it => appendSpace(it, rest));
     const sounds = [...listDefs('synth', 'sound'), ...collectWaiting(a, ['synth'])];
     // 音色を選んだ後や ( ) の中では、次に欲しいのはたいてい音色以外
     return {

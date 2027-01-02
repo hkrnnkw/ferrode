@@ -39,11 +39,11 @@ export function tidy(typed: string, folder = ''): string | null {
     .join('/');
   return /^[\p{L}\p{N}_-]+(\/[\p{L}\p{N}_-]+)*$/u.test(path) ? path : null;
 }
-/** name(1)、name(2)…のうち、taken でない最初のもの */
-function findFirstFree(name: (i: number) => string, taken: (path: string) => boolean): string {
+/** makeName(1)、makeName(2)…のうち、isTaken でない最初のもの */
+function findFirstFree(makeName: (i: number) => string, isTaken: (path: string) => boolean): string {
   for (let i = 1; ; i++) {
-    const path = name(i);
-    if (!taken(path)) return path;
+    const path = makeName(i);
+    if (!isTaken(path)) return path;
   }
 }
 /** まだ使われていない場所。埋まっていれば -2、-3 を付ける */

@@ -38,7 +38,7 @@ export class Work {
   private wants: string[] = [];
   /** 前に remark で見た、反映待ちのファイル */
   private marked = '';
-  /** program() は、書き損じた行の代わりに使う、いまの Program */
+  /** getProgram() は、書き損じた行の代わりに使う、いまの Program */
   constructor(editor: Editor, getProgram: () => Program) {
     this.editor = editor;
     this.getProgram = getProgram;

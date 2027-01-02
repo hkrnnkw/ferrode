@@ -70,11 +70,11 @@ interface Back {
   soft: OffscreenCanvas;
 }
 /** 奥の題字。にじませるのは重いので、条件が同じなら前に描いたもの(was)を使う。画面の上下の境を引いている間は、いつも同じになる */
-function drawBackdrop(was: Back | null, w: number, h: number, d: number, c: (k: string) => string): Back {
+function drawBackdrop(was: Back | null, w: number, h: number, d: number, getColor: (k: string) => string): Back {
   const wide = Math.min(1100, (w > 860 ? $('#pos').getBoundingClientRect().right : w) - 24); // 隣のボタンは不透明なので、広い画面ではその下に隠れない幅にする
   const ref = $('#ref').getBoundingClientRect();
   const big = ref.width ? [ref.left - ref.width * 0.2, ref.top + 60, ref.width * 3.4] : null; // 早見表の奥は、題字の大写し
-  const key = [w, h, d, c('field'), c('hot'), c('deep'), wide, big].join();
+  const key = [w, h, d, getColor('field'), getColor('hot'), getColor('deep'), wide, big].join();
   if (was?.key === key) return was;
   const sharp = new OffscreenCanvas(w * d, h * d);
   const b = getBrush(sharp);
@@ -89,10 +89,10 @@ function drawBackdrop(was: Back | null, w: number, h: number, d: number, c: (k: 
     b.restore();
   };
   b.scale(d, d);
-  b.fillStyle = c('field');
+  b.fillStyle = getColor('field');
   b.fillRect(0, 0, w, h);
-  drawLetters(w < 560 ? 14 : 20, -0.04 * wide, wide, c('hot')); // 上の段は低い。字の頭を切って、胴を見せる
-  if (big) drawLetters(big[0], big[1], big[2], c('deep'));
+  drawLetters(w < 560 ? 14 : 20, -0.04 * wide, wide, getColor('hot')); // 上の段は低い。字の頭を切って、胴を見せる
+  if (big) drawLetters(big[0], big[1], big[2], getColor('deep'));
   return { key, sharp, soft: melt(sharp, BLUR * d * Math.max(0.5, wide / 880)) };
 }
 /** was は、前に描いた奥の像 */

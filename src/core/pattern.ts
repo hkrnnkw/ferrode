@@ -495,11 +495,11 @@ export const applyStructure = <B, T, U>(beat: Pattern<B>, p: Pattern<T>, merge: 
   );
 
 /** m が真の間だけ通す */
-export const applyMask = <M, T>(m: Pattern<M>, p: Pattern<T>, truthy: (v: M) => boolean): Pattern<T> =>
-  p.filter(ev => m.queryAt(ev.w ? ev.w.b : ev.b).some(x => truthy(x.v)));
+export const applyMask = <M, T>(m: Pattern<M>, p: Pattern<T>, isTruthy: (v: M) => boolean): Pattern<T> =>
+  p.filter(ev => m.queryAt(ev.w ? ev.w.b : ev.b).some(x => isTruthy(x.v)));
 
 /** 同時に鳴る音を順番に鳴らす。rate = 1 小節あたりの音数(0 なら和音を等分) */
-export function arpeggiate<T>(mode: string, rate: number, p: Pattern<T>, pitch: (v: T) => number): Pattern<T> {
+export function arpeggiate<T>(mode: string, rate: number, p: Pattern<T>, getPitch: (v: T) => number): Pattern<T> {
   return new Pattern((b, e) => {
     const groups = new Map<string, { evs: Ev<T>[]; w: Span; b: Fraction; e: Fraction }>();
     for (const ev of p.query(b, e)) {
@@ -516,7 +516,7 @@ export function arpeggiate<T>(mode: string, rate: number, p: Pattern<T>, pitch: 
       b: fb,
       e: fe,
     } of groups.values()) {
-      evs.sort((x, y) => pitch(x.v) - pitch(y.v));
+      evs.sort((x, y) => getPitch(x.v) - getPitch(y.v));
       const order =
         mode === 'down' ? evs.toReversed() : mode === 'updown' ? [...evs, ...evs.slice(1, -1).reverse()] : evs;
       const d = rate > 0 ? ONE.div(F(rate)) : t.sub(s).div(F(order.length));

@@ -834,7 +834,7 @@ export class Magnet implements Frame {
       if (v) b.dataset.n = String(v);
       else delete b.dataset.n;
     }
-    if (this.moved) this.hooks.say(this.tellStory(top));
+    if (this.moved) this.hooks.say(this.describePull(top));
     this.hooks.onChange();
   }
   /** 下書きか、そのボタンに焦点があるか */
@@ -853,7 +853,7 @@ export class Magnet implements Frame {
     return `The line of ${this.name} has an error. Fix it and apply to pull it again`;
   }
   /** いまの寄せ方を伝える言葉。top は、いちばん近い案への近さ */
-  private tellStory(top: number): string {
+  private describePull(top: number): string {
     if (this.pull.unread) return this.unreadable;
     const quiet = this.hooks.findSilentScene(this.name);
     if (quiet !== null)

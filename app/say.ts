@@ -96,8 +96,8 @@ const dressAll = (root: Node) => {
   for (const el of root.querySelectorAll<HTMLElement>(DRESSED)) dress(el);
 };
 
-/** 言語を選ぶボタンを box に入れる。change は切り替えた後に呼ぶ */
-export function buildLang(box: HTMLElement, change: () => void): void {
+/** 言語を選ぶボタンを box に入れる。onChange は切り替えた後に呼ぶ */
+export function buildLang(box: HTMLElement, onChange: () => void): void {
   const show = () => {
     document.documentElement.lang = getLang();
     for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === getLang()));
@@ -113,7 +113,7 @@ export function buildLang(box: HTMLElement, change: () => void): void {
       speak(value);
       remember(KEY, value);
       show();
-      change();
+      onChange();
     };
     box.append(b);
   }

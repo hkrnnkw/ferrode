@@ -18,10 +18,10 @@ interface Hooks {
   onFull: OnFull;
 }
 
-/** progress(0〜1) は、画面に譲るたびに呼ばれる */
-async function renderWav(program: Program, bars: number, { onBroken, onFull }: Hooks, progress: (k: number) => void) {
+/** onProgress(0〜1) は、画面に譲るたびに呼ばれる */
+async function renderWav(program: Program, bars: number, { onBroken, onFull }: Hooks, onProgress: (k: number) => void) {
   const steps = renderSteps(program, { bars, sampleRate: RATE, onBroken, onFull });
-  return encodeWav(await runPaced(steps, SLICE, progress), RATE);
+  return encodeWav(await runPaced(steps, SLICE, onProgress), RATE);
 }
 
 function saveHere(name: string, data: Blob): void {

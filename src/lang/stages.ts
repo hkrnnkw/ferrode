@@ -21,7 +21,7 @@ export const deriveSeed = (s: string): number => parseInt(digest(s), 36) % 10000
 const getPitch = (c: Tone) => (c.note ?? 60) + (c.deg ?? 0) * 2 + (c.semi ?? 0) + 12 * (c.oct ?? 0);
 
 /** 音の始まりで引数を調べて f を適用する。引数が和音なら音も和音になる */
-const withValue = (p: Notes, arg: Values, f: (c: Tone, v: number) => Tone): Notes =>
+const applyValue = (p: Notes, arg: Values, f: (c: Tone, v: number) => Tone): Notes =>
   new P.Pattern(
     (b, e) =>
       p.query(b, e).flatMap(ev => {
@@ -32,7 +32,7 @@ const withValue = (p: Notes, arg: Values, f: (c: Tone, v: number) => Tone): Note
   );
 
 /** 音の長さにわたる引数の動きを、鳴らす直前に調べるよう覚えておく */
-const withParam = (p: Notes, name: string, arg: Values): Notes =>
+const attachParam = (p: Notes, name: string, arg: Values): Notes =>
   p.map((c, ev) => (ev.w ? { ...c, p: { ...c.p, [name]: { arg, b: ev.w.b, e: ev.w.e } } } : c));
 
 /** 音を切り取ったら、引数の動きも同じ所だけを読む */
@@ -90,7 +90,7 @@ function setParam(src: Notes, { name, args, named, from, nameTo }: Stage, cx: Tr
     throw new LangError(`${name} is a parameter, so write just the value: ${name} 0.5`, named[0].from, named[0].to);
   const value = args[0] as Seq | Stack | undefined;
   if (!value?.items.length) throw new LangError(`${name} needs a value, for example ${name} 0.5`, from, nameTo);
-  return withParam(src, name, build(value, 'num', cx));
+  return attachParam(src, name, build(value, 'num', cx));
 }
 
 /** 「| pluck decay=0.2」のように、音色を選ぶ */
@@ -107,7 +107,7 @@ function useSynth(src: Notes, def: Def, { name, args, named }: Stage, cx: TrackC
           a.from,
           a.to,
         );
-      return withParam(p, a.name, build(a.node, 'num', cx));
+      return attachParam(p, a.name, build(a.node, 'num', cx));
     },
     src.map((c): Tone => ({ ...c, sound: name })),
   );
@@ -180,7 +180,7 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
     }
     case 'jux': {
       const makePan = (v: number) => P.makePure(v);
-      return P.stack([withParam(src, 'pan', makePan(-0.7)), withParam(applyChain(0), 'pan', makePan(0.7))]);
+      return P.stack([attachParam(src, 'pan', makePan(-0.7)), attachParam(applyChain(0), 'pan', makePan(0.7))]);
     }
     case 'toward': {
       // 中の並びの乱数は、その行だけを書いたときと同じになるように、始めから数える
@@ -198,13 +198,13 @@ function transform(src: Notes, { name, args }: Stage, cx: TrackCx): Notes {
     case 'mask':
       return P.applyMask(build(getNode(0), 'beat', cx), src, v => v > 0);
     case 'add':
-      return withValue(src, build(getNode(0), 'num', cx), (c, v) =>
+      return applyValue(src, build(getNode(0), 'num', cx), (c, v) =>
         c.note != null ? { ...c, semi: (c.semi ?? 0) + v } : { ...c, deg: (c.deg ?? 0) + v },
       );
     case 'oct':
-      return withValue(src, build(getNode(0), 'num', cx), (c, v) => ({ ...c, oct: (c.oct ?? 0) + v }));
+      return applyValue(src, build(getNode(0), 'num', cx), (c, v) => ({ ...c, oct: (c.oct ?? 0) + v }));
     case 'semi':
-      return withValue(src, build(getNode(0), 'num', cx), (c, v) => ({ ...c, semi: (c.semi ?? 0) + v }));
+      return applyValue(src, build(getNode(0), 'num', cx), (c, v) => ({ ...c, semi: (c.semi ?? 0) + v }));
     case 'scale': {
       const s = parseScale(args[0] as Word, args[1] as Word | undefined);
       return src.map(c => ({ ...c, scale: s }));
