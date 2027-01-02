@@ -31,14 +31,14 @@ export const TILT = defineSynth(
 );
 
 /** 時刻 t に、tilt が明るい側へ寄せる量 */
-export const tiltAt = (route: Route, t: Fraction): number =>
+export const sumTiltAt = (route: Route, t: Fraction): number =>
   route.fx.reduce((a, { def, params: { amount } }) => {
     if (def !== TILT) return a;
-    return a + (typeof amount === 'number' ? amount : (amount.at(t)[0]?.v ?? 0));
+    return a + (typeof amount === 'number' ? amount : (amount.queryAt(t)[0]?.v ?? 0));
   }, 0);
 
 /** トラック全体にかかる値。動かないなら数、動くならパターン */
-function control(node: Node, cx: BuildCx): Amount {
+function buildControl(node: Node, cx: BuildCx): Amount {
   const only = node.k === 'seq' && node.items.length === 1 ? node.items[0].node : node;
   return only.k === 'num' ? only.v : build(node, 'num', cx);
 }
@@ -57,10 +57,10 @@ function useFx(st: Stage, def: Def | Broken, cx: TrackCx): Fx {
         a.from,
         a.to,
       );
-    params[a.name] = control(a.node, cx);
+    params[a.name] = buildControl(a.node, cx);
   }
   const n = cx.route.fx.filter(f => f.def.name === name).length;
-  return { key: `${name}#${n}`, def, mix: blend?.items.length ? control(blend, cx) : 1, params };
+  return { key: `${name}#${n}`, def, mix: blend?.items.length ? buildControl(blend, cx) : 1, params };
 }
 
 /** fx・send・to・level・duck。音の並びではなく、トラックの通り道を変える。当てはまらなければ false */
@@ -71,13 +71,13 @@ export function applyRoute(st: Stage, cx: TrackCx, top: boolean): boolean {
   const fx = !Object.hasOwn(STAGES, name) && !cx.params.has(name) ? cx.fx.get(name) : undefined;
   if (!fx && !ROUTES.includes(name)) return false;
   if (!top) throw new LangError(`${name} only works directly on a track`, st.from, st.to);
-  const target = (a: Word) => {
+  const getTarget = (a: Word) => {
     if (!cx.trackNames.has(a.v))
       throw new LangError(`No track named "${a.v}"${suggest(a.v, cx.trackNames)}`, a.from, a.to);
     return a.v;
   };
-  const bus = (a: Word) => {
-    if (!cx.buses.has(target(a)))
+  const getBus = (a: Word) => {
+    if (!cx.buses.has(getTarget(a)))
       throw new LangError(`"${a.v}" is not a bus. Make one with ${a.v}: in | …`, a.from, a.to);
     if (a.v === cx.name) throw new LangError('A track cannot send to itself', a.from, a.to);
     return a.v;
@@ -88,16 +88,16 @@ export function applyRoute(st: Stage, cx: TrackCx, top: boolean): boolean {
       key: `tilt#${route.fx.filter(f => f.def === TILT).length}`,
       def: TILT,
       mix: 1,
-      params: { amount: control(args[0], cx) },
+      params: { amount: buildControl(args[0], cx) },
     });
   else if (name === 'send') {
     const at = args[0] as Word;
-    const to = bus(at);
+    const to = getBus(at);
     const amount = args[1] as Seq | Stack | undefined;
     if (route.sends.some(s => s.to === to)) throw new LangError(`Already sending to ${to}`, st.from, st.to);
-    route.sends.push({ to, amount: amount?.items.length ? control(amount, cx) : 1, at });
-  } else if (name === 'to') route.to = { to: bus(args[0] as Word), at: args[0] as Word };
-  else if (name === 'level') route.level = control(args[0], cx);
+    route.sends.push({ to, amount: amount?.items.length ? buildControl(amount, cx) : 1, at });
+  } else if (name === 'to') route.to = { to: getBus(args[0] as Word), at: args[0] as Word };
+  else if (name === 'level') route.level = buildControl(args[0], cx);
   else {
     const by = args[0] as Word;
     const [depth = 0.8, time = 0.3] = args.slice(1).map(a => {
@@ -105,7 +105,7 @@ export function applyRoute(st: Stage, cx: TrackCx, top: boolean): boolean {
         throw new LangError('The depth and time of duck must be numbers', a.from ?? st.from, a.to ?? st.to);
       return a.v;
     });
-    if (cx.buses.has(target(by))) throw new LangError('duck needs a track that plays sound', by.from, by.to);
+    if (cx.buses.has(getTarget(by))) throw new LangError('duck needs a track that plays sound', by.from, by.to);
     route.duck = {
       by: by.v,
       depth: Math.min(1, Math.max(0, depth)),
@@ -121,7 +121,7 @@ export function sortRoutes(pg: Program): void {
   const order: string[] = [];
   const errors: LangError[] = [];
   /** t の送りを順に返す。drop は、その送りを外す */
-  const linksOf = function* (t: Track): Generator<{ link: Link; drop: () => void }> {
+  const listLinks = function* (t: Track): Generator<{ link: Link; drop: () => void }> {
     const { to } = t.route;
     if (to)
       yield {
@@ -139,12 +139,12 @@ export function sortRoutes(pg: Program): void {
       };
   };
   // バスは何千本でもつなげられるので、再帰ではなく、たどっている途中のものを path に積む
-  const path: { name: string; links: ReturnType<typeof linksOf> }[] = [];
+  const path: { name: string; links: ReturnType<typeof listLinks> }[] = [];
   const depth = new Map<string, number>(); // path の中の位置
   const enter = (t: Track) => {
     if (done.has(t.name)) return;
     depth.set(t.name, path.length);
-    path.push({ name: t.name, links: linksOf(t) });
+    path.push({ name: t.name, links: listLinks(t) });
   };
   for (const t of pg.tracks.values()) {
     enter(t);

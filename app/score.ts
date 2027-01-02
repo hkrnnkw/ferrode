@@ -4,7 +4,7 @@ import type { Loop } from '../src/runtime/transport.ts';
 import { F } from '../src/core/fraction.ts';
 import type { Program, Track } from '../src/lang/program.ts';
 import type { Chop } from './chop.ts';
-import { closest } from './dom.ts';
+import { findClosest } from './dom.ts';
 import { ICONS } from './icons.ts';
 import type { Wave } from './player.ts';
 import { tr } from './say.ts';
@@ -77,7 +77,7 @@ interface Face {
   expanded?: boolean;
 }
 /** ボタンを 1 つ作る。label は、文字のないボタンの読み上げ */
-function button(act: Act, { icon = '', text = '', title, label, ...aria }: Face): HTMLButtonElement {
+function makeButton(act: Act, { icon = '', text = '', title, label, ...aria }: Face): HTMLButtonElement {
   const b = document.createElement('button');
   b.className = b.dataset.act = act;
   b.innerHTML = icon;
@@ -89,19 +89,19 @@ function button(act: Act, { icon = '', text = '', title, label, ...aria }: Face)
 }
 
 /** 左の列の、トラック 1 つ分。chop で開いているトラックには、刻みの道具も並べる */
-function trackRow(t: Track, chop: Chop): HTMLElement {
+function buildTrackRow(t: Track, chop: Chop): HTMLElement {
   const li = document.createElement('li');
   li.dataset.name = t.name;
   li.className = [t.mute && 'off', t.solo && 'solo', t.stale && 'stale', t.bus && 'bus'].filter(Boolean).join(' ');
-  li.append(button('mute', { text: t.name, title: t.mute ? 'Unmute' : 'Mute', pressed: t.mute }));
+  li.append(makeButton('mute', { text: t.name, title: t.mute ? 'Unmute' : 'Mute', pressed: t.mute }));
   if (t.bus) return li; // バスは音を鳴らさないので、独奏も切り分けもできず、メニューも出さない
   const open = t.name === chop.name;
-  const more = button('more', { icon: ICONS.more, title: 'Menu', label: `Menu of ${t.name}`, expanded: false });
+  const more = makeButton('more', { icon: ICONS.more, title: 'Menu', label: `Menu of ${t.name}`, expanded: false });
   more.setAttribute('popovertarget', 'deeds'); // 押したときに、外を押したとみなされて先に閉じるのを防ぐ。開け閉めは lane.ts
   more.setAttribute('aria-haspopup', 'menu');
   li.append(
-    button('solo', { icon: ICONS.solo, title: 'Solo', label: `Solo ${t.name}`, pressed: t.solo }),
-    button('magnet', {
+    makeButton('solo', { icon: ICONS.solo, title: 'Solo', label: `Solo ${t.name}`, pressed: t.solo }),
+    makeButton('magnet', {
       icon: ICONS.magnet,
       title: 'Pull the disc to change the sound',
       label: `Pull the sound of ${t.name}`,
@@ -109,40 +109,40 @@ function trackRow(t: Track, chop: Chop): HTMLElement {
     more,
   );
   if (open) {
-    li.append(chopTools(chop));
+    li.append(buildChopTools(chop));
     li.classList.add('open');
   }
   return li;
 }
 /** 試聴している新しいパート。まだコードにないので、消音も独奏もできない */
-function trialRow(t: Track): HTMLElement {
+function buildTrialRow(t: Track): HTMLElement {
   const li = document.createElement('li');
   li.className = 'trial';
   li.textContent = t.name;
   return li;
 }
 /** 刻みの幅と、断片を元に戻すボタン */
-function chopTools({ grids, grid, edited }: Chop): HTMLElement {
+function buildChopTools({ grids, grid, edited }: Chop): HTMLElement {
   const tools = document.createElement('div');
   tools.className = 'tools';
   for (const n of grids) {
-    const b = button('grid', { text: String(n), title: `Cut the bar into ${n}`, pressed: n === grid });
+    const b = makeButton('grid', { text: String(n), title: `Cut the bar into ${n}`, pressed: n === grid });
     b.value = String(n);
     tools.append(b);
   }
-  const clear = button('clear', { icon: ICONS.reset, title: 'Put every slice back', label: 'Reset the slices' });
+  const clear = makeButton('clear', { icon: ICONS.reset, title: 'Put every slice back', label: 'Reset the slices' });
   clear.disabled = !edited;
   tools.append(clear);
   return tools;
 }
 /** 左の列のいちばん下。新しいパートと、全体の消音 */
-function outRow(quiet: boolean, adding: boolean): HTMLElement {
+function buildOutRow(quiet: boolean, adding: boolean): HTMLElement {
   const li = document.createElement('li');
   li.className = 'out';
   li.style.height = `${OUT}px`;
   li.append(
-    button('part', { icon: ICONS.plus, text: 'Track', title: 'A new track from the AI', expanded: adding }),
-    button('hush', {
+    makeButton('part', { icon: ICONS.plus, text: 'Track', title: 'A new track from the AI', expanded: adding }),
+    makeButton('hush', {
       icon: quiet ? ICONS.silent : ICONS.output,
       title: quiet ? 'Turn the sound back on' : 'Turn all sound off',
       label: 'Mute all',
@@ -193,20 +193,20 @@ export class Score {
     this.canvas = canvas;
     this.list = list;
     this.g = g;
-    canvas.addEventListener('contextrestored', () => this.stale());
-    document.fonts?.addEventListener('loadingdone', () => this.stale());
+    canvas.addEventListener('contextrestored', () => this.markStale());
+    document.fonts?.addEventListener('loadingdone', () => this.markStale());
     list.addEventListener('click', e => {
-      const b = closest<HTMLButtonElement>(e, 'button');
+      const b = findClosest<HTMLButtonElement>(e, 'button');
       if (b) press(b.closest('li')?.dataset.name, b.dataset.act as Act, b.value);
     });
-    this.ink();
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.ink());
-    new MutationObserver(() => this.ink()).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+    this.updateInk();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.updateInk());
+    new MutationObserver(() => this.updateInk()).observe(document.documentElement, { attributeFilter: ['data-theme'] });
     new ResizeObserver(() => this.fit()).observe(canvas.parentElement ?? canvas);
   }
 
   /** 色は style/color.css の役割から取る */
-  private ink(): void {
+  private updateInk(): void {
     const css = getComputedStyle(document.documentElement);
     this.c = Object.fromEntries(
       ['lit', 'plate', 'field', 'band', 'ink', 'on-ink', 'on-hot', 'soft', 'line', 'hair', 'hot', 'trail'].map(k => [
@@ -214,15 +214,15 @@ export class Score {
         css.getPropertyValue(`--${k}`).trim(),
       ]),
     );
-    this.stale();
+    this.markStale();
   }
-  private stale(): void {
+  private markStale(): void {
     this.drawn = '';
   }
 
   clear(): void {
     this.trace = null;
-    this.stale();
+    this.markStale();
   }
 
   /** 再生位置が前回から進んだ分だけ、波形を書き足す。描いた所は、次に同じ升へ来るまで動かない */
@@ -251,20 +251,20 @@ export class Score {
   }
 
   /** from 列から to 列までの波形を塗る */
-  private wave(t: Trace, from: number, to: number, left: number, step: number, mid: number, color: string): void {
+  private drawWave(t: Trace, from: number, to: number, left: number, step: number, mid: number, color: string): void {
     const { g } = this;
     const amp = OUT / 2 - 4;
-    const y = (v: number) => mid - Math.sign(v) * Math.min(1, Math.abs(v)) ** 0.75 * amp; // 小さい音も見えるように少し持ち上げる
+    const toY = (v: number) => mid - Math.sign(v) * Math.min(1, Math.abs(v)) ** 0.75 * amp; // 小さい音も見えるように少し持ち上げる
     g.fillStyle = color;
     for (let i = from; i < to; i++)
       if (!Number.isNaN(t.hi[i])) {
-        const top = y(t.hi[i]);
-        g.fillRect(left + (i - from) * step, top, step, Math.max(1, y(t.lo[i]) - top));
+        const top = toY(t.hi[i]);
+        g.fillRect(left + (i - from) * step, top, step, Math.max(1, toY(t.lo[i]) - top));
       }
   }
 
   /** トラック i の上端 */
-  private top(i: number): number {
+  private getTop(i: number): number {
     return RULER + i * this.lane + (this.open >= 0 && i > this.open ? STRIP : 0);
   }
 
@@ -272,7 +272,7 @@ export class Score {
   fit(): void {
     const around = this.canvas.parentElement ?? this.canvas;
     if (!around.clientHeight) return; // 磁石を出していて、見えていない
-    const h = Math.max(around.clientHeight, this.top(Math.max(1, this.count)) + OUT);
+    const h = Math.max(around.clientHeight, this.getTop(Math.max(1, this.count)) + OUT);
     this.canvas.style.height = `${h}px`; // 前の高さのまま幅を測ると、はみ出してスクロールバーの分だけ狭くなる
     const w = around.clientWidth - this.list.offsetWidth;
     const d = devicePixelRatio || 1;
@@ -282,7 +282,7 @@ export class Score {
     this.canvas.height = h * d;
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
-    this.stale();
+    this.markStale();
   }
 
   /** was は、試聴している間の、元の曲とトラック。adding は、新しいパートの帯を開いているか */
@@ -291,7 +291,7 @@ export class Score {
     chop: Chop,
     { quiet = false, adding = false, was = null }: { quiet?: boolean; adding?: boolean; was?: Score['was'] } = {},
   ): void {
-    this.stale();
+    this.markStale();
     this.was = was;
     const tracks = [...program.tracks.values()];
     this.count = tracks.length;
@@ -301,9 +301,12 @@ export class Score {
     around.style.setProperty('--lane', `${this.lane}px`);
     around.style.setProperty('--strip', `${STRIP}px`);
     this.list.style.paddingTop = `${RULER}px`;
-    const trial = (t: Track) => t.name === was?.name && !was.program.tracks.has(t.name);
+    const isTrial = (t: Track) => t.name === was?.name && !was.program.tracks.has(t.name);
     const had = !!this.list.querySelector('.trial');
-    this.relist([...tracks.map(t => (trial(t) ? trialRow(t) : trackRow(t, chop))), outRow(quiet, adding)]);
+    this.relist([
+      ...tracks.map(t => (isTrial(t) ? buildTrialRow(t) : buildTrackRow(t, chop))),
+      buildOutRow(quiet, adding),
+    ]);
     // バスは音を鳴らさないので、譜面の代わりにどこから受け取っているかを示す
     this.buses = tracks
       .flatMap((t, i): [number, Track][] => (t.bus ? [[i, t]] : []))
@@ -318,7 +321,7 @@ export class Score {
         ];
       });
     this.index = new Map(tracks.map((t, i) => [t.name, i]));
-    chop.box.style.top = `${this.top(this.open) + this.lane}px`;
+    chop.box.style.top = `${this.getTop(this.open) + this.lane}px`;
     this.fit();
     if (!had) this.list.querySelector('.trial')?.scrollIntoView({ block: 'nearest' });
   }
@@ -327,15 +330,15 @@ export class Score {
   private relist(rows: HTMLElement[]): void {
     const was = [...this.list.querySelectorAll('button')].find(b => b === document.activeElement);
     const ring = !!was?.matches(':focus-visible');
-    const key = (b: HTMLButtonElement) => [b.closest('li')?.dataset.name, b.dataset.act, b.value].join('/');
+    const getKey = (b: HTMLButtonElement) => [b.closest('li')?.dataset.name, b.dataset.act, b.value].join('/');
     this.list.replaceChildren(...rows);
     if (!was) return;
-    const same = [...this.list.querySelectorAll('button')].find(b => key(b) === key(was));
+    const same = [...this.list.querySelectorAll('button')].find(b => getKey(b) === getKey(was));
     same?.focus({ preventScroll: true, focusVisible: ring });
   }
 
   /** program の、もう調べた小節 */
-  private barsOf(program: Program): Map<number, Mark[]> {
+  private getBars(program: Program): Map<number, Mark[]> {
     const known = this.cache.get(program);
     if (known) return known;
     const made = new Map<number, Mark[]>();
@@ -343,12 +346,12 @@ export class Score {
     if (this.cache.size > 4) dropOldest(this.cache);
     return made;
   }
-  private bar(program: Program, c: number): Mark[] {
-    const bars = this.barsOf(program);
+  private getBar(program: Program, c: number): Mark[] {
+    const bars = this.getBars(program);
     const known = bars.get(c);
     if (known) return known;
     if (bars.size > 24) dropOldest(bars);
-    const evs = c < 0 ? [] : program.events(F(c), F(c + 1), { all: true, curves: false });
+    const evs = c < 0 ? [] : program.listEvents(F(c), F(c + 1), { all: true, curves: false });
     const marks = evs.map(e => ({
       t: e.cycle.valueOf(),
       d: e.dur,
@@ -363,18 +366,18 @@ export class Score {
   }
 
   /** 横位置(画面の座標)にある小節 */
-  barAt(x: number): number {
+  getBarAt(x: number): number {
     const r = this.canvas.getBoundingClientRect();
     const n = this.shown.length;
     return this.shown[Math.max(0, Math.min(n - 1, Math.floor(((x - r.left) / r.width) * n)))] ?? 0;
   }
 
-  /** programAt(小節) がその小節で鳴る Program を返す。sound は鳴っている音の波形を答える関数(止まっていれば null)。
+  /** getProgramAt(小節) がその小節で鳴る Program を返す。sound は鳴っている音の波形を答える関数(止まっていれば null)。
       loop は繰り返している小節 [始め, 終わり)、mark は譜面に示す範囲 */
   draw(
     now: number,
     sound: Wave | null,
-    programAt: (bar: number) => Program,
+    getProgramAt: (bar: number) => Program,
     loop: Loop | null = null,
     mark = loop,
   ): void {
@@ -396,34 +399,34 @@ export class Score {
     g.clearRect(0, 0, w, h);
     g.textBaseline = 'middle';
     // 小節の升は、繰り返しても動かさない。繰り返しの先に出る升には、次の回に鳴る小節を入れる
-    const ahead = (c: number, s: number) => c + ((s - (c % slots) + slots) % slots);
+    const findAhead = (c: number, s: number) => c + ((s - (c % slots) + slots) % slots);
     const slotOf = (this.shown = Array.from({ length: slots }, (_, s) => {
-      const c = ahead(bar, s);
-      return loop && c >= loop[1] ? ahead(loop[0], s) : c;
+      const c = findAhead(bar, s);
+      return loop && c >= loop[1] ? findAhead(loop[0], s) : c;
     }));
 
-    const seen = this.look(slotOf, programAt, loop);
+    const seen = this.look(slotOf, getProgramAt, loop);
     const view: View = { now, sound, px, cols, mark, seen };
-    slotOf.forEach((c, s) => this.column(c, s, programAt(c), view));
+    slotOf.forEach((c, s) => this.drawColumn(c, s, getProgramAt(c), view));
 
     g.fillStyle = ink.line;
     for (let s = 1; s < slots; s++) g.fillRect(Math.round(s * px) - 1, 0, 3, h);
     g.fillRect(0, RULER - 1, w, 3);
     g.fillRect(0, foot - 1, w, 3);
 
-    this.sources();
+    this.drawSources();
     g.fillStyle = ink.hot;
     g.fillRect(Math.round(((bar % slots) + now - bar) * px * d) / d, RULER, 4, h);
-    if (this.open >= 0) this.strip(view);
+    if (this.open >= 0) this.drawStrip(view);
     this.drawn = key;
   }
 
   /** 見えている小節の音を集める */
-  private look(shown: number[], programAt: (bar: number) => Program, loop: Loop | null): Seen {
+  private look(shown: number[], getProgramAt: (bar: number) => Program, loop: Loop | null): Seen {
     const bars = new Map(
       shown.map((c): [number, Mark[]] => {
         const evs = (loop?.[0] === c ? [c] : [c - 1, c])
-          .flatMap(k => this.bar(programAt(Math.max(0, k)), k))
+          .flatMap(k => this.getBar(getProgramAt(Math.max(0, k)), k))
           .filter(e => this.index.has(e.track) && e.t + e.d > c);
         return [c, evs];
       }),
@@ -442,17 +445,17 @@ export class Score {
   private compare(c: number, evs: Mark[], fresh: Set<Mark>): Mark[] {
     const { was } = this;
     if (!was) return [];
-    const id = (e: Mark) => `${(e.t % 1).toFixed(4)}/${e.midi}`;
-    const old = this.bar(was.program, c).filter(e => e.track === was.name);
-    const had = new Map(old.map(e => [id(e), e]));
+    const getId = (e: Mark) => `${(e.t % 1).toFixed(4)}/${e.midi}`;
+    const old = this.getBar(was.program, c).filter(e => e.track === was.name);
+    const had = new Map(old.map(e => [getId(e), e]));
     const mine = evs.filter(e => e.track === was.name && e.t >= c);
-    const has = new Set(mine.map(id));
-    for (const e of mine) if (had.get(id(e))?.drum !== e.drum) fresh.add(e);
-    return old.filter(e => !has.has(id(e))).map(e => ({ ...e, gone: true }));
+    const has = new Set(mine.map(getId));
+    for (const e of mine) if (had.get(getId(e))?.drum !== e.drum) fresh.add(e);
+    return old.filter(e => !has.has(getId(e))).map(e => ({ ...e, gone: true }));
   }
 
   /** 小節一つ。左から s 番目の升に描く */
-  private column(c: number, s: number, pg: Program, view: View): void {
+  private drawColumn(c: number, s: number, pg: Program, view: View): void {
     const { g, h, lane, c: ink } = this;
     const { now, px, mark, seen } = view;
     const bar = Math.floor(now);
@@ -463,20 +466,20 @@ export class Score {
     g.beginPath();
     g.rect(left, 0, px + 1, h);
     g.clip();
-    this.ruler(c, left, px, pg, c === bar, held);
+    this.drawRuler(c, left, px, pg, c === bar, held);
     g.fillStyle = ink.hair;
     for (let b = 1; b < pg.beats; b++) g.fillRect(Math.round(left + (b * px) / pg.beats), RULER, 1, h);
-    for (let i = 0; i <= this.count; i++) g.fillRect(left, this.top(i), px + 1, 1);
+    for (let i = 0; i <= this.count; i++) g.fillRect(left, this.getTop(i), px + 1, 1);
     for (const e of seen.bars.get(c) ?? []) {
-      const cell = { c, left, px, top: this.top(this.index.get(e.track) ?? 0), tall: lane, dim };
-      this.note(e, cell, view, { later: c < bar, fresh: seen.fresh.has(e) });
+      const cell = { c, left, px, top: this.getTop(this.index.get(e.track) ?? 0), tall: lane, dim };
+      this.drawNote(e, cell, view, { later: c < bar, fresh: seen.fresh.has(e) });
     }
     g.globalAlpha = dim;
-    this.output(s, left, c === bar, view);
+    this.drawOutput(s, left, c === bar, view);
     g.restore();
   }
   /** 小節番号と場面の名前。here はいまの小節、held は選んだ範囲の中 */
-  private ruler(c: number, left: number, px: number, pg: Program, here: boolean, held: boolean): void {
+  private drawRuler(c: number, left: number, px: number, pg: Program, here: boolean, held: boolean): void {
     const { g, h, c: ink } = this;
     if (here && ink.lit) {
       g.fillStyle = ink.lit;
@@ -494,7 +497,7 @@ export class Score {
     g.font = "900 19px Archivo, 'Arial Black', sans-serif";
     g.fontStretch = 'expanded';
     g.fillText(String(c + 1), left + 12, RULER / 2 + (here && held ? -3 : 1));
-    const scene = pg.sceneAt(F(c));
+    const scene = pg.getSceneAt(F(c));
     const n = g.measureText(String(c + 1)).width;
     g.fontStretch = 'normal';
     if (scene) {
@@ -503,7 +506,7 @@ export class Score {
     }
   }
   /** いちばん下の、出力の波形。いまの小節で鳴った所までを強い色にする */
-  private output(s: number, left: number, here: boolean, { now, sound, px, cols }: View): void {
+  private drawOutput(s: number, left: number, here: boolean, { now, sound, px, cols }: View): void {
     const { g, h, trace, c: ink } = this;
     const mid = Math.round(h - OUT + OUT / 2) + 0.5;
     const step = px / cols;
@@ -512,16 +515,16 @@ export class Score {
     if (trace?.cols !== cols) return;
     const from = s * cols;
     const to = here && sound ? from + Math.floor((now % 1) * cols) : from;
-    this.wave(trace, from, to, left, step, mid, ink.hot);
-    this.wave(trace, to, from + cols, left + (to - from) * step, step, mid, ink.soft);
+    this.drawWave(trace, from, to, left, step, mid, ink.hot);
+    this.drawWave(trace, to, from + cols, left + (to - from) * step, step, mid, ink.soft);
   }
   /** バスの行に、どこから受け取っているかと、かけている fx を書く */
-  private sources(): void {
+  private drawSources(): void {
     const { g, lane, c: ink } = this;
     g.font = `500 14px ${FONT}`;
     for (const [i, from, fx] of this.buses) {
       const text = fx ? `${from}   ${fx}` : from;
-      const y = this.top(i);
+      const y = this.getTop(i);
       g.fillStyle = ink.plate || ink.field;
       g.fillRect(6, y + 2, g.measureText(text).width + 12, lane - 3); // 罫線が文字に重ならないように
       g.fillStyle = ink.ink;
@@ -530,7 +533,7 @@ export class Score {
   }
 
   /** 音 1 つ。later はくり返しの次の回に鳴る音、fresh は案へ寄せて新しく入った音 */
-  private note(
+  private drawNote(
     e: Mark,
     { c, left, px, top, tall, dim }: Cell,
     { now, sound, seen }: View,
@@ -565,10 +568,10 @@ export class Score {
   }
 
   /** 開いた帯。いまの小節を、譜面の幅いっぱいに引き伸ばして見せる。断片の区切りと番号は、上に重なるボタンの側が描く */
-  private strip(view: View): void {
+  private drawStrip(view: View): void {
     const { now, sound, seen } = view;
     const { g, w, c: ink } = this;
-    const top = this.top(this.open) + this.lane;
+    const top = this.getTop(this.open) + this.lane;
     const bar = Math.floor(now);
     g.fillStyle = ink.field;
     g.fillRect(0, top, w, STRIP);
@@ -577,7 +580,7 @@ export class Score {
     g.rect(0, top, w, STRIP);
     g.clip();
     const cell = { c: bar, left: 0, px: w, top: top + 24, tall: STRIP - 28, dim: 1 };
-    for (const e of seen.bars.get(bar) ?? []) if (this.index.get(e.track) === this.open) this.note(e, cell, view);
+    for (const e of seen.bars.get(bar) ?? []) if (this.index.get(e.track) === this.open) this.drawNote(e, cell, view);
     g.restore();
     g.globalAlpha = 1;
     g.fillStyle = ink.line;

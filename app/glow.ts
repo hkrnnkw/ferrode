@@ -18,7 +18,7 @@ export class Glow {
     this.edits.set(program, edits);
   }
   /** main に入力された変更 */
-  typed(edits: Edit[]): void {
+  recordEdits(edits: Edit[]): void {
     for (const list of this.edits.values()) list.push(...edits);
   }
   /** もう鳴らない Program の分を捨てる */

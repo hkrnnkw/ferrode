@@ -7,10 +7,10 @@ import { $ } from './dom.ts';
 const head = $('head');
 
 /** 上の段が、元の所から下がっているか */
-export const adrift = (): boolean => head.classList.contains('adrift');
+export const isAdrift = (): boolean => head.classList.contains('adrift');
 
 /** 中身を見せてよい上の端。窓の上端か、下がっている段の下 */
-export const ceiling = (): number => (adrift() ? head.getBoundingClientRect().bottom : 0);
+export const measureCeiling = (): number => (isAdrift() ? head.getBoundingClientRect().bottom : 0);
 
 /** 窓のずれに、上の段を合わせ続ける */
 export function pinHead(): void {

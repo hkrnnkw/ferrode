@@ -5,7 +5,7 @@
 //   状態 … self・mem・delay の記憶は、呼び出した箇所ごとに別々に持つ
 //   再帰 … 禁止。記憶の大きさが、音を鳴らす前に決まらなくなるため
 
-import { counter } from '../core/counter.ts';
+import { makeCounter } from '../core/counter.ts';
 import { parts } from '../core/meter.ts';
 import { type Part, isPart, PART_NAMES, PARTS } from '../dsp/parts.ts';
 import type { Body, Expr } from '../dsp/protocol.ts';
@@ -40,10 +40,10 @@ const DEEP = 100; // fn が fn を呼ぶ段数
 
 /** いま見えている名前。own はそのうち、自分で付けた名前 */
 type Scope = Set<string> & { own: Set<string> };
-const scopeOf = (names: Iterable<string>, own: Iterable<string>): Scope =>
+const makeScope = (names: Iterable<string>, own: Iterable<string>): Scope =>
   Object.assign(new Set(names), { own: new Set(own) });
 
-const ambient = (scope: Scope, name: string) => !scope.own.has(name);
+const isAmbient = (scope: Scope, name: string) => !scope.own.has(name);
 
 export const defineFn = (st: DefSt, home: Fns): FnDef => ({ name: st.name, params: st.params, raw: st.body, home });
 
@@ -60,9 +60,9 @@ export function resolveBody(
   st: Pick<DefSt, 'type' | 'name' | 'nameFrom' | 'nameTo' | 'params' | 'body'>,
   table: Fns,
 ): Body {
-  const nodes = counter(1);
+  const countNode = makeCounter(1);
   const tick = (from: number, to: number) => {
-    if (nodes() > MAX_NODES)
+    if (countNode() > MAX_NODES)
       throw new LangError(
         `The expression is too large (over ${MAX_NODES} parts once functions are expanded)`,
         from,
@@ -72,7 +72,7 @@ export function resolveBody(
     parts.spend();
   };
 
-  const body = (raw: RawExpr, params: Param[], stack: FnDef[], fns: Fns): Body => {
+  const expandBody = (raw: RawExpr, params: Param[], stack: FnDef[], fns: Fns): Body => {
     const check = (name: string, from: number, to: number) => {
       if (name === 'self')
         throw new LangError('"self" means the result one sample ago, so it cannot be used as a name', from, to);
@@ -84,7 +84,7 @@ export function resolveBody(
         case 'num':
           return e;
         case 'let': {
-          const inner = scopeOf(scope, scope.own);
+          const inner = makeScope(scope, scope.own);
           const binds: { name: string; expr: Expr }[] = [];
           for (const b of e.binds) {
             check(b.name, b.from, b.to);
@@ -96,7 +96,7 @@ export function resolveBody(
         }
         case 'name':
           if (e.v === 'self') return { op: 'var', v: 'self' };
-          if (st.type === 'fx' && ambient(scope, e.v) && (e.v === 'freq' || e.v === 'vel'))
+          if (st.type === 'fx' && isAmbient(scope, e.v) && (e.v === 'freq' || e.v === 'vel'))
             throw new LangError(
               `${e.v} does not work inside fx, because fx apply to the whole track rather than to one note`,
               e.from,
@@ -112,16 +112,16 @@ export function resolveBody(
               e.to,
               { name: e.v, kinds: ['fn'] },
             );
-          return call({ ...e, op: 'call', args: [] }, scope);
+          return resolveCall({ ...e, op: 'call', args: [] }, scope);
         case 'call':
-          return call(e, scope);
+          return resolveCall(e, scope);
         default:
           tick(st.nameFrom, st.nameTo);
           return { op: e.op, args: e.args.map(a => walk(a, scope)) };
       }
     };
 
-    const call = (e: RawCall, scope: Scope): Expr => {
+    const resolveCall = (e: RawCall, scope: Scope): Expr => {
       tick(e.from, e.to);
       const fn = fns.get(e.v);
       const name = !fn && isPart(e.v) ? e.v : null;
@@ -175,7 +175,7 @@ export function resolveBody(
           name: e.v,
           params: fn.params.map(p => p.name),
           args,
-          ...body(fn.raw, fn.params, [...stack, fn], fn.home),
+          ...expandBody(fn.raw, fn.params, [...stack, fn], fn.home),
         };
       } catch (x) {
         if (x instanceof LangError && fn.home !== fns) {
@@ -187,10 +187,10 @@ export function resolveBody(
     };
 
     const names = params.map(p => p.name);
-    const scope = scopeOf([...AMBIENT, ...(st.type === 'fx' && !stack.length ? ['in'] : []), ...names], names);
+    const scope = makeScope([...AMBIENT, ...(st.type === 'fx' && !stack.length ? ['in'] : []), ...names], names);
     const out = walk(raw, scope);
     return { feeds: feeds(out), body: out };
   };
   const self = st.type === 'fn' ? table.get(st.name) : undefined;
-  return body(st.body, st.params, self && !self.broken ? [self] : [], table);
+  return expandBody(st.body, st.params, self && !self.broken ? [self] : [], table);
 }

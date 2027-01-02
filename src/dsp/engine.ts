@@ -3,7 +3,7 @@
 
 import { type Pair, type Time, Channel } from './channel.ts';
 import type { Config, Curve, Def, DuckSpec, EngineEvent, Message, NoteMsg, OnBroken } from './protocol.ts';
-import { type Buf, type Graph, type Host, BLOCK, SVF, instantiate, seedAt } from './synth.ts';
+import { type Buf, type Graph, type Host, BLOCK, SVF, instantiate, deriveSeed } from './synth.ts';
 
 const MAX_VOICES = 64;
 const { min, max, abs, exp, tanh, floor, cos, sin, PI, round, pow } = Math;
@@ -100,7 +100,7 @@ class Voice implements Host {
     this.from = from ?? ev.freq;
     this.g0 = null;
     const seed = (Math.imul(frame + 1, 0x9e3779b1) ^ round(ev.freq * 100)) | 0 || 1;
-    this.nodes.forEach((n, k) => n.reset?.(seedAt(seed, k)));
+    this.nodes.forEach((n, k) => n.reset?.(deriveSeed(seed, k)));
     for (const s of this.strips) {
       s.lp.reset();
       s.hp.reset();
@@ -142,14 +142,14 @@ class Voice implements Host {
 
     if (this.age === 0) {
       const ends = this.nodes.map(node => {
-        const t = node.tail?.(b - 1);
+        const t = node.getTail?.(b - 1);
         return t ? max((t.abs ?? 0) * sr, this.gate + (t.gate ?? 0) * sr) : 0;
       });
       this.endAt = min(max(this.gate, ...ends), this.gate + 30 * sr);
     }
 
-    this.strip(this.strips[0], this.out, this.mix, a, b, x0, x1);
-    if (this.outR && this.mixR) this.strip(this.strips[1], this.outR, this.mixR, a, b, x0, x1);
+    this.renderStrip(this.strips[0], this.out, this.mix, a, b, x0, x1);
+    if (this.outR && this.mixR) this.renderStrip(this.strips[1], this.outR, this.mixR, a, b, x0, x1);
 
     const g1 = read(p.gain ?? 1, x1) * ev.vel;
     const g0 = this.g0 ?? read(p.gain ?? 1, x0) * ev.vel;
@@ -192,7 +192,7 @@ class Voice implements Host {
   }
 
   /** どの音色にも付く drive・crush・lpf・hpf */
-  private strip(s: Strip, src: Buf, dst: Buf, a: number, b: number, x0: number, x1: number): void {
+  private renderStrip(s: Strip, src: Buf, dst: Buf, a: number, b: number, x0: number, x1: number): void {
     const { p } = this.ev;
     const n = b - a;
     const drive = p.drive !== undefined ? read(p.drive, x0) : 0;
@@ -335,7 +335,7 @@ export class Engine {
   private readonly bus: Bus;
   /** 送り元が送り先より前に来る順 */
   private channels = new Map<string, Channel>();
-  private readonly route = (name: string): Channel | null => this.channels.get(name) ?? null;
+  private readonly findChannel = (name: string): Channel | null => this.channels.get(name) ?? null;
   /** pos の位置が鳴り始めたフレーム */
   private origin: { at: number; pos: number } | null = null;
   /** 発散した音を止めたときに呼ばれる */
@@ -344,13 +344,13 @@ export class Engine {
     this.sr = sr;
     this.echo = new Echo(sr);
     this.reverb = new Reverb(sr);
-    const buf = () => new Float32Array(BLOCK);
+    const makeBuf = () => new Float32Array(BLOCK);
     this.bus = {
-      L: buf(),
-      R: buf(),
-      room: buf(),
-      eL: buf(),
-      eR: buf(),
+      L: makeBuf(),
+      R: makeBuf(),
+      room: makeBuf(),
+      eL: makeBuf(),
+      eR: makeBuf(),
       ducks: this.ducks,
       broken: new Set(),
       time: { bar: 2, beat: 0.5, pos: 0, step: 0 },
@@ -454,11 +454,11 @@ export class Engine {
     }
     const playing = this.voices.slice();
     this.voices = [];
-    const keep = playing.filter(v => v.render(0, n, bus, this.route(v.track) ?? bus) || (this.release(v), false));
+    const keep = playing.filter(v => v.render(0, n, bus, this.findChannel(v.track) ?? bus) || (this.release(v), false));
     this.voices = keep;
     for (const ev of fresh) {
       const v = this.trigger(ev);
-      if (v && !v.render(min(n - 1, max(0, ev.at - this.frame)), n, bus, this.route(ev.track) ?? bus)) {
+      if (v && !v.render(min(n - 1, max(0, ev.at - this.frame)), n, bus, this.findChannel(ev.track) ?? bus)) {
         this.voices.pop();
         this.release(v);
       }
@@ -466,7 +466,7 @@ export class Engine {
 
     const report: OnBroken = (t, fx) => this.onBroken?.(t, fx);
     for (const [k, c] of this.channels) {
-      c.run(n, bus.time, this.ducks.get(k)?.buf, this.route, bus, report);
+      c.run(n, bus.time, this.ducks.get(k)?.buf, this.findChannel, bus, report);
       if (c.gone && c.quiet > sr * 0.5 && !this.voices.some(v => v.track === k)) this.channels.delete(k);
     }
     if (bus.broken.size) {
@@ -485,10 +485,10 @@ export class Engine {
       const m = max(abs(l), abs(r));
       this.env = m > this.env ? this.env + (m - this.env) * 0.2 : this.env * 0.99992;
       const g = this.env > 0.85 ? 0.85 / this.env : 1;
-      L[i] = softclip(l * g);
-      R[i] = softclip(r * g);
+      L[i] = clipSoftly(l * g);
+      R[i] = clipSoftly(r * g);
     }
     this.frame = end;
   }
 }
-const softclip = (x: number) => (abs(x) < 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * tanh((abs(x) - 0.85) / 0.15)));
+const clipSoftly = (x: number) => (abs(x) < 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * tanh((abs(x) - 0.85) / 0.15)));

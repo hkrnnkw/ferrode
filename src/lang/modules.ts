@@ -6,12 +6,12 @@
 //   取り込むのは、そのファイルが自分で定義した名前だけ。ほかから取り込んだ名前は、また貸ししない
 //   同じ名前を自分でも定義していれば、自分のものを使う
 
-import { counter } from '../core/counter.ts';
+import { makeCounter } from '../core/counter.ts';
 import { Meter, meter } from '../core/meter.ts';
 import { parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
 import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
-import { type At, type DefSt, type Given, type ImportSt, type Kind, type Statement, ofType } from './syntax.ts';
+import { type At, type DefSt, type Given, type ImportSt, type Kind, type Statement, filterByType } from './syntax.ts';
 import type { Def } from '../dsp/protocol.ts';
 
 /** 場所 → 文字。main のほかのファイル */
@@ -90,17 +90,17 @@ export const BUILTIN: { fns: Fns; fx: Map<string, Def>; synths: Map<string, Def>
   const { statements, errors } = parse(PRELUDE);
   if (errors.length) throw errors[0];
   const fns: Fns = new Map();
-  const of = (t: Kind) => ofType(statements, t);
-  for (const s of of('fn')) fns.set(s.name, defineFn(s, fns));
+  const pickType = (t: Kind) => filterByType(statements, t);
+  for (const s of pickType('fn')) fns.set(s.name, defineFn(s, fns));
   return {
     fns,
-    fx: new Map(of('fx').map(s => [s.name, defineSynth(s, fns)])),
-    synths: new Map(of('synth').map(s => [s.name, defineSynth(s, fns)])),
+    fx: new Map(pickType('fx').map(s => [s.name, defineSynth(s, fns)])),
+    synths: new Map(pickType('synth').map(s => [s.name, defineSynth(s, fns)])),
   };
 })();
 
 /** f の中の誤りを集める。owner は誤りのある定義やトラックで、前の版を引き継ぐ相手になる */
-const attempts =
+const makeAttempt =
   (errors: LangError[], failed: Set<string>): Attempt =>
   (owner, f) => {
     try {
@@ -124,8 +124,8 @@ interface Source {
 /** 一つのファイルの定義を調べ、その中で使える名前の表を作る。誤りのある定義は、前の版(prev)のものを使い続ける */
 export function define({ statements, errors, prev, get, files }: Source): Defined {
   const failed = new Set(errors.flatMap(e => e.owner || []));
-  const attempt = attempts(errors, failed);
-  const of = <T extends Statement['type']>(t: T) => ofType(statements, t);
+  const attempt = makeAttempt(errors, failed);
+  const pickType = <T extends Statement['type']>(t: T) => filterByType(statements, t);
   const scope: Scope = {
     fns: new Map(BUILTIN.fns),
     synths: new Map(BUILTIN.synths),
@@ -133,11 +133,11 @@ export function define({ statements, errors, prev, get, files }: Source): Define
     broken: new Set(),
   };
   const own: Own = { fn: new Map(), synth: new Map(), fx: new Map() };
-  const lost = (kind: Kind) => [...failed].filter(f => f.startsWith(`${kind} `)).map(f => f.slice(kind.length + 1));
+  const listLost = (kind: Kind) => [...failed].filter(f => f.startsWith(`${kind} `)).map(f => f.slice(kind.length + 1));
 
   const brought: Brought = new Map();
   const linked: Statement[] = [];
-  meter.within(ROOM, () => {
+  meter.runWithin(ROOM, () => {
     for (const st of statements) {
       if (st.type !== 'import') {
         linked.push(st);
@@ -146,7 +146,7 @@ export function define({ statements, errors, prev, get, files }: Source): Define
       const gives: Given[] = []; // 途中で誤りがあっても、そこまでに取り込んだものは使う
       const paths: string[] = [];
       attempt(null, () => {
-        if (!meter.within(ROOM, () => bring(st, { files, get, scope, brought, gives, paths })))
+        if (!meter.runWithin(ROOM, () => bring(st, { files, get, scope, brought, gives, paths })))
           throw new LangError('The files import too many names in all', st.pathFrom, st.pathTo);
       });
       linked.push({ ...st, gives, paths });
@@ -160,22 +160,22 @@ export function define({ statements, errors, prev, get, files }: Source): Define
     return def;
   };
   const was = prev?.own;
-  for (const n of lost('fn')) scope.fns.set(n, keep(n, own.fn, was?.fn));
-  for (const st of of('fn')) scope.fns.set(st.name, defineFn(st, scope.fns));
-  for (const st of of('fn')) attempt(`fn ${st.name}`, () => resolveBody(st, scope.fns));
-  for (const st of of('fn')) {
+  for (const n of listLost('fn')) scope.fns.set(n, keep(n, own.fn, was?.fn));
+  for (const st of pickType('fn')) scope.fns.set(st.name, defineFn(st, scope.fns));
+  for (const st of pickType('fn')) attempt(`fn ${st.name}`, () => resolveBody(st, scope.fns));
+  for (const st of pickType('fn')) {
     const def = scope.fns.get(st.name);
     if (failed.has(`fn ${st.name}`)) scope.fns.set(st.name, keep(st.name, own.fn, was?.fn));
     else if (def) own.fn.set(st.name, def);
   }
 
-  for (const st of of('synth'))
+  for (const st of pickType('synth'))
     attempt(`synth ${st.name}`, () => {
       const def = defineSynth(st, scope.fns);
       own.synth.set(st.name, def);
       scope.synths.set(st.name, def);
     });
-  for (const n of lost('synth')) {
+  for (const n of listLost('synth')) {
     const def = keep(n, own.synth, was?.synth);
     if (def.broken) {
       scope.synths.delete(n);
@@ -186,34 +186,34 @@ export function define({ statements, errors, prev, get, files }: Source): Define
   const params = new Set(PARAMS);
   for (const s of scope.synths.values()) for (const p of s.params) params.add(p.name);
 
-  for (const st of ofType(linked, 'import'))
+  for (const st of filterByType(linked, 'import'))
     attempt(null, () => {
       for (const g of st.gives ?? [])
         if (g.kind === 'fx' && !own.fx.has(g.name))
           checkFxName({ name: g.name, from: g.from, to: g.to }, params, scope.synths);
     });
-  for (const st of of('fx'))
+  for (const st of pickType('fx'))
     attempt(`fx ${st.name}`, () => {
       checkFxName({ name: st.name, from: st.nameFrom, to: st.nameTo }, params, scope.synths);
       const def = defineSynth(st, scope.fns);
       own.fx.set(st.name, def);
       scope.fx.set(st.name, def);
     });
-  for (const n of lost('fx')) scope.fx.set(n, keep(n, own.fx, was?.fx));
-  for (const st of of('synth'))
+  for (const n of listLost('fx')) scope.fx.set(n, keep(n, own.fx, was?.fx));
+  for (const st of pickType('synth'))
     attempt(null, () => {
       const names: [string, number, number][] = [
         [st.name, st.nameFrom, st.nameTo],
         ...st.params.map((p): [string, number, number] => [p.name, p.from, p.to]),
       ];
-      const hit = names.find(([n]) => BUILTIN.fx.has(n) && !of('fx').some(f => f.name === n));
+      const hit = names.find(([n]) => BUILTIN.fx.has(n) && !pickType('fx').some(f => f.name === n));
       if (hit) throw new LangError(`"${hit[0]}" is already a built-in fx`, hit[1], hit[2]);
     });
   return { ...scope, statements: linked, params, own, failed, attempt };
 }
 
 /** import が指すファイル。フォルダなら、中のファイルすべて */
-export const filesAt = (files: Files, path: string): string[] =>
+export const findFiles = (files: Files, path: string): string[] =>
   files.has(path) ? [path] : [...files.keys()].filter(k => k.startsWith(`${path}/`)).sort();
 
 const TABLE = { fn: 'fns', synth: 'synths', fx: 'fx' } as const;
@@ -234,7 +234,7 @@ interface Bringing {
 function bring(st: ImportSt, { files, get, scope, brought, gives, paths }: Bringing): void {
   const { path, pathFrom, pathTo } = st;
   if (path === 'main') throw new LangError('main is the file that plays, so it cannot be imported', pathFrom, pathTo);
-  const found = filesAt(files, path);
+  const found = findFiles(files, path);
   meter.spend(files.size / 8 + found.length);
   if (!found.length) throw new LangError(`There is no file "${path}"${suggest(path, files.keys())}`, pathFrom, pathTo);
   const mods = found.flatMap(p => {
@@ -295,7 +295,7 @@ function bring(st: ImportSt, { files, get, scope, brought, gives, paths }: Bring
 }
 
 const MEMO = new WeakMap<Files, Modules>();
-const nextId = counter(1);
+const issueId = makeCounter(1);
 /**
  * main 以外のファイルをすべて調べる。files は「場所 → 文字」の Map で、中身を書き換えずに使う(変わったら新しい Map を渡す)。
  * prev は前回の結果。誤りのある定義は、そこから引き継ぐ
@@ -319,7 +319,7 @@ export function link(files: Files, prev: Modules | null = null): Modules {
       );
     if (open.length >= DEEP) throw new LangError(`Files import each other more than ${DEEP} deep`, 0);
     open.push(path);
-    const fits = letters.within(Infinity, () => letters.spend(src.length));
+    const fits = letters.runWithin(Infinity, () => letters.spend(src.length));
     const { statements, errors } = parse(fits ? src : '');
     if (!fits) errors.push(new LangError('The files are too long in all', 0, 1));
     const mine: Statement[] = [];
@@ -345,11 +345,11 @@ export function link(files: Files, prev: Modules | null = null): Modules {
     made.set(path, m);
     return m;
   };
-  meter.within(ROOM, () => {
+  meter.runWithin(ROOM, () => {
     for (const path of files.keys()) get(path);
   });
   for (const m of made.values()) pointOut(m.errors, made, m.path);
-  made.id = nextId();
+  made.id = issueId();
   made.after = prev?.id;
   MEMO.set(files, made);
   return made;
@@ -358,11 +358,11 @@ export function link(files: Files, prev: Modules | null = null): Modules {
 export const NONE: Files = new Map();
 
 /** main から import をたどって届くファイル */
-export function reached(statements: Statement[], modules: Modules): Set<string> {
-  const pathsOf = (list: Statement[]) =>
-    new Set(ofType(list, 'import').flatMap(s => s.paths?.filter(p => modules.has(p)) ?? []));
-  const out = pathsOf(statements);
-  for (const p of out) for (const q of pathsOf(modules.get(p)?.statements ?? [])) out.add(q); // 足したものも、この後で回ってくる
+export function findReached(statements: Statement[], modules: Modules): Set<string> {
+  const collectPaths = (list: Statement[]) =>
+    new Set(filterByType(list, 'import').flatMap(s => s.paths?.filter(p => modules.has(p)) ?? []));
+  const out = collectPaths(statements);
+  for (const p of out) for (const q of collectPaths(modules.get(p)?.statements ?? [])) out.add(q); // 足したものも、この後で回ってくる
   return out;
 }
 

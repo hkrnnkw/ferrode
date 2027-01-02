@@ -2,17 +2,17 @@
 // 案も、選んだ案も、持ち主は磁石。ここでは同じものを一覧にして見せるので、途中で磁石へ移っても続きから引ける。
 
 import { PARTS, TAKES } from './ask.ts';
-import { type Dot, TURN, shape } from './dial.ts';
+import { type Dot, TURN, collectDots } from './dial.ts';
 import { el } from './dom.ts';
 import { ICONS } from './icons.ts';
 import type { Magnet } from './magnet.ts';
 
 interface Hooks {
-  magnet: () => Magnet;
+  getMagnet: () => Magnet;
   /** 開いた・閉じた。had は、焦点が帯の中にあったか */
-  turned: (open: boolean, had: boolean) => void;
+  onTurn: (open: boolean, had: boolean) => void;
   /** 利用者が自分で閉じた */
-  left: () => void;
+  onLeave: () => void;
   /** 磁石の画面で続ける */
   mix: () => void;
 }
@@ -20,7 +20,7 @@ interface Hooks {
 const WIDE = 200; // 絵の升。幅と高さ
 const TALL = 24;
 /** 案の音の並び。横が時間、縦が高さ。高さのない音は、強いほど背が高い */
-export function picture(dots: Dot[]): string {
+export function drawPicture(dots: Dot[]): string {
   const midis = dots.filter(d => !d.flat).map(d => d.midi);
   const lo = Math.min(...midis);
   const room = Math.max(1, Math.max(...midis) - lo);
@@ -54,7 +54,7 @@ export class Parts {
     });
   }
   private get magnet(): Magnet {
-    return this.hooks.magnet();
+    return this.hooks.getMagnet();
   }
   get open(): boolean {
     return this.shown;
@@ -66,7 +66,7 @@ export class Parts {
     if (this.shown) {
       if (magnet.differs) magnet.choose(null);
       this.turn(false);
-      this.hooks.left();
+      this.hooks.onLeave();
       return;
     }
     if (!magnet.adding || (!magnet.choices.takes.length && !magnet.busy)) magnet.show();
@@ -80,7 +80,7 @@ export class Parts {
     this.box.hidden = !on;
     this.drawn = '';
     this.refresh();
-    this.hooks.turned(on, had);
+    this.hooks.onTurn(on, had);
   }
 
   /** 磁石の側が変わった。パートを残したか、トラックへ移ったか、頼めなくなったら閉じる */
@@ -100,13 +100,13 @@ export class Parts {
     const had = this.box.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.key
       : undefined;
-    this.box.replaceChildren(...(choosing ? this.roles() : this.list()));
+    this.box.replaceChildren(...(choosing ? this.buildRoles() : this.list()));
     if (had === undefined) return;
     const buttons = [...this.box.querySelectorAll('button')];
     (buttons.find(b => b.dataset.key === had) ?? buttons[0])?.focus({ preventScroll: true });
   }
 
-  private roles(): HTMLElement[] {
+  private buildRoles(): HTMLElement[] {
     const { busy, choices } = this.magnet;
     return PARTS.map(([label, wish]) => {
       const b = el('button', 'role', label);
@@ -140,7 +140,7 @@ export class Parts {
     const cards = takes.map((t, i) => {
       const on = i === at;
       const b = el('button', 'take', el('b', '', t.name), el('span', '', t.note));
-      b.insertAdjacentHTML('beforeend', picture(shape(t.program, t.name, 0)));
+      b.insertAdjacentHTML('beforeend', drawPicture(collectDots(t.program, t.name, 0)));
       b.dataset.key = `take ${i}`;
       b.setAttribute('aria-label', `${t.name}: ${t.note}`);
       b.setAttribute('aria-pressed', String(on));
@@ -156,7 +156,7 @@ export class Parts {
     again.title = 'Ask the AI to think again and bring other takes';
     again.setAttribute('aria-label', 'Retake');
     again.setAttribute('aria-disabled', String(magnet.busy)); // disabled にすると、押した焦点が外れる
-    again.onclick = () => void magnet.again();
+    again.onclick = () => void magnet.retry();
     const end = el('button', 'end');
     end.dataset.key = 'end';
     end.innerHTML = busy ? ICONS.close : ICONS.magnet;

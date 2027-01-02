@@ -4,21 +4,21 @@ import { type Example, EXAMPLE_LESSONS, EXAMPLE_SONGS } from '../examples/index.
 import type { OnBroken } from '../src/dsp/protocol.ts';
 import type { OnFull, Program } from '../src/lang/program.ts';
 import { bundle, unbundle } from './bundle.ts';
-import { type Downloads, borrow, hosted, messageOf } from './claude.ts';
+import { type Downloads, borrow, isHosted, getMessage } from './claude.ts';
 import { $, el } from './dom.ts';
 import { exportWav, exportZip } from './export.ts';
 import type { Kept } from './files.ts';
-import { adrift } from './head.ts';
+import { isAdrift } from './head.ts';
 import { type Icon, ICONS } from './icons.ts';
 import { buildLook } from './look.ts';
 import { buildReference } from './reference.ts';
-import { buildLang, keys } from './say.ts';
+import { buildLang, formatKeys } from './say.ts';
 
 interface Hooks {
   /** WAV にする曲。誤りがあれば、それを知らせて null */
-  song: () => Program | null;
+  getSong: () => Program | null;
   /** 保存するファイル一式 */
-  state: () => Kept;
+  getState: () => Kept;
   /** ファイルを入れ、main があれば差し替える。notes は、終わった後に出す知らせ */
   bringIn: (main: string | null, files: Record<string, string>, notes?: string[]) => void;
   /** 早見表の項目を書き込む */
@@ -37,23 +37,23 @@ export class Menu {
   private downloads: Downloads | null = null; // claude.ai のページでの保存先
   constructor(hooks: Hooks) {
     this.hooks = hooks;
-    this.buttons();
-    if (hosted()) this.borrow();
+    this.buildButtons();
+    if (isHosted()) this.borrow();
     for (const [title, list] of [
       ['Example songs', EXAMPLE_SONGS],
       ['Lessons', EXAMPLE_LESSONS],
     ] satisfies [string, Example[]][])
-      $('examples').append(el('h2', '', title), ...list.map(x => this.example(x)));
-    const reference = () => buildReference($('ref'), hooks.insert);
-    reference();
+      $('examples').append(el('h2', '', title), ...list.map(x => this.buildExample(x)));
+    const showReference = () => buildReference($('ref'), hooks.insert);
+    showReference();
     buildLook($('look'));
     buildLang($('lang'), () => {
-      reference();
+      showReference();
       hooks.relabel();
     });
   }
 
-  private buttons(): void {
+  private buildButtons(): void {
     for (const [id, icon] of [
       ['shut', 'close'],
       ['wav', 'export'],
@@ -95,18 +95,18 @@ export class Menu {
     $('menu').addEventListener('beforetoggle', e => {
       $('menu').style.setProperty('--under', `${$('head').offsetHeight}px`);
       // 文字盤が出ていると、メニューは見えている所の外に開く。文字盤をしまえば、窓は元の所へ戻る
-      if (e.newState === 'open' && adrift() && document.activeElement instanceof HTMLElement)
+      if (e.newState === 'open' && isAdrift() && document.activeElement instanceof HTMLElement)
         document.activeElement.blur();
     });
   }
-  private example({ id, name, about, code, files = {} }: Example): HTMLElement {
+  private buildExample({ id, name, about, code, files = {} }: Example): HTMLElement {
     const note = el('span', '', about);
     note.dataset.say = about;
     const b = el('button', '', el('b', '', name), note);
     b.value = id;
     b.onclick = () => {
       $('menu').hidePopover();
-      this.hooks.bringIn(keys(code), files); // 注釈に、キーの案内がある
+      this.hooks.bringIn(formatKeys(code), files); // 注釈に、キーの案内がある
     };
     return b;
   }
@@ -123,8 +123,8 @@ export class Menu {
     });
   }
   private async saveWav(): Promise<void> {
-    const { song, say, onBroken, onFull } = this.hooks;
-    const program = song();
+    const { getSong, say, onBroken, onFull } = this.hooks;
+    const program = getSong();
     if (!program) return;
     $('wav').disabled = true;
     await exportWav(program, { downloads: this.downloads, say, onBroken, onFull });
@@ -132,7 +132,7 @@ export class Menu {
   }
   /** ファイル一式を ZIP にして保存する */
   saveZip(): Promise<void> {
-    return exportZip(bundle(this.hooks.state()), { downloads: this.downloads, say: this.hooks.say });
+    return exportZip(bundle(this.hooks.getState()), { downloads: this.downloads, say: this.hooks.say });
   }
   /** ZIP のファイルを入れる。main は Ctrl+Z で戻せ、ほかの同じ名前のファイルは kept へ残す */
   private async openZip(zip: Blob): Promise<void> {
@@ -142,7 +142,7 @@ export class Menu {
       const left = `Left out, because the names cannot be used: ${skipped.join(', ')}`;
       this.hooks.bringIn(main, Object.fromEntries(files), skipped.length ? [done, left] : [done]);
     } catch (e) {
-      this.hooks.say(`Could not open the files: ${messageOf(e)}`);
+      this.hooks.say(`Could not open the files: ${getMessage(e)}`);
     }
   }
 }

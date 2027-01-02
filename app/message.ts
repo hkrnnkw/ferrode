@@ -15,14 +15,14 @@ export interface Issue {
 type Go = (path: string, from: number, to: number) => void;
 
 /** 一言を出しておく時間(ミリ秒)。長い文ほど長く出す */
-const lasting = (text: string) => Math.min(12_000, 4000 + text.length * 80);
+const getDuration = (text: string) => Math.min(12_000, 4000 + text.length * 80);
 const UNDO = 12_000; // 取り消せる間
 
 export class Message {
   private readonly box: HTMLElement;
   private readonly editor: Editor;
   private readonly go: Go;
-  /** seldom で知らせた時刻 */
+  /** saySeldom で知らせた時刻 */
   private told = 0;
   private readonly note = el('div', 'note');
   private readonly issues = el('div', 'issues');
@@ -42,7 +42,7 @@ export class Message {
 
   /** stay なら、次の知らせまで残す */
   say = (text: string, stay = false): void => {
-    this.show([tr(text)], stay ? null : lasting(tr(text)));
+    this.show([tr(text)], stay ? null : getDuration(tr(text)));
   };
   private show(content: (string | Node)[], ms: number | null): void {
     clearTimeout(this.timer);
@@ -66,7 +66,7 @@ export class Message {
     this.issues.replaceChildren();
   }
   /** 続けて何度も起きることの知らせ。1 秒に 1 回まで */
-  seldom(text: string): void {
+  saySeldom(text: string): void {
     if (performance.now() - this.told < 1000) return;
     this.told = performance.now();
     this.say(text);
@@ -75,7 +75,7 @@ export class Message {
   tell(texts: string[]): void {
     if (!texts.length) return;
     const rows = texts.map(s => el('div', '', tr(s)));
-    this.show(rows, lasting(rows.map(r => r.textContent).join('')));
+    this.show(rows, getDuration(rows.map(r => r.textContent).join('')));
   }
 
   /** 誤り(errors)と注意(warnings)を most 個まで並べる。なければ一覧を片付ける。押すとその場所へ移る */
@@ -84,7 +84,7 @@ export class Message {
       ...errors.map((e): [Issue, string] => [e, 'bad']),
       ...warnings.map((w): [Issue, string] => [w, 'warn']),
     ];
-    const rows: HTMLElement[] = issues.slice(0, most).map(([e, kind]) => this.issue(e, kind));
+    const rows: HTMLElement[] = issues.slice(0, most).map(([e, kind]) => this.buildIssue(e, kind));
     if (issues.length > most) rows.at(-1)?.append(' ', tr(`(${issues.length - most} more)`));
     if (title && rows.length) {
       const head = document.createElement('div');
@@ -93,7 +93,7 @@ export class Message {
     }
     this.issues.replaceChildren(...rows);
   }
-  private issue(e: Issue, kind: string): HTMLElement {
+  private buildIssue(e: Issue, kind: string): HTMLElement {
     const file = e.file ?? 'main';
     const line = this.editor.read(file).slice(0, e.from).split('\n').length;
     const b = el('button', kind);

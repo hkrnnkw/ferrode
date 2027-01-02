@@ -5,11 +5,11 @@ import type { Saved } from './storage.ts';
 
 interface Hooks {
   /** ファイル一式を手元に保存する */
-  backup: () => void;
+  backUp: () => void;
   /** このタブの中身で上書きする */
   keep: () => void;
   /** もう一方のタブの中身を開き直す */
-  other: () => void;
+  useOther: () => void;
 }
 
 const SAID = {
@@ -42,7 +42,7 @@ export class Alarm {
     }
     const text = el('span');
     text.dataset.say = text.textContent = SAID[state];
-    const button = (label: string, title: string, act: () => void) => {
+    const makeButton = (label: string, title: string, act: () => void) => {
       const b = el('button', '', label);
       b.title = title;
       b.onclick = act;
@@ -51,22 +51,22 @@ export class Alarm {
     const choices =
       state === 'clash'
         ? [
-            button('Keep this tab', 'Overwrite what the other tab saved', () => {
+            makeButton('Keep this tab', 'Overwrite what the other tab saved', () => {
               this.accepted = false; // 上書きできなければ、もう一度知らせる
               this.hooks.keep();
             }),
-            button('Use the other', 'Drop the changes in this tab and load what the other tab saved', () => {
+            makeButton('Use the other', 'Drop the changes in this tab and load what the other tab saved', () => {
               this.box.hidden = true; // 選んだ後なので、閉じてよいかは聞かない
-              this.hooks.other();
+              this.hooks.useOther();
             }),
           ]
         : [
-            button('Dismiss', 'Go on without saving', () => {
+            makeButton('Dismiss', 'Go on without saving', () => {
               this.accepted = true;
               this.box.hidden = true;
             }),
           ];
-    const backup = button('Save files', 'Every file in one ZIP', this.hooks.backup);
+    const backup = makeButton('Save files', 'Every file in one ZIP', this.hooks.backUp);
     backup.className = 'backup';
     this.box.replaceChildren(text, backup, ...choices);
   }

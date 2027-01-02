@@ -62,7 +62,7 @@ export class Sand {
   private readonly canvas: HTMLCanvasElement;
   /** 描けない環境では null */
   private gl: WebGLRenderingContext | null;
-  private u: (name: string) => WebGLUniformLocation | null = () => null;
+  private getUniform: (name: string) => WebGLUniformLocation | null = () => null;
   private count = 0;
   /** 粒を撒いたときの画面の広さ */
   private sown = '';
@@ -75,15 +75,15 @@ export class Sand {
       this.gl = null;
     });
     const pg = gl.createProgram();
-    const part = (type: GLenum, src: string) => {
+    const makeShader = (type: GLenum, src: string) => {
       const s = gl.createShader(type);
       if (!s) return; // 文脈を失っている。下の LINK_STATUS で分かる
       gl.shaderSource(s, src);
       gl.compileShader(s);
       gl.attachShader(pg, s);
     };
-    part(gl.VERTEX_SHADER, VERT);
-    part(gl.FRAGMENT_SHADER, FRAG);
+    makeShader(gl.VERTEX_SHADER, VERT);
+    makeShader(gl.FRAGMENT_SHADER, FRAG);
     gl.linkProgram(pg);
     if (!gl.getProgramParameter(pg, gl.LINK_STATUS)) {
       console.warn('The field cannot be drawn', gl.getProgramInfoLog(pg));
@@ -92,7 +92,7 @@ export class Sand {
     }
     gl.useProgram(pg);
     const spots: Record<string, WebGLUniformLocation | null> = {};
-    this.u = n => (spots[n] ??= gl.getUniformLocation(pg, n));
+    this.getUniform = n => (spots[n] ??= gl.getUniformLocation(pg, n));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     const inputs: [name: string, count: number, at: number][] = [
       ['seed', 2, 0],
@@ -129,7 +129,7 @@ export class Sand {
   }
 
   draw({ me, poles, boxes, ink, hot, twist = 0 }: Scene): void {
-    const { gl, canvas, u } = this;
+    const { gl, canvas, getUniform } = this;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     const d = Math.min(2, devicePixelRatio || 1);
@@ -142,38 +142,38 @@ export class Sand {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    const flat = (list: number[][], n: number, k: number) => {
+    const flatten = (list: number[][], n: number, k: number) => {
       const out = new Float32Array(n * k);
       list.slice(0, n).forEach((v, i) => out.set(v.slice(0, k), i * k));
       return out;
     };
-    const rgb = (c: string): [number, number, number] => {
+    const parseRgb = (c: string): [number, number, number] => {
       const v = parseInt(c.slice(1, 7), 16);
       return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
     };
-    gl.uniform2f(u('size'), w, h);
-    gl.uniform1f(u('dpr'), d);
-    gl.uniform1f(u('twist'), twist);
+    gl.uniform2f(getUniform('size'), w, h);
+    gl.uniform1f(getUniform('dpr'), d);
+    gl.uniform1f(getUniform('twist'), twist);
     gl.uniform4f(
-      u('me'),
+      getUniform('me'),
       ...me,
       Math.max(
         0.8,
         poles.reduce((a, p) => a + p[2], 0),
       ),
     );
-    gl.uniform4fv(u('pole'), flat(poles, POLES, 4));
+    gl.uniform4fv(getUniform('pole'), flatten(poles, POLES, 4));
     gl.uniform1fv(
-      u('reach'),
-      flat(
+      getUniform('reach'),
+      flatten(
         poles.map(p => [p[4]]),
         POLES,
         1,
       ),
     );
-    gl.uniform4fv(u('box'), flat(boxes, BOXES, 4));
-    gl.uniform3f(u('ink'), ...rgb(ink));
-    gl.uniform3f(u('hot'), ...rgb(hot));
+    gl.uniform4fv(getUniform('box'), flatten(boxes, BOXES, 4));
+    gl.uniform3f(getUniform('ink'), ...parseRgb(ink));
+    gl.uniform3f(getUniform('hot'), ...parseRgb(hot));
     gl.drawArrays(gl.POINTS, 0, this.count);
   }
 }

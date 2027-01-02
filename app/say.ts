@@ -11,7 +11,7 @@ const LANGS: [value: Lang, name: string, title: string][] = [
   ['en', 'English', 'Show descriptions in English'],
 ];
 /** いまの言語。テストのようにページがなければ日本語。ブラウザの翻訳が書き換える lang 属性には頼らない */
-export const lang = (): Lang => (globalThis.document?.documentElement.dataset.says === 'en' ? 'en' : 'ja');
+export const getLang = (): Lang => (globalThis.document?.documentElement.dataset.says === 'en' ? 'en' : 'ja');
 const speak = (to: Lang): void => void (document.documentElement.dataset.says = to);
 if (globalThis.document) speak(recall(KEY, 'temper.lang', 'frond.lang') === 'en' ? 'en' : 'ja');
 
@@ -51,7 +51,7 @@ export function toJa(s: string): string {
 export const MAC = /Mac/.test(globalThis.navigator?.userAgent ?? '');
 /** キーの書き方を、使っている機械に合わせる。Mac でも Ctrl+Space は Ctrl のまま(⌘+Space は Spotlight が開く)、
  * Ctrl+H は ⌘+⌥+F(⌘+H はアプリを隠す) */
-export const keys = (s: string, mac = MAC): string =>
+export const formatKeys = (s: string, mac = MAC): string =>
   mac
     ? s
         .replace(/Ctrl\+H\b/g, '⌘+⌥+F')
@@ -61,13 +61,13 @@ export const keys = (s: string, mac = MAC): string =>
 
 /** 表示する文にする。利用者が書いた注釈も通るので、キーの書き方を変えるのは画面の文だけ */
 export function tr(s: string): string {
-  const said = lang() === 'ja' ? toJa(s) : s;
-  return Object.hasOwn(JA, s) ? keys(said) : said;
+  const said = getLang() === 'ja' ? toJa(s) : s;
+  return Object.hasOwn(JA, s) ? formatKeys(said) : said;
 }
 
 /** 訳した文をつなぐ */
 export const join = (list: (string | false | 0 | null | undefined)[]): string =>
-  list.flatMap(s => (s ? tr(s) : [])).join(lang() === 'ja' ? '。' : '. ');
+  list.flatMap(s => (s ? tr(s) : [])).join(getLang() === 'ja' ? '。' : '. ');
 
 /* マウスを重ねたときの説明(title)と読み上げの名前、空の欄の案内は、どこで付けてもここで訳す */
 type Said = Partial<Record<(typeof NAMES)[number], { en: string; shown: string }>>;
@@ -90,18 +90,18 @@ function dress(el: HTMLElement): void {
   }
 }
 const DRESSED = '[title], [aria-label], [placeholder], [data-say]';
-const all = (root: Node) => {
+const dressAll = (root: Node) => {
   if (!(root instanceof HTMLElement)) return;
   if (root.matches(DRESSED)) dress(root);
   for (const el of root.querySelectorAll<HTMLElement>(DRESSED)) dress(el);
 };
 
-/** 言語を選ぶボタンを box に入れる。change は切り替えた後に呼ぶ */
-export function buildLang(box: HTMLElement, change: () => void): void {
+/** 言語を選ぶボタンを box に入れる。onChange は切り替えた後に呼ぶ */
+export function buildLang(box: HTMLElement, onChange: () => void): void {
   const show = () => {
-    document.documentElement.lang = lang();
-    for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === lang()));
-    all(document.body);
+    document.documentElement.lang = getLang();
+    for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === getLang()));
+    dressAll(document.body);
   };
   for (const [value, name, title] of LANGS) {
     const b = document.createElement('button');
@@ -113,7 +113,7 @@ export function buildLang(box: HTMLElement, change: () => void): void {
       speak(value);
       remember(KEY, value);
       show();
-      change();
+      onChange();
     };
     box.append(b);
   }
@@ -121,6 +121,6 @@ export function buildLang(box: HTMLElement, change: () => void): void {
   new MutationObserver(list => {
     for (const m of list)
       if (m.type === 'attributes') dress(m.target as HTMLElement);
-      else for (const n of m.addedNodes) all(n);
+      else for (const n of m.addedNodes) dressAll(n);
   }).observe(document.body, { subtree: true, childList: true, attributeFilter: [...NAMES] });
 }

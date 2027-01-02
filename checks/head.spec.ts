@@ -1,6 +1,6 @@
 // 文字盤が出て、見えている窓が下へずれたときの、上の段
 import type { Page } from '@playwright/test';
-import { apply, check, code, DUE, shot, test } from './kit.ts';
+import { check, DUE, getApply, getCode, takeShot, test } from './kit.ts';
 
 /** 文字盤が出たときのまねをする。ページの高さはそのままで、窓だけが縮んで by だけ下へずれる */
 const slide = (p: Page, by: number, scale = 1) =>
@@ -13,39 +13,39 @@ const slide = (p: Page, by: number, scale = 1) =>
     },
     [by, scale],
   );
-const top = (p: Page) => p.locator('#head').evaluate(e => e.getBoundingClientRect().top);
+const measureTop = (p: Page) => p.locator('#head').evaluate(e => e.getBoundingClientRect().top);
 
 for (const scheme of ['light', 'dark'] as const)
   test(`文字盤が出ても、上の段は見えている所に残る(${scheme})`, async ({ open }) => {
     const p = await open(390, 800, scheme);
-    await code(p).focus();
+    await getCode(p).focus();
     await p.keyboard.type('# ');
-    await check(apply(p)).toHaveClass(DUE);
+    await check(getApply(p)).toHaveClass(DUE);
     await slide(p, 300);
-    check(await top(p), '窓の上端に付いていく').toBe(300);
-    await shot(p, 'adrift');
-    await apply(p).click(); // ほかのものに覆われていれば、押せずに落ちる
-    await check(apply(p), 'その場で反映できる').not.toHaveClass(DUE);
+    check(await measureTop(p), '窓の上端に付いていく').toBe(300);
+    await takeShot(p, 'adrift');
+    await getApply(p).click(); // ほかのものに覆われていれば、押せずに落ちる
+    await check(getApply(p), 'その場で反映できる').not.toHaveClass(DUE);
 
-    const size = () => p.locator('#split').getAttribute('aria-valuenow');
-    const was = await size();
+    const getShare = () => p.locator('#split').getAttribute('aria-valuenow');
+    const was = await getShare();
     await p.locator('#split').focus();
     await p.keyboard.press('ArrowDown');
     await p.keyboard.press('ArrowUp');
-    check(await size(), '段が下がっていても、境の割合は狂わない').toBe(was);
+    check(await getShare(), '段が下がっていても、境の割合は狂わない').toBe(was);
 
     await slide(p, 300, 2);
-    check(await top(p), '拡大している間は付いていかない').toBe(0);
+    check(await measureTop(p), '拡大している間は付いていかない').toBe(0);
     await slide(p, 0);
-    check(await top(p), '文字盤をしまえば元の所').toBe(0);
-    await shot(p, 'back');
+    check(await measureTop(p), '文字盤をしまえば元の所').toBe(0);
+    await takeShot(p, 'back');
   });
 
 test('文字盤が出ているときにメニューを開けば、文字盤をしまう', async ({ open }) => {
   const p = await open(390, 800, 'light');
-  await code(p).focus();
+  await getCode(p).focus();
   await slide(p, 300);
   await p.click('#more');
   await check(p.locator('#menu')).toBeVisible();
-  await check(code(p)).not.toBeFocused();
+  await check(getCode(p)).not.toBeFocused();
 });

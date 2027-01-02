@@ -57,14 +57,14 @@ test('ほかの道具で包み直した ZIP も開く', async () => {
   assert.deepEqual(parts.skipped, ['main/x']);
 
   // 一つのフォルダに入った main は、中身で曲か部品かを見分ける
-  const inside = async (main: string) => {
+  const unbundleMain = async (main: string) => {
     const got = await unbundle(pack({ 'synths/main.ferrode': main, 'synths/a.ferrode': 'synth a = sin(freq)' }));
     return [got.main, [...got.files.keys()]];
   };
   const def = 'import fx/q\nsynth m = saw(freq)';
   // 書きかけで読めない行があっても、曲は曲、部品は部品
   for (const part of [def, `${def}\nsynth b = sin(`, `${def}\nfx`, `${def}\nimport`])
-    assert.deepEqual(await inside(part), [null, ['synths/main', 'synths/a']], part);
+    assert.deepEqual(await unbundleMain(part), [null, ['synths/main', 'synths/a']], part);
   for (const song of [
     `${def}\nk: 0 | m`,
     `tempo 90\n${def}`,
@@ -74,19 +74,19 @@ test('ほかの道具で包み直した ZIP も開く', async () => {
     `${def}\ntempo`,
     'synth: x | bd',
   ])
-    assert.deepEqual(await inside(song), [song, ['a']], song);
+    assert.deepEqual(await unbundleMain(song), [song, ['a']], song);
   assert.equal((await unbundle(pack({ 'main.ferrode': def }))).main, def);
 
   // 圧縮した ZIP。断片の大きさと方式だけを書き換える
   const text = new TextEncoder().encode('kick: x... | bd\n'.repeat(20));
   const small = new Uint8Array(deflateRawSync(text));
   const [local, label, , central, label2, end] = zip([['main.ferrode', text]]);
-  const view = (b: Uint8Array) => new DataView(b.buffer);
-  view(local).setUint16(8, 8, true);
-  view(central).setUint16(10, 8, true);
-  view(local).setUint32(18, small.length, true);
-  view(central).setUint32(20, small.length, true);
-  view(end).setUint32(16, local.length + label.length + small.length, true);
+  const makeView = (b: Uint8Array) => new DataView(b.buffer);
+  makeView(local).setUint16(8, 8, true);
+  makeView(central).setUint16(10, 8, true);
+  makeView(local).setUint32(18, small.length, true);
+  makeView(central).setUint32(20, small.length, true);
+  makeView(end).setUint32(16, local.length + label.length + small.length, true);
   const squeezed = await unbundle(join([local, label, small, central, label2, end]));
   assert.equal(squeezed.main, new TextDecoder().decode(text));
 });
@@ -97,23 +97,23 @@ test('広げると大きくなりすぎる ZIP は、途中でやめる', async 
   const squeeze = (body: Buffer, count = 1) => {
     const small = new Uint8Array(deflateRawSync(body));
     const made = zip(Array.from({ length: count }, () => ['main.ferrode', small]));
-    const view = (b: Uint8Array) => new DataView(b.buffer);
+    const makeView = (b: Uint8Array) => new DataView(b.buffer);
     const sum = crc32(body);
     for (let i = 0; i < count; i++) {
-      view(made[i * 3]).setUint16(8, 8, true);
-      view(made[i * 3]).setUint32(14, sum, true);
-      view(made[count * 3 + i * 2]).setUint16(10, 8, true);
-      view(made[count * 3 + i * 2]).setUint32(16, sum, true);
+      makeView(made[i * 3]).setUint16(8, 8, true);
+      makeView(made[i * 3]).setUint32(14, sum, true);
+      makeView(made[count * 3 + i * 2]).setUint16(10, 8, true);
+      makeView(made[count * 3 + i * 2]).setUint32(16, sum, true);
     }
     return join(made);
   };
   assert.equal(name, 12);
-  const all = () => true;
-  assert.equal((await unzip(squeeze(Buffer.alloc(1 << 20, 32)), all))[0][1].length, 1 << 20);
-  await assert.rejects(unzip(squeeze(Buffer.alloc(64 << 20, 32)), all), /too much in the ZIP/);
+  const acceptAll = () => true;
+  assert.equal((await unzip(squeeze(Buffer.alloc(1 << 20, 32)), acceptAll))[0][1].length, 1 << 20);
+  await assert.rejects(unzip(squeeze(Buffer.alloc(64 << 20, 32)), acceptAll), /too much in the ZIP/);
   // 一つずつは小さくても、合わせて大きければやめる
-  await assert.rejects(unzip(squeeze(Buffer.alloc(3 << 20, 32), 8), all), /too much in the ZIP/);
-  await assert.rejects(unzip(squeeze(Buffer.from('a: 0'), 3000), all), /too much in the ZIP/);
+  await assert.rejects(unzip(squeeze(Buffer.alloc(3 << 20, 32), 8), acceptAll), /too much in the ZIP/);
+  await assert.rejects(unzip(squeeze(Buffer.from('a: 0'), 3000), acceptAll), /too much in the ZIP/);
 });
 
 test('読めない ZIP は、理由を伝える', async () => {
@@ -121,9 +121,9 @@ test('読めない ZIP は、理由を伝える', async () => {
   await assert.rejects(unbundle(new Uint8Array(100)), /not a ZIP/);
   await assert.rejects(unbundle(pack({ 'a.txt': 'x' })), /no \.ferrode files/);
   for (const name of ['main', 'synths/a']) {
-    const files = (n: number) => pack({ 'main.ferrode': 'a: 0', [`${name}.ferrode`]: '#'.repeat(n) });
-    await unbundle(files(LETTERS));
-    await assert.rejects(unbundle(files(LETTERS + 1)), /too much in the ZIP/);
+    const packFiles = (n: number) => pack({ 'main.ferrode': 'a: 0', [`${name}.ferrode`]: '#'.repeat(n) });
+    await unbundle(packFiles(LETTERS));
+    await assert.rejects(unbundle(packFiles(LETTERS + 1)), /too much in the ZIP/);
   }
   const broken = pack({ 'main.ferrode': 'a: 0' });
   broken[30 + 'main.ferrode'.length] ^= 1;

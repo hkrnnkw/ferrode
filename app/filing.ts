@@ -2,7 +2,7 @@
 
 import type { DefSt } from '../src/lang/syntax.ts';
 import type { Editor, Page } from './editor.ts';
-import { addImport, definitionAt, folderOf, makeWay, moveOut, repoint } from './files.ts';
+import { addImport, findDefinitionAt, getFolder, makeWay, moveOut, repoint } from './files.ts';
 import type { Message } from './message.ts';
 import type { Tree } from './tree.ts';
 import type { Work } from './work.ts';
@@ -16,7 +16,7 @@ interface Parts {
   open: (path: string) => void;
   save: () => void;
   /** ファイルが増減した後に呼ぶ */
-  changed: () => void;
+  onChange: () => void;
   /** 音の変わらない操作の後に呼ぶ。quiet は、ほかに反映待ちの変更がなかったか */
   settle: (quiet: boolean) => void;
 }
@@ -60,20 +60,20 @@ export class Filing {
       return [p, editor.drop(p)];
     });
     const folders = [...tree.folders];
-    const up = folderOf(path);
+    const up = getFolder(path);
     tree.folders = new Set(folders.filter(f => f !== path && !f.startsWith(`${path}/`)));
     if (up && !tree.exists(up)) tree.folders.add(up); // 最後の一つを消しても、フォルダは残す
     this.parts.message.clear();
-    this.parts.changed();
+    this.parts.onChange();
     this.parts.open(editor.path);
     this.parts.message.offerUndo(`Deleted ${path}`, () => {
       tree.folders = new Set(folders);
       for (const [p, page] of pages) {
         if (editor.pages.has(p)) continue;
         editor.add(p, page.text);
-        Object.assign(editor.pageOf(p), page);
+        Object.assign(editor.getPage(p), page);
       }
-      this.parts.changed();
+      this.parts.onChange();
       this.parts.message.say(`${path} is back`);
     });
   }
@@ -90,7 +90,7 @@ export class Filing {
 
   /** カーソルのある定義。なければ null */
   get definition(): DefSt | null {
-    return definitionAt(this.parts.work.analysis.statements, this.parts.editor.area.selectionStart);
+    return findDefinitionAt(this.parts.work.analysis.statements, this.parts.editor.area.selectionStart);
   }
   /** カーソルのある定義を、別のファイルへ移す */
   moveOut(): void {

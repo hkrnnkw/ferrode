@@ -19,16 +19,16 @@ const KEYS: Record<string, ((now: number) => number) | undefined> = {
 export class Split {
   private readonly bar: HTMLElement;
   private readonly box: HTMLElement;
-  private readonly changed: () => void;
+  private readonly onChange: () => void;
   /** つまんだ所の、線の上端からのずれ。つまんでいなければ null */
   private hold: number | null = null;
   private moved = false;
 
-  /** box は、上下の半分を入れた枠。changed は、高さを変えたすぐ後に呼ぶ */
-  constructor(bar: HTMLElement, box: HTMLElement, changed: () => void) {
+  /** box は、上下の半分を入れた枠。onChange は、高さを変えたすぐ後に呼ぶ */
+  constructor(bar: HTMLElement, box: HTMLElement, onChange: () => void) {
     this.bar = bar;
     this.box = box;
-    this.changed = changed;
+    this.onChange = onChange;
     bar.addEventListener('mousedown', e => e.preventDefault()); // 引いても、コードの欄から焦点を奪わない
     bar.addEventListener('pointerdown', e => {
       if (e.button) return;
@@ -47,13 +47,13 @@ export class Split {
         if (this.hold !== null && this.moved) this.settle();
         this.hold = null;
       });
-    bar.addEventListener('dblclick', () => this.half());
+    bar.addEventListener('dblclick', () => this.resetToHalf());
     bar.addEventListener('keydown', e => {
       const to = KEYS[e.key];
       if (!to || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       if (e.key === 'Enter') {
-        this.half();
+        this.resetToHalf();
         return;
       }
       this.put(to(this.share));
@@ -76,7 +76,7 @@ export class Split {
   private put(share: number): void {
     document.body.style.setProperty('--upper', String(Math.max(0, Math.min(1, share))));
     this.bar.setAttribute('aria-valuenow', String(Math.round(this.share * 100)));
-    this.changed();
+    this.onChange();
   }
   /** 止まった所の割合に合わせて、覚えておく */
   private settle(): void {
@@ -84,7 +84,7 @@ export class Split {
     this.put(share);
     remember(KEY, share.toFixed(4));
   }
-  private half(): void {
+  private resetToHalf(): void {
     this.put(HALF);
     remember(KEY, String(HALF));
   }

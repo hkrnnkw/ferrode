@@ -5,33 +5,33 @@ import { globSync, readFileSync } from 'node:fs';
 
 const HOME = 'app/style/color.css';
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-const bare = (s: string) => s.replace(/\/\*[^]*?\*\//g, '');
+const stripComments = (s: string) => s.replace(/\/\*[^]*?\*\//g, '');
 /** { } の中の --名前: 値 */
-const vars = (s: string) => new Map([...s.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2]]));
+const parseVars = (s: string) => new Map([...s.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2]]));
 
-const [samples, light, auto, dark] = bare(read(HOME))
+const [samples, light, auto, dark] = stripComments(read(HOME))
   .split(/:root[^{]*\{/)
   .slice(1)
-  .map(vars);
+  .map(parseVars);
 const files = globSync(['app/**/*.{css,ts}', 'index.html'], { cwd: new URL('..', import.meta.url) })
   .map(f => f.replaceAll('\\', '/'))
   .filter(f => f !== HOME && f !== 'app/ja.ts');
 
 /** 役割の名前から、色見本の値へ */
-const color = (theme: Map<string, string>, role: string) => {
+const getColor = (theme: Map<string, string>, role: string) => {
   const name = /^var\(--([\w-]+)\)$/.exec(theme.get(role) ?? '')?.[1] ?? '';
   const hex = samples.get(name);
   assert.ok(hex, `${role} は色見本を指していない`);
   return hex;
 };
 /** sRGB の 16 進から、光の量に比例した R G B へ */
-const linear = (hex: string) =>
+const toLinear = (hex: string) =>
   [1, 3, 5]
     .map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
 /** OKLCH の明るさ・鮮やかさ・色相 */
-function oklch(hex: string): [l: number, c: number, h: number] {
-  const [r, g, b] = linear(hex);
+function toOklch(hex: string): [l: number, c: number, h: number] {
+  const [r, g, b] = toLinear(hex);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -44,9 +44,9 @@ function oklch(hex: string): [l: number, c: number, h: number] {
   ];
 }
 /** WCAG の明るさの比 */
-const contrast = (a: string, b: string) => {
+const measureContrast = (a: string, b: string) => {
   const [hi, lo] = [a, b]
-    .map(linear)
+    .map(toLinear)
     .map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b)
     .sort((p, q) => q - p);
   return (hi + 0.05) / (lo + 0.05);
@@ -55,7 +55,7 @@ const contrast = (a: string, b: string) => {
 test('色の値は color.css のほかに書かない', () => {
   for (const f of files) {
     // 題字の輪郭や番号の # と分けるため、16 進は 3・4・6・8 桁で終わるものだけを数える
-    const src = f.endsWith('.css') ? bare(read(f)) : read(f).replace(/(?:href|xlink:href)="#[^"]*"/g, '');
+    const src = f.endsWith('.css') ? stripComments(read(f)) : read(f).replace(/(?:href|xlink:href)="#[^"]*"/g, '');
     const found = src.match(
       /(?<![\w&/])#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[\d.]/gi,
     );
@@ -91,13 +91,14 @@ test('色見本は color.css の中だけで使い、役割はどれも使われ
 test('CSS が使う名前は、どこかで決めてある', () => {
   const known = new Set([
     ...light.keys(),
-    ...files.filter(f => f.endsWith('.css')).flatMap(f => [...vars(read(f)).keys()]),
+    ...files.filter(f => f.endsWith('.css')).flatMap(f => [...parseVars(read(f)).keys()]),
   ]);
   // 位置や幅は、画面を動かすコードが入れる
   for (const f of files.filter(f => f.endsWith('.ts')))
     for (const m of read(f).matchAll(/setProperty\('--([\w-]+)'/g)) known.add(m[1]);
   for (const f of files.filter(f => f.endsWith('.css')))
-    for (const [, name] of bare(read(f)).matchAll(/var\(--([\w-]+)/g)) assert.ok(known.has(name), `${f} の --${name}`);
+    for (const [, name] of stripComments(read(f)).matchAll(/var\(--([\w-]+)/g))
+      assert.ok(known.has(name), `${f} の --${name}`);
 });
 
 test('明るい画面と暗い画面は同じ役割を持ち、暗い画面の二か所は同じ', () => {
@@ -109,7 +110,7 @@ test('色見本は、名前どおりの明るさと、系統ごとにそろっ�
   const HUE: Record<string, number> = { blue: 266, mist: 274, green: 180, orange: 60, yellow: 88, red: 33 };
   for (const [name, hex] of samples) {
     const [, family, step, alpha] = /^([a-z]+)-(\d+)(?:-a(\d+))?$/.exec(name) ?? [];
-    const [l, c, h] = oklch(hex);
+    const [l, c, h] = toOklch(hex);
     assert.ok(Math.abs(l * 100 - Number(step)) < 0.5, `--${name} の明るさは ${(l * 100).toFixed(1)}`);
     if (family === 'iron') assert.ok(c < 0.008, `--${name} に色が付いている`);
     else assert.ok(Math.abs(h - HUE[family]) < 2, `--${name} の色相は ${h.toFixed(0)}`);
@@ -131,7 +132,7 @@ test('文字は、地の上で楽に読める', () => {
   for (const [name, theme] of Object.entries({ light, dark }))
     for (const pair of pairs.split(',')) {
       const [text, ground] = pair.trim().split(' ');
-      const ratio = contrast(color(theme, text), color(theme, ground));
+      const ratio = measureContrast(getColor(theme, text), getColor(theme, ground));
       assert.ok(ratio >= 4.5, `${name}: ${ground} の上の ${text} は ${ratio.toFixed(2)}`);
     }
 });

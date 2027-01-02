@@ -6,9 +6,9 @@
 
 import { $, el } from './dom.ts';
 import { ICONS } from './icons.ts';
-import { type Choice, type Listed, choices } from './models.ts';
+import { type Choice, type Listed, listChoices } from './models.ts';
 import { Nest } from './nest.ts';
-import { type Link, SERVICES, faultOf, models, ownerOf, probe, strayOf } from './service.ts';
+import { type Link, SERVICES, toFault, fetchModels, findOwner, probe, findStray } from './service.ts';
 import { recall, remember, forget } from './storage.ts';
 import { tr } from './say.ts';
 
@@ -48,7 +48,7 @@ type Use = Link | 'lent' | null;
 
 export class Connect {
   /** 使う相手が変わった */
-  private readonly changed: (use: Use) => void;
+  private readonly onChange: (use: Use) => void;
   /** アプリが貸す AI のモデル。貸していなければ null */
   private lender: string | null = null;
   /** つないだ相手に、途中で断られた。外すまでは、断りなくアプリの AI へ曲を送らない */
@@ -76,9 +76,11 @@ export class Connect {
   private readonly model = el('input');
   private readonly services = new Nest(Object.assign(this.service, { id: 'service' }), 'Service', () => {
     this.move();
-    this.touched();
+    this.handleTouch();
   });
-  private readonly nest = new Nest(Object.assign(this.model, { id: 'model' }), 'List of models', () => this.touched());
+  private readonly nest = new Nest(Object.assign(this.model, { id: 'model' }), 'List of models', () =>
+    this.handleTouch(),
+  );
   private readonly go = el('button', 'go-ai', 'Connect');
   private readonly off = el('button', 'off', 'Disconnect');
   private readonly told = el('output');
@@ -96,8 +98,8 @@ export class Connect {
     this.told,
   );
 
-  constructor(box: HTMLElement, changed: (use: Use) => void) {
-    this.changed = changed;
+  constructor(box: HTMLElement, onChange: (use: Use) => void) {
+    this.onChange = onChange;
     this.head.insertAdjacentHTML('afterbegin', ICONS.spark);
     this.head.append(this.state);
     this.head.type = this.off.type = 'button';
@@ -116,7 +118,7 @@ export class Connect {
     for (const i of [this.base, this.key, this.model]) i.spellcheck = false;
     this.base.onchange = () => this.move();
     this.key.onchange = () => void this.list();
-    this.form.oninput = () => this.touched();
+    this.form.oninput = () => this.handleTouch();
     addEventListener('storage', e => (e.key === KEY || e.key === null) && this.follow());
     this.form.onsubmit = e => {
       e.preventDefault();
@@ -150,7 +152,7 @@ export class Connect {
     if (!this.trying) this.hint();
   }
   /** 使っている途中で、キーが通らなくなった。書いたものは残す */
-  lost(): void {
+  handleLost(): void {
     if (!this.link) return;
     this.dropped = true;
     this.link = { ...this.link, on: false };
@@ -187,7 +189,7 @@ export class Connect {
     const same = place === this.at || (place === 'other' && this.service.value === 'other');
     if (place && !same) {
       this.model.value = '';
-      if (ownerOf(this.key.value.trim()) !== this.service.value) this.key.value = '';
+      if (findOwner(this.key.value.trim()) !== this.service.value) this.key.value = '';
     }
     void this.list();
   }
@@ -209,7 +211,7 @@ export class Connect {
   }
   /** 前の知らせを消す。キーが選んだ提供元と食い違っている間は、そのことを知らせ続ける */
   private hint(): void {
-    const stray = strayOf(this.written);
+    const stray = findStray(this.written);
     if (stray) return this.tell(stray.message, 'bad');
     this.tell('');
   }
@@ -226,10 +228,10 @@ export class Connect {
     // 相手を選ぶまでは、キーをどこにも送らない
     if (!l.service) return show('Choose a service to see the list');
     if (l.service === 'other' && !l.base) return show('Type a name');
-    if ((!l.key || strayOf(l)) && !SERVICES[l.service].open) return show('Enter the key to see the list');
+    if ((!l.key || findStray(l)) && !SERVICES[l.service].open) return show('Enter the key to see the list');
     show('Getting the list');
     try {
-      const found = choices(l.service, await this.ask(l, ctl.signal));
+      const found = listChoices(l.service, await this.ask(l, ctl.signal));
       if (ctl.signal.aborted) return;
       show(found.length ? 'Choose or type a name' : 'Type a name', found);
     } catch (e) {
@@ -237,19 +239,19 @@ export class Connect {
       show('Type a name');
       // 一覧を出さないサーバーもある。もう書いてあれば、候補は要らない
       if (l.service === 'other' || this.written.model) return;
-      const { code, message } = faultOf(e);
+      const { code, message } = toFault(e);
       this.tell(code === 'rejected' ? message : 'Could not get the list', 'bad');
     }
   }
 
   /** キーなしで見られるかもしれない一覧には、キーを付けずに頼む。だめなら、もうつないだことのある相手にだけ付ける */
   private async ask(l: Link, signal: AbortSignal): Promise<Listed[]> {
-    if (!SERVICES[l.service].open) return models(l, signal);
-    return models({ ...l, key: '' }, signal).catch((e: unknown) => {
+    if (!SERVICES[l.service].open) return fetchModels(l, signal);
+    return fetchModels({ ...l, key: '' }, signal).catch((e: unknown) => {
       const { link } = this;
       const met = link?.service === l.service && link.base === l.base && link.key === l.key;
       if (!met || !l.key) throw e;
-      return models(l, signal);
+      return fetchModels(l, signal);
     });
   }
 
@@ -269,14 +271,14 @@ export class Connect {
       this.tell('Connected');
       if (this.nest.empty) void this.list(); // つないだ後なら、見られるものもある
     } catch (e) {
-      if (!ctl.signal.aborted) this.tell(faultOf(e).message, 'bad');
+      if (!ctl.signal.aborted) this.tell(toFault(e).message, 'bad');
     } finally {
       if (this.trying === ctl) this.trying = null;
       this.go.disabled = !!this.trying;
     }
   }
   /** 書き換えたら、前に書いたもので確かめた結果は要らない */
-  private touched(): void {
+  private handleTouch(): void {
     this.halt();
     this.hint();
   }
@@ -326,6 +328,6 @@ export class Connect {
     this.state.dataset.say = text;
     this.state.textContent = tr(text);
     this.about.hidden = using !== 'lent';
-    this.changed(using);
+    this.onChange(using);
   }
 }

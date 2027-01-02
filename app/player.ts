@@ -17,7 +17,7 @@ export interface Hearing {
 }
 interface Hooks {
   /** 動きをすぐ音にしたいときに true */
-  hurry: () => boolean;
+  shouldHurry: () => boolean;
   /** 発散した音を止めたとき */
   onBroken: OnBroken;
   /** 音が多すぎて、鳴らさない小節に来たとき */
@@ -109,7 +109,7 @@ export class Player {
   private get ahead(): number {
     if (document.hidden) return 1.6;
     if (this.out.mode !== 'worklet') return 0.2;
-    return this.hooks.hurry() ? 0.06 : 0.14;
+    return this.hooks.shouldHurry() ? 0.06 : 0.14;
   }
   pump(): void {
     if (!this.transport) return;
@@ -126,28 +126,28 @@ export class Player {
   }
   /** いま聞こえている位置(小節)。止まっていれば null */
   get position(): number | null {
-    return this.transport && this.transport.heard(this.out.ctx.currentTime - this.lag).pos;
+    return this.transport && this.transport.getHeard(this.out.ctx.currentTime - this.lag).pos;
   }
   /** いま聞こえているもの。止まっていれば null */
   hear(): Hearing | null {
     if (!this.transport) return null;
     const { lag } = this;
     const sec = this.out.ctx.currentTime - lag;
-    const { program } = this.transport.heard(sec);
+    const { program } = this.transport.getHeard(sec);
     // 速い音でも点滅に見えないよう、印は少し長めに残す
     this.shown = this.shown.filter(e => e.sec + Math.max(0.22, Math.min(e.dur, 0.6)) > sec);
-    return { program, wave: this.wave(lag, program.barSec), notes: this.shown.filter(e => e.sec <= sec) };
+    return { program, wave: this.getWave(lag, program.barSec), notes: this.shown.filter(e => e.sec <= sec) };
   }
   /** いまの音の波形 */
-  private wave(late: number, barSec: number): Wave {
+  private getWave(late: number, barSec: number): Wave {
     const { ctx, meter } = this.out;
     const n = meter.fftSize;
     const x = (this.samples ??= new Float32Array(n));
     meter.getFloatTimeDomainData(x);
-    const at = (bars: number) => Math.round(n - (late + bars * barSec) * ctx.sampleRate); // 耳に届くまでの遅れの分だけ前を読む
+    const toSample = (bars: number) => Math.round(n - (late + bars * barSec) * ctx.sampleRate); // 耳に届くまでの遅れの分だけ前を読む
     return (from, to) => {
-      const a = at(from);
-      const b = Math.min(n, Math.max(a + 1, at(to)));
+      const a = toSample(from);
+      const b = Math.min(n, Math.max(a + 1, toSample(to)));
       if (a < 0 || a >= n) return null;
       const heard = x.subarray(a, b);
       return [heard.reduce((m, v) => (v < m ? v : m)), heard.reduce((m, v) => (v > m ? v : m))];

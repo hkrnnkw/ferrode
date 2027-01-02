@@ -3,9 +3,9 @@
 import { type Analysis, describe, complete } from '../src/lang/assist.ts';
 import type { Choice, Choices } from '../src/lang/complete.ts';
 import type { Card } from '../src/lang/describe.ts';
-import { closest, el } from './dom.ts';
+import { findClosest, el } from './dom.ts';
 import type { Span } from './editor.ts';
-import { ceiling } from './head.ts';
+import { measureCeiling } from './head.ts';
 import type { Issue } from './message.ts';
 import { tr, toJa } from './say.ts';
 
@@ -15,18 +15,18 @@ const TAP = 350; // 指で触れてから説明を出すまで。文字盤が出
 /** 手助けを出す欄。コードの欄と、下書き */
 export interface Field {
   readonly area: HTMLElement;
-  /** 調べた文字(analysis の src)と同じ数え方の、文字・選んでいる範囲・場所 */
+  /** 調べた文字(getAnalysis の src)と同じ数え方の、文字・選んでいる範囲・場所 */
   readonly text: string;
   readonly sel: Span;
-  offsetAt: (x: number, y: number) => number | null;
-  rectOf: (from: number, to: number, pos?: number) => DOMRect | null;
+  getOffsetAt: (x: number, y: number) => number | null;
+  getRect: (from: number, to: number, pos?: number) => DOMRect | null;
   replace: (from: number, to: number, s: string, sel: Span) => void;
 }
 interface Hooks {
   /** いまの文字を調べた結果 */
-  analysis: () => Analysis;
+  getAnalysis: () => Analysis;
   /** その位置の誤り(bad)と注意 */
-  issuesAt: (pos: number) => (Issue & { bad?: boolean })[];
+  findIssuesAt: (pos: number) => (Issue & { bad?: boolean })[];
   /** import の行を足す。なければ、まだ取り込んでいない言葉は候補に出さない */
   bring?: (path: string) => void;
 }
@@ -72,7 +72,7 @@ export class Hints {
     // mousedown で入力欄のフォーカスを奪わない
     this.list.addEventListener('mousedown', e => e.preventDefault());
     this.list.addEventListener('click', e => {
-      const li = closest(e, 'li');
+      const li = findClosest(e, 'li');
       if (li) this.accept([...this.list.children].indexOf(li));
     });
   }
@@ -94,14 +94,14 @@ export class Hints {
       this.close();
     });
     area.addEventListener('click', e => {
-      if (this.touched) this.tap(this.field.offsetAt(e.clientX, e.clientY));
+      if (this.touched) this.tap(this.field.getOffsetAt(e.clientX, e.clientY));
     });
     area.addEventListener('blur', () => {
       this.chord = false;
       this.unhover();
       this.close();
     });
-    area.addEventListener('input', e => this.input(e as InputEvent));
+    area.addEventListener('input', e => this.handleInput(e as InputEvent));
     area.addEventListener('compositionend', () => this.offer());
     area.addEventListener('keyup', e => {
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) this.close();
@@ -134,7 +134,7 @@ export class Hints {
       return;
     this.unhover();
     this.timer = window.setTimeout(() => {
-      const pos = this.field.offsetAt(x, y);
+      const pos = this.field.getOffsetAt(x, y);
       if (pos !== null) this.explain(pos);
     }, REST);
   }
@@ -164,16 +164,16 @@ export class Hints {
 
   /** 説明することがあれば出して true */
   private explain(pos: number): boolean {
-    const issues = this.hooks.issuesAt(pos);
-    const c = describe(this.hooks.analysis(), pos);
+    const issues = this.hooks.findIssuesAt(pos);
+    const c = describe(this.hooks.getAnalysis(), pos);
     if (!c && !issues.length) return false;
     const { from, to } = c ?? issues[0];
-    const rect = this.field.rectOf(from, to, pos);
+    const rect = this.field.getRect(from, to, pos);
     if (!rect) return false;
     this.card.hidden = false;
     this.card.replaceChildren(
       ...issues.map(i => el('p', i.bad ? 'bad' : 'warn', tr(i.message))),
-      ...(c ? body(c) : []),
+      ...(c ? buildBody(c) : []),
     );
     this.under = rect;
     place(this.card, rect);
@@ -182,7 +182,7 @@ export class Hints {
 
   /* ---------- 候補 ---------- */
 
-  private input(e: InputEvent): void {
+  private handleInput(e: InputEvent): void {
     if (this.putting) return;
     this.unhover();
     if (e.isComposing) return this.close();
@@ -195,7 +195,7 @@ export class Hints {
     const { text, sel } = this.field;
     const [pos, end] = sel;
     if (pos !== end) return this.close();
-    const found = complete(this.hooks.analysis(), pos, toJa);
+    const found = complete(this.hooks.getAnalysis(), pos, toJa);
     const items = found?.items.filter(it => !it.bring || this.hooks.bring);
     const c = found && items?.length ? { ...found, items } : null;
     const typed = !!c && pos > c.from;
@@ -221,7 +221,7 @@ export class Hints {
     this.list.hidden = false;
     this.list.scrollTop = 0;
     this.select(0);
-    place(this.list, this.field.rectOf(c.from, Math.max(c.from + 1, pos), c.from));
+    place(this.list, this.field.getRect(c.from, Math.max(c.from + 1, pos), c.from));
   }
 
   private select(i: number): void {
@@ -253,7 +253,7 @@ export class Hints {
   }
 
   /** 入力欄より先にキーを受け取る。使ったら true */
-  key(e: KeyboardEvent): boolean {
+  handleKey(e: KeyboardEvent): boolean {
     if (e.isComposing || ['Control', 'Meta', 'Shift', 'Alt'].includes(e.key)) return false;
     const { chord } = this;
     const letter = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? e.key.toLowerCase() : '';
@@ -300,7 +300,7 @@ export class Hints {
   }
 }
 
-function body(c: Card): HTMLElement[] {
+function buildBody(c: Card): HTMLElement[] {
   const head = el('div', 'what');
   const title = el('b');
   const at = c.at ?? '';
@@ -330,7 +330,7 @@ function place(box: HTMLElement, r: DOMRect | null): void {
   const h = box.offsetHeight;
   // 指で触る画面では、文字盤にも上の段にも隠れていない所
   const view = visualViewport;
-  const top = Math.max(view?.offsetTop ?? 0, ceiling());
+  const top = Math.max(view?.offsetTop ?? 0, measureCeiling());
   const below = (view?.offsetTop ?? 0) + (view?.height ?? innerHeight) - r.bottom - 12;
   const above = r.top - top - 12;
   const down = h <= below || below >= above;

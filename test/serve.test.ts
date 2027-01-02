@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import { type IncomingHttpHeaders, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { headersOf } from '../bin/headers.ts';
-import { editorServer } from '../bin/serve.ts';
+import { buildHeaders } from '../bin/headers.ts';
+import { createEditorServer } from '../bin/serve.ts';
 
 async function start(t: TestContext) {
-  const server = editorServer(fileURLToPath(new URL('..', import.meta.url))).listen(0, '127.0.0.1');
+  const server = createEditorServer(fileURLToPath(new URL('..', import.meta.url))).listen(0, '127.0.0.1');
   t.after(() => server.close());
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
@@ -99,7 +99,7 @@ test('ページは、自分のファイルしか読み込まない', async t => 
   const { headers, body } = await get('/');
   const policy = headers['content-security-policy'];
   assert.equal(headers['x-content-type-options'], 'nosniff');
-  assert.equal(policy, headersOf(body)['content-security-policy']);
+  assert.equal(policy, buildHeaders(body)['content-security-policy']);
   assert.match(String(policy), /^default-src 'none'; script-src 'self' 'sha256-[\w+/]{43}='; style-src 'self';/);
   assert.doesNotMatch(String(policy), /unsafe/);
   // 見出しが許さない書き方を、ページに置かない

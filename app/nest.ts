@@ -3,16 +3,16 @@
 // 欄は二通り。文字の欄(input)には、いつでもそのまま書けて、打てば、合うものだけを入れ子にせずに並べる。
 // 押す欄(button)は、候補から選ぶだけ。どちらも焦点は欄に置いたままにし、選んだものは欄の value に入れる
 
-import { closest, el } from './dom.ts';
+import { findClosest, el } from './dom.ts';
 import type { Choice } from './models.ts';
 
 const EDGE = 8; // 画面の端との間
 const ROOM = 260; // 欄の下にこれだけ空いていれば、長い一覧でも下に開く
 const SLOPE = 160; // 横の続きへ斜めに向かう間、途中の項目を開かずに待つ時間(ミリ秒)
 
-const leaves = (list: Choice[]): Choice[] => list.flatMap(c => (c.kids.length ? leaves(c.kids) : [c]));
+const collectLeaves = (list: Choice[]): Choice[] => list.flatMap(c => (c.kids.length ? collectLeaves(c.kids) : [c]));
 const holds = (c: Choice, id: string): boolean => c.id === id || c.kids.some(k => holds(k, id));
-const finger = (e: Event) => e instanceof PointerEvent && e.pointerType === 'touch';
+const isFinger = (e: Event) => e instanceof PointerEvent && e.pointerType === 'touch';
 
 export class Nest {
   /** 文字の欄の右端に置く矢印。候補があるときだけ出す */
@@ -20,16 +20,16 @@ export class Nest {
   readonly root = el('ul', 'nest');
   private readonly field: HTMLInputElement | HTMLButtonElement;
   /** 候補から選んで、欄を書き換えた */
-  private readonly picked: () => void;
+  private readonly onPick: () => void;
   private choices: Choice[] = [];
   private readonly meant = new WeakMap<Element, Choice>();
   /** いま選んでいる項目 */
   private at: HTMLElement | null = null;
   private slope = 0;
 
-  constructor(field: HTMLInputElement | HTMLButtonElement, label: string, picked: () => void) {
+  constructor(field: HTMLInputElement | HTMLButtonElement, label: string, onPick: () => void) {
     this.field = field;
-    this.picked = picked;
+    this.onPick = onPick;
     const { root, arrow } = this;
     root.id = `${field.id}-nest`;
     root.popover = 'manual';
@@ -44,13 +44,13 @@ export class Nest {
     this.offer([]);
 
     const press = (e: Event) => {
-      if (!finger(e)) field.focus();
+      if (!isFinger(e)) field.focus();
       this.toggle();
     };
     if (field instanceof HTMLInputElement) {
       field.autocomplete = 'off';
       field.setAttribute('aria-autocomplete', 'list');
-      field.addEventListener('click', e => !finger(e) && this.toggle()); // 指では、文字を打つ用意だけをする
+      field.addEventListener('click', e => !isFinger(e) && this.toggle()); // 指では、文字を打つ用意だけをする
       field.addEventListener('input', e => !(e as InputEvent).isComposing && this.match());
       field.addEventListener('compositionend', () => this.match());
       arrow.onclick = press;
@@ -61,15 +61,15 @@ export class Nest {
         if (e.key === ' ') e.preventDefault();
       };
     }
-    field.onkeydown = e => this.key(e);
+    field.onkeydown = e => this.handleKey(e);
     field.addEventListener('blur', () => this.close());
     // 欄の焦点を奪わない
     for (const x of [root, arrow]) x.addEventListener('mousedown', e => e.preventDefault());
     root.addEventListener('pointermove', e => this.hover(e));
     root.addEventListener('pointerleave', () => clearTimeout(this.slope));
     root.addEventListener('click', e => {
-      const li = closest(e, 'li');
-      if (li) this.take(li, finger(e) && !!li.querySelector(':scope > :popover-open'));
+      const li = findClosest(e, 'li');
+      if (li) this.take(li, isFinger(e) && !!li.querySelector(':scope > :popover-open'));
     });
     // 指で開いたときは欄に焦点がないので、blur では閉じられない
     addEventListener(
@@ -120,14 +120,16 @@ export class Nest {
     const typed = this.field.value.trim().toLowerCase();
     if (!typed) return this.show(this.choices);
     const words = typed.split(/\s+/);
-    const found = leaves(this.choices).filter(c => words.every(w => `${c.id} ${c.label}`.toLowerCase().includes(w)));
+    const found = collectLeaves(this.choices).filter(c =>
+      words.every(w => `${c.id} ${c.label}`.toLowerCase().includes(w)),
+    );
     // 書き終えた名前ひとつだけなら、もう手助けは要らない
     this.show(found.length === 1 && found[0].id.toLowerCase() === typed ? [] : found);
   }
   private show(list: Choice[]): void {
     this.close();
     if (!list.length) return;
-    this.root.replaceChildren(...this.rows(list, this.root.id));
+    this.root.replaceChildren(...this.buildRows(list, this.root.id));
     this.root.showPopover();
     this.root.scrollTop = 0;
     this.field.ariaExpanded = 'true';
@@ -135,7 +137,7 @@ export class Nest {
     const now = this.writes ? null : this.root.querySelector<HTMLElement>('[aria-current]');
     if (now) this.go(now);
   }
-  private rows(list: Choice[], above: string): HTMLElement[] {
+  private buildRows(list: Choice[], above: string): HTMLElement[] {
     return list.map((c, i) => {
       const li = el('li', '', el('span', '', c.label));
       li.id = `${above}-${i}`;
@@ -143,7 +145,7 @@ export class Nest {
       if (this.field.value && holds(c, this.field.value.trim())) li.ariaCurrent = 'true';
       this.meant.set(li, c);
       if (c.kids.length) {
-        const sub = el('ul', 'nest', ...this.rows(c.kids, li.id));
+        const sub = el('ul', 'nest', ...this.buildRows(c.kids, li.id));
         sub.popover = 'manual';
         sub.role = 'group';
         li.ariaExpanded = 'false';
@@ -178,12 +180,12 @@ export class Nest {
     if (c.kids.length) return this.go(li, !shut);
     this.field.value = c.id;
     this.close();
-    this.picked();
+    this.onPick();
   }
 
   private hover(e: PointerEvent): void {
-    const li = closest(e, 'li');
-    if (finger(e) || !li) return;
+    const li = findClosest(e, 'li');
+    if (isFinger(e) || !li) return;
     clearTimeout(this.slope);
     const sub = li.parentElement?.querySelector(':scope > li > :popover-open');
     if (li === this.at && (sub?.parentElement === li || li.ariaExpanded === null)) return;
@@ -193,10 +195,10 @@ export class Nest {
     else this.go(li, true);
   }
 
-  private key(e: KeyboardEvent): void {
+  private handleKey(e: KeyboardEvent): void {
     if (e.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const { at, open } = this;
-    const used = (): boolean => {
+    const useKey = (): boolean => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return this.step(e.key === 'ArrowDown' ? 1 : -1);
       if (e.key === 'Escape' && open) return (this.close(), true);
       if (!this.writes && /^(Enter| )$/.test(e.key)) return (at ? this.take(at) : this.toggle(), true);
@@ -209,7 +211,7 @@ export class Nest {
       if (e.key === 'ArrowLeft' && up) return (this.go(up), true);
       return false;
     };
-    if (!used()) return;
+    if (!useKey()) return;
     e.preventDefault();
     e.stopPropagation();
   }
@@ -246,22 +248,22 @@ export class Nest {
     const below = innerHeight - f.bottom - EDGE;
     const above = f.top - EDGE;
     const { root } = this;
-    const down = Math.min(root.scrollHeight + 2 * line(root), ROOM) <= below || below >= above;
+    const down = Math.min(root.scrollHeight + 2 * getBorder(root), ROOM) <= below || below >= above;
     // スクロールは 1px 刻みなので、端数があると、選んだ行の端が欠ける
     root.style.maxHeight = `${Math.floor(down ? below : above)}px`;
     root.style.minWidth = `${this.root.querySelector('ul') ? 0 : f.width}px`;
-    put(root, f.left, down ? f.bottom - line(root) : f.top - root.offsetHeight + line(root));
-    for (const sub of root.querySelectorAll<HTMLElement>(':popover-open')) beside(sub);
+    put(root, f.left, down ? f.bottom - getBorder(root) : f.top - root.offsetHeight + getBorder(root));
+    for (const sub of root.querySelectorAll<HTMLElement>(':popover-open')) putBeside(sub);
   }
 }
 
-const line = (box: HTMLElement) => box.clientLeft; // 枠の太さ。隣り合う枠を、一本に重ねる
+const getBorder = (box: HTMLElement) => box.clientLeft; // 枠の太さ。隣り合う枠を、一本に重ねる
 function put(box: HTMLElement, x: number, y: number): void {
   box.style.left = `${Math.max(EDGE, Math.min(x, innerWidth - box.offsetWidth - EDGE))}px`;
   box.style.top = `${Math.max(EDGE, Math.min(y, innerHeight - box.offsetHeight - EDGE))}px`;
 }
 /** 続きを、項目の右に置く。入らなければ左。どちらにも入らない狭い画面では、項目のすぐ下に重ねる */
-function beside(sub: HTMLElement): void {
+function putBeside(sub: HTMLElement): void {
   const li = sub.parentElement;
   const box = li?.parentElement;
   if (!li || !box) return;
@@ -269,8 +271,8 @@ function beside(sub: HTMLElement): void {
   const from = box.getBoundingClientRect();
   const w = sub.offsetWidth;
   const sides: [name: string, x: number, fits: boolean][] = [
-    ['right', from.right - line(sub), from.right - line(sub) + w <= innerWidth - EDGE],
-    ['left', from.left + line(sub) - w, from.left + line(sub) - w >= EDGE],
+    ['right', from.right - getBorder(sub), from.right - getBorder(sub) + w <= innerWidth - EDGE],
+    ['left', from.left + getBorder(sub) - w, from.left + getBorder(sub) - w >= EDGE],
   ];
   // 左へ開いた続きの、そのまた続きは、左へ。戻ると、もとの一覧に重なる
   const [side, x] = (box.dataset.side === 'left' ? sides.toReversed() : sides).find(s => s[2]) ?? [
@@ -278,5 +280,5 @@ function beside(sub: HTMLElement): void {
     from.left + row.height,
   ];
   sub.dataset.side = side;
-  put(sub, x, side === 'under' ? row.bottom : row.top - line(sub));
+  put(sub, x, side === 'under' ? row.bottom : row.top - getBorder(sub));
 }

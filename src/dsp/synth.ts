@@ -20,7 +20,7 @@ interface Tail {
 export interface Unit {
   run(a: number, b: number): void;
   reset?(seed: number): void;
-  tail?(i: number): Tail;
+  getTail?(i: number): Tail;
   save?(): State;
   load?(v: State): void;
 }
@@ -38,7 +38,7 @@ const TAU = Math.PI * 2;
 const { sin, tan, tanh, abs, exp, min, max, floor, pow, PI } = Math;
 
 /** 段差を滑らかにして折り返し雑音を抑える(polyBLEP) */
-const blep = (p: number, d: number) => {
+const computeBlep = (p: number, d: number) => {
   if (p < d) {
     const x = p / d;
     return x + x - x * x - 1;
@@ -91,7 +91,7 @@ export class SVF {
 }
 
 /** 位相 p(0〜1)、1 サンプルの進み d、幅 w から波形を作る */
-const osc =
+const makeOsc =
   (shape: (p: number, d: number, w: number) => number): Make =>
   (o, [f, w], sr) => {
     let p = 0;
@@ -113,13 +113,13 @@ const osc =
       },
     };
   };
-const pulse = (p: number, d: number, w: number) => {
+const shapePulse = (p: number, d: number, w: number) => {
   let q = p + 1 - w;
   if (q >= 1) q -= 1;
-  return (p < w ? 1 : -1) + blep(p, d) - blep(q, d) - (2 * w - 1);
+  return (p < w ? 1 : -1) + computeBlep(p, d) - computeBlep(q, d) - (2 * w - 1);
 };
 
-const each =
+const mapEach =
   (f: (x: number, y: number, z: number) => number): Make =>
   (o, [x, y, z]) => ({
     run(a, b) {
@@ -127,7 +127,7 @@ const each =
     },
   });
 
-const filter =
+const makeFilter =
   (mode: 0 | 1 | 2): Make =>
   (o, [x, c, q], sr) => {
     const f = new SVF(sr);
@@ -149,7 +149,7 @@ const filter =
     };
   };
 
-// よく使う演算は専用のループにする(関数を渡す each は最適化されにくく、数倍遅い)
+// よく使う演算は専用のループにする(関数を渡す mapEach は最適化されにくく、数倍遅い)
 const mul: Make = (o, [x, y]) => ({
   run(a, b) {
     for (let i = a; i < b; i++) o[i] = x[i] * y[i];
@@ -199,10 +199,10 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
       },
     };
   },
-  saw: osc((p, d) => 2 * p - 1 - blep(p, d)),
-  tri: osc(p => 1 - 4 * abs(p - 0.5)),
-  sqr: osc((p, d) => pulse(p, d, 0.5)),
-  pulse: osc((p, d, w) => pulse(p, d, min(0.98, max(0.02, w)))),
+  saw: makeOsc((p, d) => 2 * p - 1 - computeBlep(p, d)),
+  tri: makeOsc(p => 1 - 4 * abs(p - 0.5)),
+  sqr: makeOsc((p, d) => shapePulse(p, d, 0.5)),
+  pulse: makeOsc((p, d, w) => shapePulse(p, d, min(0.98, max(0.02, w)))),
   super: (o, [f, det], sr) => {
     // ずれの比は Adam Szabo, How to Emulate the Super Saw の測定値を丸めたもの
     const off = [0, -0.11, 0.11, -0.063, 0.063, -0.02, 0.02];
@@ -301,7 +301,7 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
         fresh = true;
         seed = s || 1;
       },
-      tail: i => ({ abs: tm[i] }),
+      getTail: i => ({ abs: tm[i] }),
       run(a, b) {
         for (let i = a; i < b; i++) {
           const c = 0.5 + 0.49 * br[i];
@@ -394,9 +394,9 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
     };
   },
 
-  lpf: filter(0),
-  bpf: filter(1),
-  hpf: filter(2),
+  lpf: makeFilter(0),
+  bpf: makeFilter(1),
+  hpf: makeFilter(2),
 
   adsr: (o, [A, D, S, Rl], sr, host) => {
     let v = 0;
@@ -406,7 +406,7 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
         v = 0;
         rel = -1;
       },
-      tail: i => ({ gate: Rl[i] }),
+      getTail: i => ({ gate: Rl[i] }),
       run(a, b) {
         const at = max(1, A[a] * sr);
         const n0 = host.base;
@@ -425,7 +425,7 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
     };
   },
   perc: (o, [A, D], sr, host) => ({
-    tail: i => ({ abs: A[i] + D[i] }),
+    getTail: i => ({ abs: A[i] + D[i] }),
     run(a, b) {
       const at = max(1, A[a] * sr);
       const n0 = host.base;
@@ -435,7 +435,7 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
     },
   }),
   decay: (o, [D], sr, host) => ({
-    tail: i => ({ abs: D[i] }),
+    getTail: i => ({ abs: D[i] }),
     run(a, b) {
       fall(o, a, b, host.base + a, max(1, D[a] * sr), R, 1, 0);
     },
@@ -454,36 +454,36 @@ const MAKERS: Record<Exclude<PartName, WireName>, Make> = {
       for (let i = a; i < b; i++) o[i] = tanh(x[i] * g) * n;
     },
   }),
-  tanh: each(x => tanh(x)),
-  fold: each((x, k) => sin((x * k * PI) / 2)),
-  crush: each((x, b) => {
+  tanh: mapEach(x => tanh(x)),
+  fold: mapEach((x, k) => sin((x * k * PI) / 2)),
+  crush: mapEach((x, b) => {
     const q = pow(2, b - 1);
     return Math.round(x * q) / q;
   }),
-  mix: each((x, y, k) => x * (1 - k) + y * k),
-  abs: each(x => abs(x)),
-  min: each((x, y) => min(x, y)),
-  max: each((x, y) => max(x, y)),
-  pow: each((x, y) => pow(max(0, x), y)),
-  exp: each(x => exp(min(80, x))),
-  tan: each(x => tan(x)),
-  frac: each(x => x - floor(x)),
-  floor: each(x => floor(x)),
+  mix: mapEach((x, y, k) => x * (1 - k) + y * k),
+  abs: mapEach(x => abs(x)),
+  min: mapEach((x, y) => min(x, y)),
+  max: mapEach((x, y) => max(x, y)),
+  pow: mapEach((x, y) => pow(max(0, x), y)),
+  exp: mapEach(x => exp(min(80, x))),
+  tan: mapEach(x => tan(x)),
+  frac: mapEach(x => x - floor(x)),
+  floor: mapEach(x => floor(x)),
 };
 
 const OPERATORS: Record<Operator, Make> = {
   add,
   sub,
   mul,
-  div: each((x, y) => (abs(y) < 1e-9 ? 0 : x / y)),
-  lt: each((x, y) => (x < y ? 1 : 0)),
-  gt: each((x, y) => (x > y ? 1 : 0)),
+  div: mapEach((x, y) => (abs(y) < 1e-9 ? 0 : x / y)),
+  lt: mapEach((x, y) => (x < y ? 1 : 0)),
+  gt: mapEach((x, y) => (x > y ? 1 : 0)),
 };
 
 const LIMIT = 1e9; // self がこれを超えたら発散とみなす
 
 /** 部品ごとに違う乱数の種。同じ種だと pair(noise, noise) が左右で同じ音になる */
-export const seedAt = (seed: number, k: number): number =>
+export const deriveSeed = (seed: number, k: number): number =>
   (Math.imul(seed ^ (k + 1), 0x9e3779b1) ^ (seed >>> 13)) | 0 || 1;
 
 /**
@@ -491,7 +491,7 @@ export const seedAt = (seed: number, k: number): number =>
  * ブロック単位で回すと self が 128 サンプル遅れ、高い音の弦やフィルターを作れない。
  * selfs と outs は、左右があれば 2 本ずつになる。
  */
-function loop(inside: Unit[], selfs: Buf[], outs: Buf[], host: Host): Unit {
+function makeLoop(inside: Unit[], selfs: Buf[], outs: Buf[], host: Host): Unit {
   const last: number[] = selfs.map(() => 0);
   const wide = selfs.length > 1;
   const [s0, s1] = selfs;
@@ -506,16 +506,16 @@ function loop(inside: Unit[], selfs: Buf[], outs: Buf[], host: Host): Unit {
   return {
     reset(seed) {
       last.fill(0);
-      inside.forEach((n, k) => n.reset?.(seedAt(seed, k)));
+      inside.forEach((n, k) => n.reset?.(deriveSeed(seed, k)));
     },
     save: () => last,
     load(v: number[]) {
       for (let c = 0; c < last.length; c++) last[c] = v[c % v.length];
     },
-    tail(i) {
+    getTail(i) {
       const t = { abs: 0, gate: 0 };
       for (const n of inside) {
-        const x = n.tail?.(i);
+        const x = n.getTail?.(i);
         if (x) {
           t.abs = max(t.abs, x.abs ?? 0);
           t.gate = max(t.gate, x.gate ?? 0);
@@ -539,8 +539,8 @@ function loop(inside: Unit[], selfs: Buf[], outs: Buf[], host: Host): Unit {
 /** 名前ごとの本数 */
 type Widths = Record<string, number>;
 /** 式の結果が 1 本(モノラル)か 2 本(左右)か */
-function widthOf(e: Expr, env: Widths, ambient: Widths): number {
-  const w = (x: Expr) => widthOf(x, env, ambient);
+function measureWidth(e: Expr, env: Widths, ambient: Widths): number {
+  const measure = (x: Expr) => measureWidth(x, env, ambient);
   switch (e.op) {
     case 'num':
     case 'left':
@@ -553,22 +553,23 @@ function widthOf(e: Expr, env: Widths, ambient: Widths): number {
       return env[e.v];
     case 'let': {
       const inner: Widths = { ...env };
-      for (const b of e.binds) inner[b.name] = widthOf(b.expr, inner, ambient);
-      return widthOf(e.body, inner, ambient);
+      for (const b of e.binds) inner[b.name] = measureWidth(b.expr, inner, ambient);
+      return measureWidth(e.body, inner, ambient);
     }
     case 'user': {
       const inner: Widths = { ...ambient };
       e.params.forEach((p, i) => {
-        inner[p] = w(e.args[i]);
+        inner[p] = measure(e.args[i]);
       });
-      return bodyWidth(e, inner, ambient);
+      return measureBodyWidth(e, inner, ambient);
     }
     default:
-      return max(1, ...e.args.map(w));
+      return max(1, ...e.args.map(measure));
   }
 }
 /** self の本数は結果の本数と同じ。まず 1 本と仮定して調べる */
-const bodyWidth = (def: Body, env: Widths, ambient: Widths) => widthOf(def.body, { ...env, self: 1 }, ambient);
+const measureBodyWidth = (def: Body, env: Widths, ambient: Widths) =>
+  measureWidth(def.body, { ...env, self: 1 }, ambient);
 
 /** self を通る輪 1 つの目印 */
 type Loop = object;
@@ -604,11 +605,11 @@ export interface Graph {
 export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<string, Buf | [Buf, Buf]>): Graph {
   const states = new Map<string, Unit>();
   const none: Deps = new Set();
-  const union = (list: Deps[]): Deps => {
+  const mergeDeps = (list: Deps[]): Deps => {
     const live = list.filter(d => d.size);
     return live.length < 2 ? (live[0] ?? none) : new Set(live.flatMap(d => [...d]));
   };
-  const naming = (path: string): Naming => {
+  const makeNaming = (path: string): Naming => {
     const seen: Record<string, number> = {};
     return name => `${path}/${name}#${(seen[name] = (seen[name] ?? -1) + 1)}`;
   };
@@ -625,37 +626,39 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
     nodes.push({ node, deps });
     return buf;
   };
-  const constant = (v: number) => new Float64Array(BLOCK).fill(v);
+  const makeConstant = (v: number) => new Float64Array(BLOCK).fill(v);
 
   /** 部品は nodes に足していく */
-  const build = (e: Expr, env: Env, name: Naming, nodes: Wired[]): Signal => {
+  const build = (e: Expr, env: Env, makeName: Naming, nodes: Wired[]): Signal => {
     switch (e.op) {
       case 'num':
-        return { bufs: [constant(e.v)], deps: none };
+        return { bufs: [makeConstant(e.v)], deps: none };
       case 'var':
         return env[e.v];
       case 'let': {
         const inner: Env = { ...env };
-        for (const b of e.binds) inner[b.name] = build(b.expr, inner, name, nodes);
-        return build(e.body, inner, name, nodes);
+        for (const b of e.binds) inner[b.name] = build(b.expr, inner, makeName, nodes);
+        return build(e.body, inner, makeName, nodes);
       }
       case 'user': {
         const inner: Env = { ...ambient };
-        const path = name(e.name);
+        const path = makeName(e.name);
         e.params.forEach((p, i) => {
-          inner[p] = build(e.args[i], env, name, nodes);
+          inner[p] = build(e.args[i], env, makeName, nodes);
         });
-        return body(e, inner, path, nodes);
+        return buildBody(e, inner, path, nodes);
       }
     }
     const { op } = e;
-    const args = e.args.map(a => build(a, env, name, nodes));
+    const args = e.args.map(a => build(a, env, makeName, nodes));
     const [x, y] = args;
-    const mono = (v: Signal) =>
-      v.bufs.length === 1 ? v.bufs[0] : add(nodes, 'mul', [add(nodes, 'add', v.bufs, v.deps), constant(0.5)], v.deps);
+    const mixToMono = (v: Signal) =>
+      v.bufs.length === 1
+        ? v.bufs[0]
+        : add(nodes, 'mul', [add(nodes, 'add', v.bufs, v.deps), makeConstant(0.5)], v.deps);
     switch (op) {
       case 'pair':
-        return { bufs: [mono(x), mono(y)], deps: union([x.deps, y.deps]) };
+        return { bufs: [mixToMono(x), mixToMono(y)], deps: mergeDeps([x.deps, y.deps]) };
       case 'left':
         return { bufs: [x.bufs[0]], deps: x.deps };
       case 'right':
@@ -663,10 +666,10 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
       case 'swap':
         return { bufs: [...x.bufs].reverse(), deps: x.deps };
       case 'mono':
-        return { bufs: [mono(x)], deps: x.deps };
+        return { bufs: [mixToMono(x)], deps: x.deps };
     }
-    const deps = union(args.map(a => a.deps));
-    const key = name(op);
+    const deps = mergeDeps(args.map(a => a.deps));
+    const key = makeName(op);
     const bufs: Buf[] = [];
     for (let c = 0; c < max(1, ...args.map(a => a.bufs.length)); c++)
       bufs.push(
@@ -681,13 +684,16 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
     return { bufs, deps };
   };
 
-  const body = (def: Body, env: Env, path: string, nodes: Wired[]): Signal => {
-    if (!def.feeds) return build(def.body, env, naming(path), nodes);
+  const buildBody = (def: Body, env: Env, path: string, nodes: Wired[]): Signal => {
+    if (!def.feeds) return build(def.body, env, makeNaming(path), nodes);
     const count = (env: Env): Widths => Object.fromEntries(Object.entries(env).map(([k, v]) => [k, v.bufs.length]));
     const id: Loop = {};
-    const selfs = Array.from({ length: bodyWidth(def, count(env), count(ambient)) }, () => new Float64Array(BLOCK));
+    const selfs = Array.from(
+      { length: measureBodyWidth(def, count(env), count(ambient)) },
+      () => new Float64Array(BLOCK),
+    );
     const own: Wired[] = [];
-    const out = build(def.body, { ...env, self: { bufs: selfs, deps: new Set([id]) } }, naming(path), own);
+    const out = build(def.body, { ...env, self: { bufs: selfs, deps: new Set([id]) } }, makeNaming(path), own);
     const inside = own.filter(n => n.deps.has(id));
     // self に関わらない部品は輪の外へ出し、まとめて計算する
     nodes.push(...own.filter(n => !n.deps.has(id)));
@@ -707,7 +713,7 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
       });
       return to;
     });
-    const node = loop(
+    const node = makeLoop(
       inside.map(n => n.node),
       selfs,
       outs,
@@ -718,13 +724,13 @@ export function instantiate(expr: Body, sr: number, host: Host, inputs: Record<s
     return { bufs: outs, deps };
   };
 
-  const ambient: Env = { sr: { bufs: [constant(sr)], deps: none }, pi: { bufs: [constant(PI)], deps: none } };
+  const ambient: Env = { sr: { bufs: [makeConstant(sr)], deps: none }, pi: { bufs: [makeConstant(PI)], deps: none } };
   const env: Env = {};
   for (const [k, v] of Object.entries(inputs)) {
     env[k] = { bufs: Array.isArray(v) ? v : [v], deps: none };
     if (['freq', 'vel', 't', 'bar', 'beat', 'pos'].includes(k)) ambient[k] = env[k];
   }
   const nodes: Wired[] = [];
-  const out = body(expr, { ...ambient, ...env }, '', nodes);
+  const out = buildBody(expr, { ...ambient, ...env }, '', nodes);
   return { out: out.bufs[0], outR: out.bufs[1] ?? null, nodes: nodes.map(n => n.node), states };
 }
