@@ -11,7 +11,7 @@ import type { Kept } from './files.ts';
 import { type Icon, ICONS } from './icons.ts';
 import { buildLook } from './look.ts';
 import { buildReference } from './reference.ts';
-import { buildLang } from './say.ts';
+import { buildLang, formatKeys } from './say.ts';
 
 interface Hooks {
   /** WAV にする曲。誤りがあれば、それを知らせて null */
@@ -102,7 +102,7 @@ export class Menu {
     b.value = id;
     b.onclick = () => {
       $('menu').hidePopover();
-      this.hooks.bringIn(code, files);
+      this.hooks.bringIn(formatKeys(code), files); // 注釈に、キーの案内がある
     };
     return b;
   }

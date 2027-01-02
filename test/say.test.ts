@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toJa } from '../app/say.ts';
+import { formatKeys, toJa } from '../app/say.ts';
 import { SHEET } from '../app/reference.ts';
 import { EXAMPLES } from '../examples/index.ts';
 import { PRELUDE } from '../src/lang/prelude.ts';
@@ -50,4 +50,14 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
     toJa('This looks like a key for A, so it was not sent to B'),
     'A のキーのようなので、B には送りませんでした',
   );
+});
+
+test('Mac では、Ctrl を ⌘、Alt を ⌥ と書く', () => {
+  assert.equal(formatKeys('Ctrl+K Ctrl+I', true), '⌘+K ⌘+I');
+  assert.equal(formatKeys('Ctrl+Shift+.', true), '⌘+Shift+.');
+  assert.equal(formatKeys('Alt+↑↓ or Alt+drag', true), '⌥+↑↓ or ⌥+drag');
+  assert.equal(formatKeys('Ctrl+H', true), '⌘+⌥+F');
+  assert.equal(formatKeys('Ctrl+Alt+Enter', true), '⌘+⌥+Enter');
+  assert.equal(formatKeys('Ctrl+Space', true), 'Ctrl+Space');
+  assert.equal(formatKeys('Ctrl+Enter', false), 'Ctrl+Enter');
 });
