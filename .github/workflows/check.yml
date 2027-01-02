@@ -1,10 +1,10 @@
 # check は型・書き方・テスト・組み立て、screen は画面の検査。二つは並んで走る。
-# どちらも通ったら、publish が Cloudflare Pages に公開する。GitHub のリリースは prod、main は stg、Preview のラベルが付いたプルリクエストは preview
+# どちらも通ったら、publish が Cloudflare Pages に公開する。GitHub のリリースは prod、main は stg、preview のラベルが付いたプルリクエストは preview
 name: check
 
 on:
   pull_request:
-    # labeled は、後から Preview のラベルを付けたときのため。ほかは既定のもの。
+    # labeled は、後から preview のラベルを付けたときのため。ほかは既定のもの。
     # ほかのラベルでも走り直すが、飛ばすと、必須の検査が通ったものと扱われてしまう
     types: [opened, synchronize, reopened, labeled]
   push:
@@ -91,7 +91,7 @@ jobs:
     if: >-
       vars.CLOUDFLARE_ACCOUNT_ID != '' &&
       (github.event_name != 'pull_request' ||
-      (contains(github.event.pull_request.labels.*.name, 'Preview') &&
+      (contains(github.event.pull_request.labels.*.name, 'preview') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'))
     needs: [check, screen]
@@ -179,7 +179,7 @@ jobs:
             gh api "$comments" --silent -f body="<!-- preview -->
           Preview: $URL
 
-          \`Preview\` のラベルが付いている間は、push して検査が通るたびに新しくなります。"
+          \`preview\` のラベルが付いている間は、push して検査が通るたびに新しくなります。"
           fi
         env:
           GH_TOKEN: ${{ github.token }}

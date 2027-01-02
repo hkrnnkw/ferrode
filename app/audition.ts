@@ -50,6 +50,13 @@ export class Audition {
     this.timer = window.setTimeout(() => this.step(), GAP);
   }
 
+  /** 曲の側が program に変わっても、試聴を続ける。鳴らすのは呼んだ側なので、その文字を返す */
+  carry(program: Program, { name, code, where }: { name: string; code: string; where: Where }): string {
+    const src = this.hooks.applied();
+    this.latest = null;
+    this.base = program;
+    return (this.text = splice(src, placeTake(src, { name, code }, where)));
+  }
   /** 曲の側が変わったので、試聴を終える */
   end(): void {
     this.base = this.text = null;

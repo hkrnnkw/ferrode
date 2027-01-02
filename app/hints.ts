@@ -4,25 +4,36 @@ import { type Analysis, describe, complete } from '../src/lang/assist.ts';
 import type { Choice, Choices } from '../src/lang/complete.ts';
 import type { Card } from '../src/lang/describe.ts';
 import { closest, el } from './dom.ts';
-import type { Editor } from './editor.ts';
+import type { Span } from './editor.ts';
 import type { Issue } from './message.ts';
 import { tr, toJa } from './say.ts';
 
 const REST = 220; // 説明を出すまで、ポインタを止めておく時間(ミリ秒)
 const TAP = 350; // 指で触れてから説明を出すまで。文字盤が出て、画面が動き終わるのを待つ(ミリ秒)
 
+/** 手助けを出す欄。コードの欄と、下書き */
+export interface Field {
+  readonly area: HTMLElement;
+  /** 調べた文字(analysis の src)と同じ数え方の、文字・選んでいる範囲・場所 */
+  readonly text: string;
+  readonly sel: Span;
+  offsetAt: (x: number, y: number) => number | null;
+  rectOf: (from: number, to: number, pos?: number) => DOMRect | null;
+  replace: (from: number, to: number, s: string, sel: Span) => void;
+}
 interface Hooks {
   /** いまの文字を調べた結果 */
   analysis: () => Analysis;
   /** その位置の誤り(bad)と注意 */
   issuesAt: (pos: number) => (Issue & { bad?: boolean })[];
-  /** import の行を足す */
-  bring: (path: string) => void;
+  /** import の行を足す。なければ、まだ取り込んでいない言葉は候補に出さない */
+  bring?: (path: string) => void;
 }
 
 export class Hints {
-  private readonly editor: Editor;
-  private readonly hooks: Hooks;
+  /** いま手助けしている欄 */
+  private field: Field;
+  private hooks: Hooks;
   private readonly card = document.body.appendChild(el('div', 'card'));
   private readonly list = document.body.appendChild(el('ul', 'offers'));
   private timer = 0;
@@ -43,8 +54,10 @@ export class Hints {
   private moved = false;
   /** 言葉を打ちかけているか */
   private typed = false;
-  constructor(editor: Editor, hooks: Hooks) {
-    this.editor = editor;
+  /** 候補を書き込んでいる途中 */
+  private putting = false;
+  constructor(field: Field, hooks: Hooks) {
+    this.field = field;
     this.hooks = hooks;
     this.card.hidden = true;
     this.card.setAttribute('role', 'tooltip');
@@ -53,7 +66,22 @@ export class Hints {
     this.list.id = 'offers';
     this.list.setAttribute('role', 'listbox');
     this.list.setAttribute('aria-label', 'Suggestions');
-    const { area } = editor;
+    this.attach(field, hooks);
+    addEventListener('resize', () => this.dismiss());
+    // mousedown で入力欄のフォーカスを奪わない
+    this.list.addEventListener('mousedown', e => e.preventDefault());
+    this.list.addEventListener('click', e => {
+      const li = closest(e, 'li');
+      if (li) this.accept([...this.list.children].indexOf(li));
+    });
+  }
+
+  /** この欄も手助けする */
+  attach(field: Field, hooks: Hooks): void {
+    const { area } = field;
+    // 触れた欄に移ってから受け取る
+    for (const k of ['pointermove', 'pointerdown', 'focus', 'keydown', 'input'] as const)
+      area.addEventListener(k, () => this.turn(field, hooks), { capture: true });
     area.setAttribute('aria-autocomplete', 'list');
     area.setAttribute('aria-controls', 'offers');
     area.addEventListener('pointermove', e => this.hover(e));
@@ -65,7 +93,7 @@ export class Hints {
       this.close();
     });
     area.addEventListener('click', e => {
-      if (this.touched) this.tap(this.editor.offsetAt(e.clientX, e.clientY));
+      if (this.touched) this.tap(this.field.offsetAt(e.clientX, e.clientY));
     });
     area.addEventListener('blur', () => {
       this.chord = false;
@@ -77,14 +105,15 @@ export class Hints {
     area.addEventListener('keyup', e => {
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) this.close();
     });
-    area.closest('#editor')?.addEventListener('scroll', () => this.dismiss());
-    addEventListener('resize', () => this.dismiss());
-    // mousedown で入力欄のフォーカスを奪わない
-    this.list.addEventListener('mousedown', e => e.preventDefault());
-    this.list.addEventListener('click', e => {
-      const li = closest(e, 'li');
-      if (li) this.accept([...this.list.children].indexOf(li));
-    });
+    area.closest('#editor, #pull')?.addEventListener('scroll', () => this.dismiss());
+  }
+  private turn(field: Field, hooks: Hooks): void {
+    if (field === this.field) return;
+    this.chord = false;
+    this.unhover();
+    this.close();
+    this.field = field;
+    this.hooks = hooks;
   }
 
   /** 説明も候補も片付ける。コードの欄が動くと、出した場所が合わなくなる */
@@ -104,7 +133,7 @@ export class Hints {
       return;
     this.unhover();
     this.timer = window.setTimeout(() => {
-      const pos = this.editor.offsetAt(x, y);
+      const pos = this.field.offsetAt(x, y);
       if (pos !== null) this.explain(pos);
     }, REST);
   }
@@ -120,13 +149,13 @@ export class Hints {
     this.tapped = pos;
     this.timer = window.setTimeout(() => {
       this.tapped = null;
-      const { selectionStart, selectionEnd } = this.editor.area;
-      if (!this.open && selectionStart === selectionEnd) this.explain(pos);
+      const [from, to] = this.field.sel;
+      if (!this.open && from === to) this.explain(pos);
     }, TAP);
   }
   /** カーソルのある言葉を説明する。言葉のすぐ後ろにいるときも含む */
   private explainHere(): void {
-    const at = this.editor.area.selectionStart;
+    const [at] = this.field.sel;
     this.close();
     this.unhover();
     if (!this.explain(at) && at) this.explain(at - 1);
@@ -138,7 +167,7 @@ export class Hints {
     const c = describe(this.hooks.analysis(), pos);
     if (!c && !issues.length) return false;
     const { from, to } = c ?? issues[0];
-    const rect = this.editor.rectOf(from, to, pos);
+    const rect = this.field.rectOf(from, to, pos);
     if (!rect) return false;
     this.card.hidden = false;
     this.card.replaceChildren(
@@ -153,6 +182,7 @@ export class Hints {
   /* ---------- 候補 ---------- */
 
   private input(e: InputEvent): void {
+    if (this.putting) return;
     this.unhover();
     if (e.isComposing) return this.close();
     // 手で打っていない変更では出さない
@@ -161,14 +191,16 @@ export class Hints {
   }
 
   private offer(asked = false): void {
-    const { area } = this.editor;
-    const pos = area.selectionStart;
-    if (pos !== area.selectionEnd) return this.close();
-    const c = complete(this.hooks.analysis(), pos, toJa);
+    const { text, sel } = this.field;
+    const [pos, end] = sel;
+    if (pos !== end) return this.close();
+    const found = complete(this.hooks.analysis(), pos, toJa);
+    const items = found?.items.filter(it => !it.bring || this.hooks.bring);
+    const c = found && items?.length ? { ...found, items } : null;
     const typed = !!c && pos > c.from;
     if (!c || (!typed && !asked && !c.eager)) return this.close();
     // 打ち終わった言葉ひとつだけなら、もう手助けは要らない
-    if (!asked && c.items.length === 1 && c.items[0].label === area.value.slice(c.from, c.to)) return this.close();
+    if (!asked && c.items.length === 1 && c.items[0].label === text.slice(c.from, c.to)) return this.close();
     this.found = c;
     this.items = c.items.slice(0, 60);
     this.moved = asked;
@@ -188,7 +220,7 @@ export class Hints {
     this.list.hidden = false;
     this.list.scrollTop = 0;
     this.select(0);
-    place(this.list, this.editor.rectOf(c.from, Math.max(c.from + 1, pos), c.from));
+    place(this.list, this.field.rectOf(c.from, Math.max(c.from + 1, pos), c.from));
   }
 
   private select(i: number): void {
@@ -196,14 +228,14 @@ export class Hints {
     this.pick = (i + n) % n;
     [...this.list.children].forEach((li, k) => li.setAttribute('aria-selected', String(k === this.pick)));
     this.list.children[this.pick].scrollIntoView({ block: 'nearest' });
-    this.editor.area.setAttribute('aria-activedescendant', `offer-${this.pick}`);
+    this.field.area.setAttribute('aria-activedescendant', `offer-${this.pick}`);
   }
 
   private close(): void {
     if (!this.open) return;
     this.open = false;
     this.list.hidden = true;
-    this.editor.area.removeAttribute('aria-activedescendant');
+    this.field.area.removeAttribute('aria-activedescendant');
   }
 
   private accept(i = this.pick): void {
@@ -212,8 +244,10 @@ export class Hints {
     const { from, to } = this.found;
     const at = from + it.caret;
     this.close();
-    this.editor.replace(from, to, it.insert, [at, at]);
-    if (it.bring) this.hooks.bring(it.bring);
+    this.putting = true;
+    this.field.replace(from, to, it.insert, [at, at]);
+    this.putting = false;
+    if (it.bring) this.hooks.bring?.(it.bring);
     if (/[ (]$/.test(it.insert.slice(0, it.caret))) this.offer(); // duck のように、続けて選べるものがある
   }
 
@@ -253,7 +287,7 @@ export class Hints {
     }
     if (e.key === 'Enter') {
       // 打ち終えた言葉の後の Enter は、ふつうの改行として扱う
-      const now = this.found && this.editor.text.slice(this.found.from, this.found.to);
+      const now = this.found && this.field.text.slice(this.found.from, this.found.to);
       const done = this.items.some(it => it.label === now);
       if (this.moved || (this.typed && !done)) {
         this.accept();

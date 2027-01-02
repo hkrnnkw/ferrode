@@ -27,8 +27,8 @@ interface Parts {
 interface Hooks {
   /** 譜面に曲を映す */
   stage: (program: Program) => void;
-  /** 曲の側が変わったので、試聴を終える */
-  rebase: () => void;
+  /** 曲の側が変わったので、試聴を終える。手で書いた下書きを続けて鳴らすなら、それを入れた文字を返す */
+  rebase: () => string | null;
   /** 反映待ちの印を付け直す。redraw なら、ファイルの一覧も必ず書き直す */
   due: (redraw?: boolean) => void;
   /** main の文字を、画面の操作で書き換える */
@@ -63,10 +63,17 @@ export class Flow {
     this.hooks.due(true);
     this.program = made.program;
     glow.watch(this.program);
-    this.hooks.rebase();
+    this.carry(this.hooks.rebase());
     this.hooks.stage(this.program);
     const at = this.swap(when);
     diagnosis.report(made.errors, made.warnings, quiet ? '' : this.timing(when, at));
+  }
+  /** 試聴を続けるなら、text をいまの Program にする */
+  private carry(text: string | null): void {
+    if (text === null) return;
+    const { editor, work, glow } = this.parts;
+    this.program = analyze(text, this.program, work.appliedFiles).program;
+    glow.watch(this.program, changes(text, editor.read('main')));
   }
   /** いつ鳴るかの知らせ。at は切り替わる小節で、止まっていれば null */
   private timing(when: When, at: Fraction | null): string {
@@ -106,8 +113,8 @@ export class Flow {
       return;
     }
     if (a) work.applied = splice(work.applied, a);
-    this.hooks.rebase();
-    this.perform(work.applied);
+    this.program = analyze(work.applied, this.program, work.appliedFiles).program;
+    this.perform(this.hooks.rebase() ?? work.applied);
     this.hooks.due();
     this.hooks.say('Applied. Your other edits still wait for Apply');
   }
@@ -129,13 +136,13 @@ export class Flow {
     const made = text === null ? work.study() : analyze(text, this.program, work.appliedFiles);
     this.program = made.program;
     glow.watch(this.program, text === null ? [] : changes(text, editor.read('main')));
-    glow.keep([this.program]);
     if (text === null) {
       work.take(made);
       this.hooks.due();
-      this.hooks.rebase();
+      this.carry(this.hooks.rebase());
       diagnosis.report(made.errors, made.warnings, '');
     }
+    glow.keep([this.program]);
     this.hooks.stage(this.program);
     // 準備は終わらないこともあるので、もう一度押されたら頼み直す。始めるのは、先に終わった一つだけ
     const mine = (this.opening ??= Symbol());

@@ -1,6 +1,7 @@
 // 画面の下の知らせと、言葉の説明の札
 import type { Page } from '@playwright/test';
 import { apply, check, code, DUE, msg, shot, song, test, W } from './kit.ts';
+import { enter } from './magnet.ts';
 
 const height = (p: Page, of: string) => p.locator(of).evaluate(e => (e as HTMLElement).offsetHeight);
 const foot = (p: Page) => height(p, 'footer');
@@ -58,7 +59,7 @@ test('誤りが二つのファイルにあるとき、直した分だけが消�
 
 test('磁石の円に焦点があっても、Ctrl+Enter は反映だけをする', async ({ open }) => {
   const p = await open(1280, 800, 'light', { lang: 'ja' });
-  await p.click('#to-magnet');
+  await enter(p);
   await code(p).fill('a: 0 | pluck');
   await check(apply(p)).toHaveClass(DUE);
   await p.focus('#magnet .me');

@@ -102,7 +102,7 @@ export function prompt({
 }: Order): string {
   const task = name
     ? `Rewrite the track "${name}". Keep that name. ${wish}.`
-    : `Write one new track for this tune, with a new short lowercase name that is not in use. ${brief ? `The musician asks for this: "${brief}"` : wish}.`;
+    : `Write one new track for this tune, with a new short lowercase name that is not in use. ${brief ? `The musician asks for this: "${brief}"${wish ? `. ${wish}` : ''}` : wish}.`;
   return `You are playing along with a musician in Ferrode, a live coding instrument with its own small language. You never chat. You hand over takes, and the musician auditions them against the running music.
 
 <language>
@@ -148,7 +148,7 @@ export function readTakes(text: string, done = false): Omit<Take, 'name'>[] {
   });
 }
 
-const trackIn = (src: string, name: string) => ofType(parse(src).statements, 'track').find(s => s.name === name);
+export const trackIn = (src: string, name: string) => ofType(parse(src).statements, 'track').find(s => s.name === name);
 const endOf = (st: TrackSt) => st.stages.at(-1)?.to ?? st.headTo;
 /** トラックの文だけを取り出す。後ろの注釈は含めない */
 export const lineOf = (src: string, name: string): string | null => {
@@ -278,7 +278,26 @@ export function lean(
 
 export const splice = (src: string, [a, b, s]: Change): string => src.slice(0, a) + s + src.slice(b);
 
-/** テイクが、この曲の中で誤りなく鳴るかを確かめる。鳴らなければ null */
+/** 同じ頼みで、ほかの案を求める文。notes は、気に入られなかった案の説明 */
+export const unlike = (wish: string, notes: string[]): string =>
+  [wish, notes.length && `They passed on these takes, so make something clearly different: ${notes.join('; ')}`]
+    .filter(Boolean)
+    .join('. ');
+
+/** 手で直した文が、checkTake を通らない理由。name があればそのトラック、なければ新しいパート */
+export function whyNot(src: string, code: string, name: string | null = null, files?: Files): string {
+  const { statements, errors } = parse(code);
+  if (errors.length) return errors[0].message;
+  if (/^\s*#/.test(code)) return 'Put notes after the line here, not above it';
+  const [st] = statements;
+  if (statements.length !== 1 || st.type !== 'track') return 'Keep this to one track, like hook: 0 3 5 | pluck';
+  if (name && st.name !== name) return `Keep the name ${name} here. You can rename the track in the code`;
+  if (!name && trackIn(src, st.name)) return `"${st.name}" is already in the tune. Use another name`;
+  const found = analyze(splice(src, placeTake(src, { name: st.name, code })), null, files).errors;
+  return found.find(e => !e.file && e.owner === st.name)?.message ?? 'This line makes no sound yet';
+}
+
+/** テイクが、この曲の中で誤りなく鳴るかを確かめる。鳴らなければ null。byHand なら、文の後ろに書いた注釈も残す */
 export function checkTake(
   src: string,
   take: Omit<Take, 'name'>,
@@ -286,8 +305,9 @@ export function checkTake(
     name = null,
     prev = null,
     files,
+    byHand = false,
     ...where
-  }: { name?: string | null; prev?: Program | null; files?: Files } & Where = {},
+  }: { name?: string | null; prev?: Program | null; files?: Files; byHand?: boolean } & Where = {},
 ): Checked | null {
   const code = take.code.replace(/^[-!]\s*/, '');
   const sts = parse(code);
@@ -296,10 +316,15 @@ export function checkTake(
     sts.errors.length ||
     sts.statements.length !== 1 ||
     st.type !== 'track' ||
+    (byHand && /^\s*#/.test(code)) ||
     (name ? st.name !== name : trackIn(src, st.name))
   )
     return null;
-  const good = { name: st.name, code: code.slice(st.from, endOf(st)), note: take.note };
+  const good = {
+    name: st.name,
+    code: byHand ? code.slice(st.from).trimEnd() : code.slice(st.from, endOf(st)),
+    note: take.note,
+  };
   const next = splice(src, placeTake(src, good, where));
   const a = analyze(next, prev, files);
   const t = a.program.tracks.get(st.name);

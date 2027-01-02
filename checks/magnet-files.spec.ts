@@ -1,6 +1,6 @@
 // 磁石の画面: ほかのファイルを開いたまま使う
 import { check, code, example, msg, note, shot, W } from './kit.ts';
-import { calls, done, keep, line, seek, side, spark, tags, test } from './magnet.ts';
+import { calls, done, keep, line, seek, side, lift, tags, test } from './magnet.ts';
 
 test('ほかのファイルを開いたまま、磁石で直す', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'light');
@@ -8,7 +8,7 @@ test('ほかのファイルを開いたまま、磁石で直す', async ({ openM
   await W(p, 200);
   await p.click('#tree li[data-path="dub/tones"]');
   await W(p, 150);
-  await spark(p, 'chord').click();
+  await lift(p, 'chord').click();
   await check(p.locator('#magnet'), '磁石へ').toBeVisible();
   await check(p.locator('#tree'), '木もコードも出たまま').toBeVisible();
   await check(code(p), '木もコードも出たまま').toBeVisible();

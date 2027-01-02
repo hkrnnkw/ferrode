@@ -1,6 +1,6 @@
 // 磁石の画面: 前からある操作との重なり、案なしで引くこと、鳴らしながらの重さ
 import { apply, check, code, DUE, example, fits, msg, note, shot, W } from './kit.ts';
-import { calls, circle, done, keep, line, me, seek, side, spark, tags, test } from './magnet.ts';
+import { calls, circle, done, keep, line, me, seek, side, lift, tags, test, enter } from './magnet.ts';
 
 test('書きかけを残した消音、全体の消音、言語', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 900, 'light');
@@ -52,7 +52,7 @@ test('書きかけを残した消音、全体の消音、言語', async ({ openM
 test('案なしで引き、残してから頼む', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'light');
   const c0 = await code(p).inputValue();
-  await spark(p, 'bass').click();
+  await lift(p, 'bass').click();
   await W(p, 300);
   await shot(p, 'p0');
   const m = await me(p);
@@ -111,7 +111,7 @@ test('案なしで引き、残してから頼む', async ({ openMagnet }) => {
 
 test('狭い画面で引く', async ({ openMagnet }) => {
   const p = await openMagnet(390, 800, 'dark');
-  await spark(p, 'bass').click();
+  await lift(p, 'bass').click();
   await W(p, 200);
   await side(p, 'left').click();
   await W(p, 400);
@@ -125,7 +125,7 @@ test('音の多い曲でも、引く操作が重くない', async ({ openMagnet 
   const p = await openMagnet(1024, 700, 'dark');
   await example(p, 'Siren');
   await W(p, 300);
-  await p.click('#to-magnet');
+  await enter(p);
   await W(p, 300);
   const names = await p.locator('#magnet .tabs button').allTextContents();
   await p.click(`#magnet .tabs button:has-text("${names.includes('bass') ? 'bass' : names[0]}")`);

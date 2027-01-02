@@ -44,15 +44,13 @@ h1 {
 }
 /* ガラスの厚み。ぼかさない二本の線で、削り出したように見せる */
 #pos,
-#views,
 #more,
 #ref {
   box-shadow:
     inset 3px 3px 0 var(--hi),
     inset -3px -3px 0 var(--lo);
 }
-#more:hover,
-#views button:not([aria-pressed='true']):hover {
+#more:hover {
   background: var(--hi);
 }
 .card,

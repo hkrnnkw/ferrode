@@ -1,25 +1,22 @@
 // 磁石の下書き: コードのその文の下に重ねる所、付いていく所、下端に出す所
 import { type Page } from '@playwright/test';
 import { check, code, fits, shot, W } from './kit.ts';
-import { done, glide, keep, line, me, seek, side, tag, tags, test } from './magnet.ts';
+import { done, glide, keep, line, me, seek, side, tag, tags, test, enter } from './magnet.ts';
 
 const pick = (p: Page, name: string) => p.click(`#magnet .tabs [data-key="track ${name}"]`);
 const box = (p: Page) => p.locator('#pull').evaluate(e => e.getBoundingClientRect().toJSON() as DOMRect);
-/** コードの中の文字 s のある所 */
-const textAt = (p: Page, s: string) =>
-  p.locator('#paint').evaluate((e, s) => {
+/** 下書きが s の行のすぐ下にある。滑り終えるとコードが送られるので、二つの場所は同じ瞬間に測る */
+const under = async (p: Page, s: string, name: string) => {
+  const gap = await p.evaluate(s => {
     const r = document.createRange();
-    const node = e.firstChild as Text;
+    const node = document.querySelector('#paint')!.firstChild as Text;
     const i = node.data.indexOf(s);
     r.setStart(node, i);
     r.setEnd(node, i + s.length);
-    return r.getBoundingClientRect().toJSON() as DOMRect;
+    return document.querySelector('#pull')!.getBoundingClientRect().top - r.getBoundingClientRect().bottom;
   }, s);
-/** 下書きが s の行のすぐ下にある */
-const under = async (p: Page, s: string, name: string) => {
-  const [b, t] = [await box(p), await textAt(p, s)];
-  check(b.top - t.bottom, name).toBeGreaterThanOrEqual(-1);
-  check(b.top - t.bottom, name).toBeLessThan(12);
+  check(gap, name).toBeGreaterThanOrEqual(-1);
+  check(gap, name).toBeLessThan(12);
 };
 
 for (const [width, height, scheme] of [
@@ -30,7 +27,7 @@ for (const [width, height, scheme] of [
   test(`変わる行が、その文の下に出る(${width} ${scheme})`, async ({ openMagnet }) => {
     const p = await openMagnet(width, height, scheme);
     const was = await code(p).inputValue();
-    await p.click('#to-magnet');
+    await enter(p);
     await pick(p, 'bass');
     await side(p, 'up').click();
     await W(p, 600);
@@ -68,7 +65,7 @@ test('書き足しても付いていき、書いている行は隠さない', as
   const p = await openMagnet(1280, 860, 'light');
   await code(p).fill('a: 0 3 | acid\nb: x x | bd\nc: x | hh\n');
   await p.keyboard.press('Control+Enter');
-  await p.click('#to-magnet');
+  await enter(p);
   await pick(p, 'a');
   await side(p, 'up').click();
   await W(p, 500);
@@ -101,7 +98,7 @@ test('下端に出しても、書いている行は隠さない', async ({ openM
   const song = Array.from({ length: 14 }, (_, i) => `t${i}: x . x | bd`).join('\n');
   await code(p).fill(`${song}\n`);
   await p.keyboard.press('Control+Enter');
-  await p.click('#to-magnet');
+  await enter(p);
   await pick(p, 't8');
   await side(p, 'up').click();
   await W(p, 600);
@@ -127,7 +124,7 @@ test('下端に出しても、書いている行は隠さない', async ({ openM
 
 test('狭い画面: 伸びた下書きは終わりまで見え、早見表を開いても Keep を押せる', async ({ openMagnet }) => {
   const p = await openMagnet(390, 800, 'light');
-  await p.click('#to-magnet');
+  await enter(p);
   await pick(p, 'bass');
   await seek(p).click();
   await done(p);
@@ -153,7 +150,7 @@ test('場面のある曲に足すパートは、場面にも加わると知ら�
   const p = await openMagnet(1280, 800, 'light', 'ok', 'en');
   await code(p).fill('a: 0 3 | acid\nb: x x | bd\n\nscene one = a b\nscene two = b\nsong one@4 two@4\n');
   await p.keyboard.press('Control+Enter');
-  await p.click('#to-magnet');
+  await enter(p);
   await p.click('#magnet .tabs .part');
   await p.locator('#magnet .chips button').nth(1).click();
   await done(p);
@@ -166,7 +163,7 @@ test('場面のある曲に足すパートは、場面にも加わると知ら�
 
 test('送って見えなくなれば下端に出て、そのまま Keep できる', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 800, 'light');
-  await p.click('#to-magnet');
+  await enter(p);
   await pick(p, 'bass');
   await side(p, 'up').click();
   await W(p, 600);
@@ -192,7 +189,7 @@ test('ほかのファイルを開いている間は、下端に出す', async ({
   const p = await openMagnet(1280, 860, 'light');
   await p.click('#more');
   await p.click('#examples button:has(b:text-is("Dub kit"))');
-  await p.click('#to-magnet');
+  await enter(p);
   await pick(p, 'chord');
   await side(p, 'left').click();
   await W(p, 500);
@@ -206,7 +203,7 @@ test('ほかのファイルを開いている間は、下端に出す', async ({
 
 test('新しいパートも、差し込む所に出す', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'light');
-  await p.click('#to-magnet');
+  await enter(p);
   await p.click('#magnet .tabs .part');
   await p.locator('#magnet .chips button').nth(1).click();
   await done(p);

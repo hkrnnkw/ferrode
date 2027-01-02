@@ -1,6 +1,6 @@
 // 検索と置換
 import type { Page } from '@playwright/test';
-import { side, test as magnet } from './magnet.ts';
+import { enter, line, side, test as magnet } from './magnet.ts';
 import { check, code, fits, selected, shot, test, W } from './kit.ts';
 
 const SRC = 'tempo 120\n\nkick: x... x... | bd\nhat: hh*8 | gain 0.4\nlow: bd . bd . | lpf 400\nend: x | cp\n';
@@ -261,7 +261,7 @@ magnet('磁石の下書きは、見ている一致を隠さない', async ({ ope
   const p = await openMagnet(1280, 860, 'light');
   await code(p).fill(`${Array.from({ length: 24 }, (_, i) => `t${i}: x . x | bd`).join('\n')}\n`);
   await p.keyboard.press('Control+Enter');
-  await p.click('#to-magnet');
+  await enter(p);
   await p.click('#magnet .tabs [data-key="track t8"]');
   await side(p, 'up').click();
   await W(p, 600);
@@ -270,4 +270,8 @@ magnet('磁石の下書きは、見ている一致を隠さない', async ({ ope
   for (let i = 0; i < 30 && !(await count(p).textContent())?.startsWith('10 '); i++) await p.keyboard.press('Enter');
   await check(count(p)).toHaveText('10 / 24');
   await check(p.locator('#pull')).toHaveClass(/pinned/);
+  await p.keyboard.press('Escape');
+  await line(p).click();
+  await p.keyboard.press('Control+f');
+  await check(find(p), '下書きを書いている所からも開く').toBeFocused();
 });
