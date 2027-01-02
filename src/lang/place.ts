@@ -1,6 +1,5 @@
 // カーソルがどこにあるか。書きかけの行は構文木にならないので、文字だけから判断する。
 
-import { getNewName } from './names.ts';
 import { split } from './parser.ts';
 
 /** ( ) の中に、また変換を書けるもの */
@@ -55,7 +54,7 @@ export function findStatement(src: string, pos: number): Place | null {
 export interface Spot {
   /** 音の並び・「|」の後の名前・その引数 */
   place: 'head' | 'name' | 'arg';
-  /** いちばん近い変換や音色の名前。変換とパラメータは、いまの名前にそろえてある */
+  /** いちばん近い変換や音色の名前 */
   stage?: string | null;
   /** その後に書かれた語の数と、名前=値 の名前 */
   words: number;
@@ -78,8 +77,7 @@ export function findTrackPlace(src: string, from: number, pos: number): Spot {
   const read = (f: Spot, [c, name, eq]: RegExpExecArray, i: number): Spot => {
     const prev = src[i - 1];
     if (name) {
-      if (f.place === 'name')
-        return { ...f, place: 'arg', stage: getNewName('stage', name), words: 0, named: [], value: null };
+      if (f.place === 'name') return { ...f, place: 'arg', stage: name, words: 0, named: [], value: null };
       if (!eq) return { ...f, words: f.words + 1 };
       f.named.push(name); // 括弧の外側と同じ配列なので、閉じた後にも残る
       return { ...f, value: name };

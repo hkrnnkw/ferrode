@@ -2,9 +2,8 @@
 
 import { PART_NAMES, PARTS } from '../dsp/parts.ts';
 import { type Analysis, listContents } from './analyze.ts';
-import { findMeaning, getFuncParams, formatSignature, collectTrackSounds, makeTrackCard } from './describe.ts';
+import { getFuncParams, formatSignature, collectTrackSounds, makeTrackCard } from './describe.ts';
 import { DEFS, PARAMS } from './modules.ts';
-import { listFormerNames } from './names.ts';
 import { getEntry, ROUTES, STAGES } from './parser.ts';
 import type { Track } from './program.ts';
 import {
@@ -74,7 +73,6 @@ function match(items: Item[], q: string, meaning: boolean, say: Say): Item[] {
   const computeScore = (it: Item) => {
     const n = it.label.toLowerCase();
     if (n.startsWith(s)) return 0;
-    if (s.length > 1 && listFormerNames(n.replace(/=$/, '')).some(old => old.startsWith(s))) return 1;
     if (s.length > 1 && n.includes(s)) return 1;
     if (meaning && s.length > 2 && ` ${it.text ?? ''}`.toLowerCase().includes(` ${s}`)) return 2;
     if (meaning && s.length > 1 && /[^\x00-\x7f]/.test(s) && say(it.text ?? '').includes(s)) return 2;
@@ -199,7 +197,10 @@ const findScaleItems = (index: number): Found =>
   index === 0
     ? { items: ['c', 'd', 'e', 'f', 'g', 'a', 'b'].map(label => ({ label, kind: 'root', text: '' })) }
     : index === 1
-      ? { eager: true, items: Object.entries(SCALE_WORDS).map(([label, text]) => ({ label, kind: 'scale', text })) }
+      ? {
+          eager: true,
+          items: Object.entries(SCALE_WORDS).map(([label, text]) => ({ label, kind: 'scale name', text })),
+        }
       : null;
 
 function findTrackCandidates(
@@ -246,9 +247,7 @@ function findTrackCandidates(
     const fx = top ? [...listDefs('fx', 'effect'), ...collectWaiting(a, ['fx'])] : [];
     if (bus) return { eager: true, items: [...fx, ...stages] };
     const own = [
-      ...new Set(
-        [...collectTrackSounds(a, st)].flatMap(n => findMeaning(a, 'synth', n)?.params ?? []).map(p => p.name),
-      ),
+      ...new Set([...collectTrackSounds(a, st)].flatMap(n => a.words.synth.get(n)?.params ?? []).map(p => p.name)),
     ].filter(n => !PARAMS.includes(n));
     const params = [
       ...own.map(label => ({ label, kind: 'argument', text: getEntry(ARG_WORDS, label) ?? '' })),
@@ -283,7 +282,7 @@ function findTrackCandidates(
   if (!stage || has(STAGES, stage)) return findSignalItems(f);
   const type = pg.params.has(stage) ? null : pg.synths.has(stage) ? 'synth' : pg.fx.has(stage) ? 'fx' : null;
   const args = type
-    ? (findMeaning(a, type, stage)?.params ?? [])
+    ? (a.words[type].get(stage)?.params ?? [])
         .filter(p => !f.named.includes(p.name))
         .map(p => ({
           label: `${p.name}=`,

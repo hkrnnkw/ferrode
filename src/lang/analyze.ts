@@ -66,8 +66,7 @@ function buildGlossary(src: string, statements: Statement[], own: boolean, file:
     }
   return out;
 }
-/** 標準のものだけの表 */
-export const STANDARD = buildGlossary(PRELUDE, parse(PRELUDE).statements, false);
+const STANDARD = buildGlossary(PRELUDE, parse(PRELUDE).statements, false);
 
 const GLOSS = new WeakMap<Module, Words>();
 const getGloss = (m: Module): Words => {

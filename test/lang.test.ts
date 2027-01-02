@@ -47,8 +47,8 @@ test('誤りのある行だけ前の内容を引き継ぎ、ほかの行は更�
 });
 
 test('壊れた音色も前の定義で鳴り続ける', () => {
-  const v1 = compile('synth z = sin(freq)\na: 0 | z').program;
-  const { program } = compile('synth z = sin(\na: 0 1 | z', v1);
+  const v1 = compile('synth z = sine(freq)\na: 0 | z').program;
+  const { program } = compile('synth z = sine(\na: 0 1 | z', v1);
   assert.equal(program.listEvents(F(0), F(1)).length, 2);
 });
 
@@ -140,7 +140,7 @@ test('深すぎる入れ子と長すぎる連なりは、その行だけの誤�
     [`b: bd${` | every 2 (${'rev | '.repeat(50)}rev)`.repeat(10)}`, /chaining/],
     [`synth s = ${wrap(4000, '(', ')', '1')}`, /nested/],
     [`synth s = ${'-'.repeat(4000)}freq`, /nested/],
-    [`synth s = ${wrap(4000, 'sin(', ')', '1')}`, /nested/],
+    [`synth s = ${wrap(4000, 'sine(', ')', '1')}`, /nested/],
     [`synth s = 1${'+1'.repeat(6000)}`, /chaining/],
     [`synth s = 1${'*1'.repeat(6000)}`, /chaining/],
     [`synth s = saw(freq)${' | tanh'.repeat(6000)}`, /chaining/],
@@ -158,8 +158,8 @@ test('並んでいるだけなら、いくつあっても深いとは数えな�
   for (const line of [
     `a: ${'[bd*2 sd?]*2 '.repeat(400)}`,
     `a: bd${' | every 2 (rev)'.repeat(100)}`,
-    `synth s = ${Array.from({ length: 250 }, () => 'sin(freq*2)').join(' + ')}`,
-    `synth s = ${Array.from({ length: 40 }, (_, i) => `v${i} = freq${'+t'.repeat(10)};`).join(' ')} sin(v0)`,
+    `synth s = ${Array.from({ length: 250 }, () => 'sine(freq*2)').join(' + ')}`,
+    `synth s = ${Array.from({ length: 40 }, (_, i) => `v${i} = freq${'+t'.repeat(10)};`).join(' ')} sine(v0)`,
     `b: ${'['.repeat(90)}x${']'.repeat(90)}`,
   ])
     assert.deepEqual(compile(line).errors, [], line.slice(0, 30));

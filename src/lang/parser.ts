@@ -1,6 +1,5 @@
 // Ferrode の構文解析。文(行)ごとに独立して読むので、1 行の誤りが他の行を止めない。
 
-import { getNewName } from './names.ts';
 import { guesses } from '../core/meter.ts';
 import type {
   Arg,
@@ -352,8 +351,7 @@ function readAtom(r: Reader): Node | Range {
   if (note) return { k: 'note', v: convertNoteToMidi(note[1], note[2], note[3]), from, to: r.pos };
   const name = r.matchRe(NAME);
   if (name) {
-    const word = name[0];
-    const v = getNewName('signal', word);
+    const v = name[0];
     const to = r.pos;
     if (v === 'x' || v === 'X') return { k: 'hit', v: v === 'X' ? 1.3 : 1, from, to };
     if (SIGNALS.has(v)) {
@@ -363,15 +361,15 @@ function readAtom(r: Reader): Node | Range {
           r.skipWs();
           const f = r.pos;
           const n = r.matchRe(NUM);
-          if (!n) r.fail(`${word}(low, high, bars) takes numbers`, f);
+          if (!n) r.fail(`${v}(low, high, bars) takes numbers`, f);
           args.push(Number(n[0]));
           r.skipWs();
         } while (r.eat(','));
-        r.expect(')', `to close ${word}( )`);
+        r.expect(')', `to close ${v}( )`);
       }
-      return { k: 'signal', v, word, args, from, to: r.pos };
+      return { k: 'signal', v, args, from, to: r.pos };
     }
-    return { k: 'word', v: word, from, to };
+    return { k: 'word', v, from, to };
   }
   r.fail(`"${open}" does not belong here`, from);
 }
@@ -452,12 +450,11 @@ function readStages(r: Reader, stop?: string): Stage[] {
     r.skipWs();
     if (!r.ch || r.ch === stop) return out;
     if (!r.eat('|') && !(stop && !out.length)) r.fail(`"${r.ch}" does not belong here. Transforms are joined with "|"`);
-    const read = r.readName('a transform or sound after "|"');
-    const n = { ...read, v: getNewName('stage', read.v) };
+    const n = r.readName('a transform or sound after "|"');
     r.wrap(n.from); // 変換は前の全部を包むので、( ) の中の変換も足していく
     const args = (getEntry(STAGES, n.v) ?? ['pat?']).flatMap(kind => readArg(r, n, kind) ?? []);
     const named = readNamed(r, n);
-    out.push({ name: n.v, word: read.v, args, named, from: n.from, to: r.done, nameTo: n.to });
+    out.push({ name: n.v, args, named, from: n.from, to: r.done, nameTo: n.to });
   }
 }
 

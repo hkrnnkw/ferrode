@@ -33,8 +33,8 @@ test('新しいパートは、差し込む所に出す', () => {
   assert.equal(makeChange('', { name: 'c', code: 'c: 0' })?.now, 'c: 0');
 });
 test('変わった語だけを新しいとみなし、つなげば元の文になる', () => {
-  const now = 'a: <0 1> | beat xx.x\n  | len 0.5';
-  const parts = compareWords('a: <0 1> | beat x.xx\n  | len 0.7', now);
+  const now = 'a: <0 1> | rhythm xx.x\n  | gate 0.5';
+  const parts = compareWords('a: <0 1> | rhythm x.xx\n  | gate 0.7', now);
   assert.equal(parts.map(p => p.text).join(''), now);
   assert.deepEqual(
     parts.filter(p => p.fresh).map(p => p.text.trim()),

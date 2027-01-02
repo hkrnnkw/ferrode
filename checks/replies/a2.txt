@@ -1,5 +1,5 @@
 {"note": "bell call and answer", "code": "chime: <[7 . . 9 . . 11 . . . . . . . . .] [. . . . . . . . 10 . . 9 . . 7 .]> | bell\n  | swing 0.28 | echo 0.35 | room 0.3 | pan -0.25 | gain 0.35"}
-{"note": "bouncy high pluck riff", "code": "hook: <[. . 11 . . 9 . . . . 7 . 9 . . .] [. . 11 . . 13 . . . . 11 . 9 . 7 .]> | pluck\n  | cut 2200 | len 0.4 | swing 0.28 | echo 0.25 | pan 0.25 | gain 0.5"}
+{"note": "bouncy high pluck riff", "code": "hook: <[. . 11 . . 9 . . . . 7 . 9 . . .] [. . 11 . . 13 . . . . 11 . 9 . 7 .]> | pluck\n  | cut 2200 | gate 0.4 | swing 0.28 | echo 0.25 | pan 0.25 | gain 0.5"}
 {"note": "slow singing lead line", "code": "glide: <[9 _ _ 11] [10 _ _ 9] [7 _ 9 _] [11 _ _ _]> | lead\n  | cut 2400 | glide 0.08 | hpf 400 | room 0.35 | echo 0.3 | duck kick 0.4 0.15 | gain 0.3"}
 {"note": "koto runs, four bars", "code": "pick: <[. 7 9 11 . . 9 .] [. 10 9 7 . . . .] [. 5 7 9 . . 11 .] [. 13 11 . 9 . 7 .]> | koto\n  | swing 0.28 | hpf 300 | echo 0.3 | room 0.25 | pan -0.2 | gain 0.45"}
-{"note": "clipped offbeat keys hook", "code": "tine: <[. 9 . . 7 . . 11 . . 9 . . . . .] [. 9 . . 7 . . 6 . . 7 . . . 4 .]> | keys\n  | oct 1 | len 0.35 | swing 0.28 | pingpong 0.3 | hpf 350 | gain 0.5"}
+{"note": "clipped offbeat keys hook", "code": "tine: <[. 9 . . 7 . . 11 . . 9 . . . . .] [. 9 . . 7 . . 6 . . 7 . . . 4 .]> | keys\n  | oct 1 | gate 0.35 | swing 0.28 | pingpong 0.3 | hpf 350 | gain 0.5"}

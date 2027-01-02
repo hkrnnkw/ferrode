@@ -8,7 +8,6 @@
 
 import { makeCounter } from '../core/counter.ts';
 import { Meter, meter } from '../core/meter.ts';
-import { getNewName, getOldArgs, isStandard, markStandard, RENAMED } from './names.ts';
 import { parse, LangError, STAGES, suggest } from './parser.ts';
 import { PRELUDE } from './prelude.ts';
 import { type Broken, type FnDef, type Fns, defineFn, resolveBody, digest } from './resolve.ts';
@@ -61,28 +60,21 @@ type Brought = Map<string, { def: FnDef | Def | Broken; path: string }>;
 export const PARAMS = ['gain', 'pan', 'gate', 'lpf', 'res', 'hpf', 'drive', 'crush', 'room', 'echo', 'glide'];
 export const DEFS: readonly Kind[] = ['synth', 'fn', 'fx'];
 
-/** 変換かパラメータの名前か。前の名前も、そのまま使えるので含む */
-const isStageWord = (name: string): boolean => {
-  const now = getNewName('stage', name);
-  return Object.hasOwn(STAGES, now) || PARAMS.includes(now);
-};
 /** 音色と fx は同じ定義の形をしている。違いは in を読むか、freq を読むかだけ */
 export function defineSynth(st: DefSt, fns: Fns): Def {
   for (const p of st.params)
-    if (isStageWord(p.name))
+    if (Object.hasOwn(STAGES, p.name) || PARAMS.includes(p.name))
       throw new LangError(
         `"${p.name}" is already a transform or parameter, so it cannot name an argument`,
         p.from,
         p.to,
       );
-  if (isStageWord(st.name))
+  if (Object.hasOwn(STAGES, st.name) || PARAMS.includes(st.name))
     throw new LangError(
       `"${st.name}" is already a transform or parameter, so it cannot name a sound`,
       st.nameFrom,
       st.nameTo,
     );
-  if (st.type === 'synth' && Object.values(RENAMED.signal).includes(st.name))
-    throw new LangError(`"${st.name}" is already a moving value, so it cannot name a sound`, st.nameFrom, st.nameTo);
   const params = st.params.map(({ name, value }) => ({ name, value: value as number })); // 構文解析で、初期値があることを確かめてある
   const body = resolveBody(st, fns);
   return { name: st.name, id: `${st.name}:${digest(JSON.stringify([params, body]))}`, params, body };
@@ -102,20 +94,10 @@ export const BUILTIN: { fns: Fns; fx: Map<string, Def>; synths: Map<string, Def>
   for (const s of pickType('fn')) fns.set(s.name, defineFn(s, fns));
   return {
     fns,
-    fx: new Map(pickType('fx').map(s => [s.name, markStandard(defineSynth(s, fns))])),
-    synths: new Map(pickType('synth').map(s => [s.name, markStandard(defineSynth(s, fns))])),
+    fx: new Map(pickType('fx').map(s => [s.name, defineSynth(s, fns)])),
+    synths: new Map(pickType('synth').map(s => [s.name, defineSynth(s, fns)])),
   };
 })();
-
-/** 前の名前でも引ける表 */
-const addOldNames = (table: Map<string, Def>, names: Readonly<Record<string, string>>): Map<string, Def> =>
-  new Map([
-    ...table,
-    ...Object.entries(names).flatMap(([old, now]): [string, Def][] => {
-      const def = table.get(now);
-      return def ? [[old, def]] : [];
-    }),
-  ]);
 
 /** f の中の誤りを集める。owner は誤りのある定義やトラックで、前の版を引き継ぐ相手になる */
 const makeAttempt =
@@ -146,8 +128,8 @@ export function define({ statements, errors, prev, get, files }: Source): Define
   const pickType = <T extends Statement['type']>(t: T) => filterByType(statements, t);
   const scope: Scope = {
     fns: new Map(BUILTIN.fns),
-    synths: addOldNames(BUILTIN.synths, RENAMED.synth),
-    fx: addOldNames(BUILTIN.fx, RENAMED.fx),
+    synths: new Map(BUILTIN.synths),
+    fx: new Map(BUILTIN.fx),
     broken: new Set(),
   };
   const own: Own = { fn: new Map(), synth: new Map(), fx: new Map() };
@@ -202,8 +184,7 @@ export function define({ statements, errors, prev, get, files }: Source): Define
   }
 
   const params = new Set(PARAMS);
-  for (const s of scope.synths.values())
-    for (const n of [...s.params.map(p => p.name), ...Object.keys(getOldArgs(s.name, isStandard(s)))]) params.add(n);
+  for (const s of scope.synths.values()) for (const p of s.params) params.add(p.name);
 
   for (const st of filterByType(linked, 'import'))
     attempt(null, () => {
@@ -225,7 +206,7 @@ export function define({ statements, errors, prev, get, files }: Source): Define
         [st.name, st.nameFrom, st.nameTo],
         ...st.params.map((p): [string, number, number] => [p.name, p.from, p.to]),
       ];
-      const hit = names.find(([n]) => BUILTIN.fx.has(getNewName('fx', n)) && !pickType('fx').some(f => f.name === n));
+      const hit = names.find(([n]) => BUILTIN.fx.has(n) && !pickType('fx').some(f => f.name === n));
       if (hit) throw new LangError(`"${hit[0]}" is already a built-in fx`, hit[1], hit[2]);
     });
   return { ...scope, statements: linked, params, own, failed, attempt };

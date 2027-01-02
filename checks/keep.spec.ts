@@ -157,7 +157,7 @@ test('ZIP を開いた結果は、どれも消さずに知らせる', async ({ o
 test('手元のファイルと ZIP のフォルダが同じ名前でも、開いた曲が鳴る', async ({ open }) => {
   const p = await open(1280, 860, 'light', {
     lang: 'ja',
-    prepare: prepareFiles('a: 0', { lead: 'synth old = sin(freq)' }),
+    prepare: prepareFiles('a: 0', { lead: 'synth old = sine(freq)' }),
   });
   await openZip(p, { 'main.ferrode': 'import lead\n\na: 0 | wob', 'lead/wob.ferrode': 'synth wob = saw(freq)' });
   await check(getCode(p)).toHaveValue(/import lead/);
@@ -168,7 +168,7 @@ test('手元のファイルと ZIP のフォルダが同じ名前でも、開い
 
 test('main のない ZIP は、いまの main を変えない', async ({ open }) => {
   const p = await open(1280, 860, 'light', { lang: 'ja', prepare: prepareFiles('a: 0', {}) });
-  await openZip(p, { 'synths/main.ferrode': 'synth m = sin(freq)', 'fx/q.ferrode': 'fx q = in' });
+  await openZip(p, { 'synths/main.ferrode': 'synth m = sine(freq)', 'fx/q.ferrode': 'fx q = in' });
   await check(p.locator('#tree li[data-path="synths/main"]')).toBeVisible();
   await check(getCode(p)).toHaveValue('a: 0');
 });

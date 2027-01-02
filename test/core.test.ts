@@ -69,30 +69,30 @@ test('変換', () => {
   assert.deepEqual(listNotes('a: 0 1 2 3 | rev | scale c chromatic'), [63, 62, 61, 60]);
   checkNear(listTimes('a: bd | fast 2'), [0, 0.5]);
   checkNear(listTimes('a: bd | every 4 (fast 2)', 0, 4), [0, 1, 2, 3, 3.5]);
-  checkNear(listTimes('a: bd | off 1/8 (add 2)'), [0, 0.125]);
-  checkNear(listTimes('a: bd*2 | ply 2'), [0, 0.25, 0.5, 0.75]);
+  checkNear(listTimes('a: bd | copy 1/8 (add 2)'), [0, 0.125]);
+  checkNear(listTimes('a: bd*2 | roll 2'), [0, 0.25, 0.5, 0.75]);
   checkNear(listTimes('a: bd*4 | swing 0.5 4'), [0, 0.25 + 0.125, 0.5, 0.75 + 0.125]);
-  checkNear(listTimes('a: 0 | beat x..x..x.'), [0, 3 / 8, 6 / 8]);
+  checkNear(listTimes('a: 0 | rhythm x..x..x.'), [0, 3 / 8, 6 / 8]);
   checkNear(listTimes('a: bd*4 | mask 1 0'), [0, 0.25]);
 });
 
-test('step は歩幅を固定し、長さの違う並びをずらして回す', () => {
-  checkNear(listTimes('a: bd . . | step 4', 0, 3), [0, 0.75, 1.5, 2.25]);
+test('grid は歩幅を固定し、長さの違う並びをずらして回す', () => {
+  checkNear(listTimes('a: bd . . | grid 4', 0, 3), [0, 0.75, 1.5, 2.25]);
 });
 
 test('複数の小節にまたがる音を刻んでも重複しない', () => {
-  assert.equal(listTimes('a: 0/2 | ply 4', 0, 2).length, 4);
+  assert.equal(listTimes('a: 0/2 | roll 4', 0, 2).length, 4);
   assert.equal(listTimes('a: 0/2 | chord 3 | arp up 8', 0, 2).length, 16);
-  assert.equal(listTimes('a: 0/2 | ply 32 | swing 0.3', 0, 2).length, 32);
+  assert.equal(listTimes('a: 0/2 | roll 32 | swing 0.3', 0, 2).length, 32);
 });
 
 test('maybe は選んだ音だけを変え、元の音と重ならない', () => {
-  const src = 'a: 0*4 | maybe 0.5 (ply 3)';
+  const src = 'a: 0*4 | maybe 0.5 (roll 3)';
   const { program } = compile(src);
   const evs = program.listEvents(F(0), F(32)).sort((a, b) => a.cycle.valueOf() - b.cycle.valueOf());
   evs.slice(1).forEach((e, i) => assert.ok(evs[i].cycle.valueOf() + evs[i].dur <= e.cycle.valueOf() + 1e-9));
   assert.ok(evs.length > 128 && evs.length < 384, String(evs.length));
-  assert.equal(listTimes('a: 0*4 | maybe <0 1> (ply 2)', 0, 2).length, 12);
+  assert.equal(listTimes('a: 0*4 | maybe <0 1> (roll 2)', 0, 2).length, 12);
 });
 
 test('和音・分散和音・音階', () => {
@@ -123,7 +123,7 @@ test('乱数は決定的で、小節ごとに変わる', () => {
 });
 
 test('細かく区切って問い合わせても結果は同じ', () => {
-  const src = `a: <0 [3 5]>*3 {1 2} 4(3,8) | every 3 (rev | add 2) | off 1/6 (add 4) | swing 0.3 8 | ply <1 2>`;
+  const src = `a: <0 [3 5]>*3 {1 2} 4(3,8) | every 3 (rev | add 2) | copy 1/6 (add 4) | swing 0.3 8 | roll <1 2>`;
   const whole = run(src, 0, 6);
   const { program } = compile(src);
   const parts: [number, number][] = [];
@@ -253,7 +253,7 @@ test('toward は、弱い拍から順にもう一つの並びへ入れ替わる'
   }
   assert.ok(!findSwapped(0.85).includes(0)); // 小節の頭は最後まで残る
   // 1 まで寄せると、その並びだけを書いたのと同じになる。乱数も含めて
-  const b = '{0 2 4}*8 | acid cut=perlin(200, 900) | prob 0.6';
+  const b = '{0 2 4}*8 | acid cut=drift(200, 900) | prob 0.6';
   const makeKey = (e: Sounding) => [e.cycle.valueOf(), e.midi, e.synth.id, JSON.stringify(e.p)].join();
   const listEvs = (s: string) => {
     const { program, errors } = compile(s);

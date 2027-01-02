@@ -18,7 +18,7 @@ test('文書と曲例のコードには誤りがない', () => {
   assert.ok(blocks.length >= 7);
   // 断片の例が名前だけ参照しているトラックを補う
   const LIB = {
-    'synths/lead': 'fn half(x) = x*0.5\nsynth wob(rate=3) = saw(freq) | amp(perc)\nsynth glass = sin(freq)',
+    'synths/lead': 'fn half(x) = x*0.5\nsynth wob(rate=3) = saw(freq) | amp(perc)\nsynth glass = sine(freq)',
     'fx/space': 'fx canyon(back=0.6) = in * back',
   };
   const stub = '\nkick: bd\npad: 0\nhat: hh';

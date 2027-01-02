@@ -86,7 +86,7 @@ test('import の誤り', () => {
     ['import synths/led', LIB, /no file "synths\/led"\. Did you mean "synths\/lead"/],
     ['import wub from synths/lead', LIB, /does not define "wub"\. Did you mean "wob"/],
     ['import main', LIB, /cannot be imported/],
-    ['import a\nimport b', { a: 'synth q = saw(freq)', b: 'synth q = sin(freq)' }, /already comes from a/],
+    ['import a\nimport b', { a: 'synth q = saw(freq)', b: 'synth q = sine(freq)' }, /already comes from a/],
     [
       'import a',
       { a: 'import b\nsynth q = saw(freq)', b: 'import a' },

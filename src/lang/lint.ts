@@ -6,7 +6,6 @@ import type { Def, Expr } from '../dsp/protocol.ts';
 import type { Compiled } from './compile.ts';
 import { Pool, weigh } from './load.ts';
 import { type Module, PARAMS } from './modules.ts';
-import { getArgName, getNewName } from './names.ts';
 import { STAGES } from './parser.ts';
 import type { Program, Track } from './program.ts';
 import {
@@ -62,9 +61,7 @@ function flattenStages(stages: Stage[], depth = 0, out: Nested[] = []): Nested[]
   return out;
 }
 
-/** 名前が何を指すかを調べるのに要るもの */
-type Known = Pick<Program, 'params' | 'synths' | 'fx'>;
-const getKind = (name: string, pg: Known) =>
+const getKind = (name: string, pg: Program) =>
   Object.hasOwn(STAGES, name)
     ? 'stage'
     : pg.params.has(name)
@@ -76,7 +73,7 @@ const getKind = (name: string, pg: Known) =>
           : null;
 
 /** トラックが鳴らしうる音色の名前 */
-export function collectSounds(st: TrackSt | OtherPart, pg: Known): Set<string> {
+export function collectSounds(st: TrackSt | OtherPart, pg: Program): Set<string> {
   const top = st.stages.findLastIndex(s => getKind(s.name, pg) === 'synth');
   const out = new Set(
     st.stages
@@ -241,77 +238,13 @@ function lintTwice(statements: Statement[], warn: Warn): void {
   }
 }
 
-/** 前の名前を使っている所。いまの名前で標準のものを上書きしていれば、書き換えると音が変わるので知らせない */
-function lintOldNames(statements: Statement[], pg: Known & Pick<Program, 'fns'>, warn: Warn): void {
-  const tell = (old: string, now: string, from: number, to: number) => {
-    if (old !== now) warn(`${old} is now called ${now}. The old name still works`, from, to);
-  };
-  const checkLeaves = (arg: Arg | undefined) => {
-    for (const l of collectLeaves(arg))
-      if (l.k === 'signal') tell(l.word, l.v, l.from, l.from + l.word.length);
-      else if (l.k === 'word') {
-        const def = pg.synths.get(l.v);
-        if (def && pg.synths.get(def.name) === def) tell(l.v, def.name, l.from, l.to);
-      }
-  };
-  const checkScale = (mode: { v: string | number; from: number; to: number } | undefined) => {
-    if (mode) tell(String(mode.v), getNewName('scale', String(mode.v)), mode.from, mode.to);
-  };
-  const checkStage = (s: Stage, sounds: Def[]) => {
-    const kind = getKind(s.name, pg);
-    tell(s.word, s.name, s.from, s.nameTo);
-    if (kind === 'param' && !sounds.some(d => d.params.some(p => p.name === s.name))) {
-      const arg = sounds.map(d => getArgName(d, s.name)).find(n => n !== s.name);
-      if (arg) tell(s.word, arg, s.from, s.nameTo);
-    }
-    const def = kind === 'synth' ? pg.synths.get(s.name) : kind === 'fx' ? pg.fx.get(s.name) : undefined;
-    if (def && !def.broken) {
-      const table = kind === 'synth' ? pg.synths : pg.fx;
-      if (table.get(def.name) === def) tell(s.word, def.name, s.from, s.nameTo);
-      for (const a of s.named) tell(a.name, getArgName(def, a.name), a.from, a.to);
-    }
-    if (s.name === 'scale') checkScale(s.args[1] as Word | undefined);
-    for (const a of [...s.args, ...s.named.map(n => n.node)]) checkPart(a);
-  };
-  const checkPart = (a: Arg) => {
-    if (a.k === 'part') checkLine(a);
-    else if (a.k === 'chain') for (const s of a.stages) checkStage(s, []);
-    else checkLeaves(a);
-  };
-  const checkLine = (line: TrackSt | OtherPart) => {
-    const sounds = [...collectSounds(line, pg)].flatMap(n => pg.synths.get(n) ?? []);
-    checkLeaves(line.head);
-    for (const s of line.stages) checkStage(s, sounds);
-  };
-  const checkExpr = (e: RawExpr, local: ReadonlySet<string>): void => {
-    if (e.op === 'let') {
-      const inner = new Set(local);
-      for (const b of e.binds) {
-        checkExpr(b.expr, inner);
-        inner.add(b.name);
-      }
-      return checkExpr(e.body, inner);
-    }
-    if (e.op === 'name' || e.op === 'call') {
-      const now = getNewName('part', e.v);
-      const isMine = pg.fns.has(e.v) || pg.fns.has(now) || (e.op === 'name' && local.has(e.v));
-      if (!isMine) tell(e.v, now, e.from, e.from + e.v.length);
-    }
-    if ('args' in e) for (const a of e.args) checkExpr(a, local);
-  };
-  for (const st of statements)
-    if (st.type === 'track') checkLine(st);
-    else if (isDef(st)) checkExpr(st.body, new Set(st.params.map(p => p.name)));
-    else if (st.type === 'set' && st.key === 'scale') checkScale(st.args[1]);
-}
 /** main 以外のファイル。どこからも使われていない定義は、置いてあるだけかもしれないので知らせない */
-export function lintModule({ statements, errors, ...scope }: Module): Warning[] {
+export function lintModule({ statements, errors }: Pick<Module, 'statements' | 'errors'>): Warning[] {
   const out: Warning[] = [];
   const warn: Warn = (message, from, to) => out.push({ message, from, to: Math.max(to, from + 1) });
   const used = new Set<string>();
   lintTwice(statements, warn);
   lintDefs(statements, warn, used);
-  lintOldNames(statements, scope, warn);
   if (!errors.length) lintImports(statements, warn, used);
   return out.sort((a, b) => a.from - b.from);
 }
@@ -329,11 +262,6 @@ export function lint({ statements, program: pg, errors }: Compiled): Warning[] {
 
   lintTwice(statements, warn);
   lintDefs(statements, warn, used);
-  lintOldNames(
-    statements.filter(s => s.type !== 'track' || pg.tracks.get(s.name)?.stale === false),
-    pg,
-    warn,
-  );
 
   /* 場面と曲 */
   const song = pickType('song').at(-1);
@@ -407,7 +335,7 @@ function lintNumbers(s: Stage, warn: Warn): void {
     if (l.k !== 'num') continue;
     if (range && (l.v < range[0] || l.v > range[1])) {
       const [lo, hi] = range;
-      warn(`${s.word} goes from ${lo} to ${hi}. ${l.v} is the same as ${l.v < lo ? lo : hi}`, l.from, l.to);
+      warn(`${s.name} goes from ${lo} to ${hi}. ${l.v} is the same as ${l.v < lo ? lo : hi}`, l.from, l.to);
     }
     if ((s.name === 'lpf' || s.name === 'hpf') && l.v < 20)
       warn(
@@ -415,7 +343,7 @@ function lintNumbers(s: Stage, warn: Warn): void {
         l.from,
         l.to,
       );
-    if (s.name === 'rhythm' && l.v === 0) warn(`In ${s.word}, 0 is a hit too. Write "." for a rest`, l.from, l.to);
+    if (s.name === 'rhythm' && l.v === 0) warn('In rhythm, 0 is a hit too. Write "." for a rest', l.from, l.to);
   }
 }
 /** chop の断片の番号 */
@@ -460,13 +388,13 @@ function lintStage(s: Stage, pg: Program, warn: Warn): void {
 }
 
 /** パラメータを決めている所。書いた場所がなければ、sides が決めている */
-type Setter = { name: string; d: number; by: string; self?: boolean; from?: number; to?: number };
+type Setter = { name: string; d: number; by: string; from?: number; to?: number };
 /** top は、鳴る音色を決めている変換の番号。それより前の音色の引数は数えない */
 const collectSetters = (all: Nested[], top: number, pg: Program): Setter[] =>
   all.flatMap(([s, d], i): Setter[] => {
     const kind = getKind(s.name, pg);
-    if (kind === 'param') return [{ name: s.name, d, by: s.word, from: s.from, to: s.to }];
-    if (s.name === 'sides') return [{ name: 'pan', d, by: s.word, self: true }];
+    if (kind === 'param') return [{ name: s.name, d, by: s.name, from: s.from, to: s.to }];
+    if (s.name === 'sides') return [{ name: 'pan', d, by: 'sides' }];
     return kind === 'synth' && i >= top
       ? s.named.map(a => ({
           name: a.name,
@@ -494,8 +422,8 @@ function lintOverridden(sets: Setter[], warn: Warn): void {
     const next = s.from !== undefined && sets.slice(i + 1).find(n => n.d === 0 && n.name === s.name);
     if (next)
       warn(
-        next.self
-          ? `${next.by} sets the stereo position itself, so this pan has no effect`
+        next.by === 'sides'
+          ? 'sides sets the stereo position itself, so this pan has no effect'
           : `Overridden by ${next.by} later in the line, so this has no effect`,
         s.from ?? 0,
         s.to ?? 0,
@@ -509,12 +437,7 @@ function lintUnheard(st: TrackSt, all: Nested[], sets: Setter[], pg: Program, wa
   const list = sounds.join(', ');
   const own = [...new Set(defs.flatMap(d => d.params.map(p => p.name)))];
   for (const s of sets)
-    if (
-      s.from !== undefined &&
-      !PARAMS.includes(s.name) &&
-      defs.length &&
-      !defs.some(d => own.includes(getArgName(d, s.name)))
-    )
+    if (s.from !== undefined && !PARAMS.includes(s.name) && defs.length && !own.includes(s.name))
       warn(
         `${list} has no argument ${s.name}, so this has no effect${own.length ? `. Available: ${own.join(' ')}` : ''}`,
         s.from,
@@ -569,16 +492,7 @@ function lintTrack(st: TrackSt, pg: Program, warn: Warn, used: Set<string>): voi
   const top = all.findLastIndex(([s, d]) => d === 0 && getKind(s.name, pg) === 'synth');
   const sets = collectSetters(all, top, pg);
   lintReplaced(st, all, top, pg, warn);
-  const defs = [...collectSounds(st, pg)].flatMap(n => pg.synths.get(n) ?? []);
-  /** 鳴る音色のどれもが名前を変えた引数なら、前の名前もいまの名前とみなす */
-  const unify = (name: string) => {
-    const [now, ...more] = new Set(defs.map(d => getArgName(d, name)));
-    return more.length ? name : (now ?? name);
-  };
-  lintOverridden(
-    sets.map(s => ({ ...s, name: unify(s.name) })),
-    warn,
-  );
+  lintOverridden(sets, warn);
   lintUnheard(st, all, sets, pg, warn);
   lintSilent(st, all, track, warn);
 }

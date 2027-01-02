@@ -5,7 +5,6 @@ import { type Fraction, F } from '../core/fraction.ts';
 import * as P from '../core/pattern.ts';
 import type { Def } from '../dsp/protocol.ts';
 import { type Tone, rejectBrokenSynth, build } from './build.ts';
-import { getArgName } from './names.ts';
 import { LangError, STAGES, suggest } from './parser.ts';
 import { digest } from './resolve.ts';
 import { type TrackCx, applyRoute } from './route.ts';
@@ -32,13 +31,9 @@ const applyValue = (p: Notes, arg: Values, f: (c: Tone, v: number) => Tone): Not
     p.steps,
   );
 
-/** 音の長さにわたる引数の動きを、鳴らす直前に調べるよう覚えておく。前の名前と混ざっても後ろに書いたほうが勝つように、書いた順に並べる */
+/** 音の長さにわたる引数の動きを、鳴らす直前に調べるよう覚えておく */
 const attachParam = (p: Notes, name: string, arg: Values): Notes =>
-  p.map((c, ev) => {
-    if (!ev.w) return c;
-    const { [name]: _, ...rest } = c.p ?? {};
-    return { ...c, p: { ...rest, [name]: { arg, b: ev.w.b, e: ev.w.e } } };
-  });
+  p.map((c, ev) => (ev.w ? { ...c, p: { ...c.p, [name]: { arg, b: ev.w.b, e: ev.w.e } } } : c));
 
 /** 音を切り取ったら、引数の動きも同じ所だけを読む */
 const cutParams = (c: Tone, f: Fraction, t: Fraction): Tone =>
@@ -106,14 +101,13 @@ function useSynth(src: Notes, def: Def, { name, args, named }: Stage, cx: TrackC
   const own = def.params.map(q => q.name);
   return named.reduce<Notes>(
     (p, a) => {
-      const arg = getArgName(def, a.name);
-      if (!own.includes(arg))
+      if (!own.includes(a.name))
         throw new LangError(
           `Sound "${name}" has no argument ${a.name}${suggest(a.name, own) || `. Available: ${own.join(' ')}`}`,
           a.from,
           a.to,
         );
-      return attachParam(p, arg, build(a.node, 'num', cx));
+      return attachParam(p, a.name, build(a.node, 'num', cx));
     },
     src.map((c): Tone => ({ ...c, sound: name })),
   );

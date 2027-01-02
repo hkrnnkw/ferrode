@@ -154,7 +154,6 @@ export const JA: Record<string, string> = {
   'Amount of noise': '雑音の量',
   'Brightness of the sound': '音の明るさ',
   'Brightness (Hz). Higher is more open': '明るさ(Hz)。大きいほど開く',
-  'Filter resonance (0 to 1)': 'フィルターのくせ(0〜1)',
   'How sharply the filter rings (0 to 1)': 'フィルターのくせの鋭さ(0〜1)',
   'How far the brightness moves at the start (Hz)': '鳴り始めに明るさが動く幅(Hz)',
   'Time (seconds)': '時間(秒)',
@@ -283,9 +282,6 @@ export const JA: Record<string, string> = {
   'Already sending to {0}': '{0} へはすでに送っています',
   'The depth and time of duck must be numbers': 'duck の深さと時間は数で書きます',
   'duck needs a track that plays sound': 'duck の相手には、音を鳴らすトラックを書きます',
-  '{0} is now called {1}. The old name still works': '{0} は {1} という名前になりました。前の名前でも動きます',
-  '"{0}" is already a moving value, so it cannot name a sound': '「{0}」は動く値の名前なので、音色名には使えません',
-  '{0} is the old name of {1}': '{0} は {1} の前の名前です',
   'The arp order is one of {0}': 'arp の順番は {0} のどれかです',
   '{0} is a parameter, so write just the value: {1} 0.5': '{0} はパラメータなので、{0} 0.5 のように値だけを書きます',
   '{0} needs a value, for example {1} 0.5': '{0} の値がありません。例: {0} 0.5',
@@ -365,11 +361,11 @@ export const JA: Record<string, string> = {
   'A depth of 0 {0}': '深さが 0 {0}',
   'There is no transform inside ( ), so nothing changes': '( ) の中に変換がないので、何も変わりません',
   '{0} goes from {1} to {2}. {3} is the same as {4}': '{0} は {1} から {2} までです。{3} は {4} と同じになります',
-  'In {0}, 0 is a hit too. Write "." for a rest': '{0} では 0 も音になります。休みは「.」と書きます',
+  'In rhythm, 0 is a hit too. Write "." for a rest': 'rhythm では 0 も音になります。休みは「.」と書きます',
   'Replaced by | {0} later in the line, so {1} never plays':
     '後ろの「| {0}」に置き換えられるので、{1} の音は鳴りません',
-  '{0} sets the stereo position itself, so this pan has no effect':
-    '{0} が左右の位置を決め直すので、この pan は効きません',
+  'sides sets the stereo position itself, so this pan has no effect':
+    'sides が左右の位置を決め直すので、この pan は効きません',
   'Overridden by {0} later in the line, so this has no effect': '後ろの「{0}」で上書きされるので、こちらは効きません',
   'res shapes the lpf, so it has no effect without one': 'res は lpf のくせを決める値なので、lpf がないと効きません',
   '{0} ignores pitch, so every number sounds the same. Write "." for a rest':
@@ -782,7 +778,7 @@ export const JA: Record<string, string> = {
   'hits and rests': 'リズム',
   root: '主音',
   'scale degree': '音階の度数',
-  scale: '音階',
+  'scale name': '音階',
   scene: '場面',
   'sound argument': '音色の引数',
   start: '始まり',

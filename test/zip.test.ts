@@ -27,7 +27,7 @@ test('ZIP に包んだ中身は元のまま', async () => {
 
 test('ファイル一式を ZIP にして、元に戻せる', async () => {
   const files = new Map([
-    ['synths/鐘', 'synth 鐘 = sin(freq)\n'],
+    ['synths/鐘', 'synth 鐘 = sine(freq)\n'],
     ['fx/a', ''],
     ['__proto__', '# x'],
   ]);
@@ -58,12 +58,12 @@ test('ほかの道具で包み直した ZIP も開く', async () => {
 
   // 一つのフォルダに入った main は、中身で曲か部品かを見分ける
   const unbundleMain = async (main: string) => {
-    const got = await unbundle(pack({ 'synths/main.ferrode': main, 'synths/a.ferrode': 'synth a = sin(freq)' }));
+    const got = await unbundle(pack({ 'synths/main.ferrode': main, 'synths/a.ferrode': 'synth a = sine(freq)' }));
     return [got.main, [...got.files.keys()]];
   };
   const def = 'import fx/q\nsynth m = saw(freq)';
   // 書きかけで読めない行があっても、曲は曲、部品は部品
-  for (const part of [def, `${def}\nsynth b = sin(`, `${def}\nfx`, `${def}\nimport`])
+  for (const part of [def, `${def}\nsynth b = sine(`, `${def}\nfx`, `${def}\nimport`])
     assert.deepEqual(await unbundleMain(part), [null, ['synths/main', 'synths/a']], part);
   for (const song of [
     `${def}\nk: 0 | m`,

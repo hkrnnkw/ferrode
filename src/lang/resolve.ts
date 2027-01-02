@@ -7,9 +7,8 @@
 
 import { makeCounter } from '../core/counter.ts';
 import { parts } from '../core/meter.ts';
-import { type Part, PART_NAMES, PARTS } from '../dsp/parts.ts';
+import { type Part, isPart, PART_NAMES, PARTS } from '../dsp/parts.ts';
 import type { Body, Expr } from '../dsp/protocol.ts';
-import { findPart } from './names.ts';
 import { LangError, suggest } from './parser.ts';
 import type { DefSt, Param, RawCall, RawExpr } from './syntax.ts';
 
@@ -106,7 +105,7 @@ export function resolveBody(
           if (scope.has(e.v)) return { op: 'var', v: e.v };
           if (e.v === 'in')
             throw new LangError('"in" only works in the body of an fx. Pass it to a fn as an argument', e.from, e.to);
-          if (!fns.has(e.v) && !findPart(e.v))
+          if (!fns.has(e.v) && !isPart(e.v))
             throw new LangError(
               `"${e.v}" is not defined${suggest(e.v, [...scope, 'self', ...fns.keys(), ...PART_NAMES])}`,
               e.from,
@@ -125,7 +124,7 @@ export function resolveBody(
     const resolveCall = (e: RawCall, scope: Scope): Expr => {
       tick(e.from, e.to);
       const fn = fns.get(e.v);
-      const name = fn ? null : findPart(e.v);
+      const name = !fn && isPart(e.v) ? e.v : null;
       if (!fn && !name)
         throw new LangError(`No function named "${e.v}"${suggest(e.v, [...fns.keys(), ...PART_NAMES])}`, e.from, e.to, {
           name: e.v,

@@ -52,6 +52,15 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
   );
 });
 
+test('知らせに入る変換とパラメータの名前は、訳さない', () => {
+  for (const name of Object.keys({ ...W.STAGE_WORDS, ...W.PARAM_WORDS }))
+    assert.equal(
+      toJa(`Overridden by ${name} later in the line, so this has no effect`).includes(`「${name}」`),
+      true,
+      name,
+    );
+});
+
 test('Mac では、Ctrl を ⌘、Alt を ⌥ と書く', () => {
   assert.equal(formatKeys('Ctrl+K Ctrl+I', true), '⌘+K ⌘+I');
   assert.equal(formatKeys('Ctrl+Shift+.', true), '⌘+Shift+.');

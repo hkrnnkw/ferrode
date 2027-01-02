@@ -99,7 +99,7 @@ test('説明は場所によって変わる', () => {
   assert.equal(hover('a: <0¦ 3>'), null);
   assert.equal(hover('a: ¦<0 3>')?.title, '< >');
   assert.equal(hover('a: 0 | pluck # b¦d'), null);
-  assert.equal(hover('scale c mi¦yako')?.kind, 'scale');
+  assert.equal(hover('scale c mi¦yako')?.kind, 'scale name');
   assert.equal(hover('a: 0 | every 4 (re¦v)')?.kind, 'transform');
 });
 test('自作の定義は、上の注釈が説明になる', () => {

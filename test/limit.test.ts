@@ -30,16 +30,16 @@ test('終わらない計算になる書き方は、どれも誤りになる', ()
   for (const line of [
     `x*${big}`,
     `x | fast ${big}`,
-    `x | ply ${big}`,
+    `x | roll ${big}`,
     `0 | arp up ${big}`,
-    `x | beat x*${big}`,
-    `x | off 1/8 (fast ${big})`,
+    `x | rhythm x*${big}`,
+    `x | copy 1/8 (fast ${big})`,
     `x | toward 0.5 (x*${big})`,
     `<x x x*${big}>`,
     `x | every 4 (fast ${big})`,
     `0${' | chord 8'.repeat(8)}`,
-    `x${' | jux (rev)'.repeat(30)}`,
-    `x${' | off 1/8 (add 1)'.repeat(30)}`,
+    `x${' | sides (rev)'.repeat(30)}`,
+    `x${' | copy 1/8 (add 1)'.repeat(30)}`,
   ])
     assert.match(listErrors(`k: ${line}`)[0] ?? '', /^k has too many notes in bar \d\./, line);
   assert.match(listErrors(`k: x(1,${big})`)[0], /^\(hits, steps\) goes up to 4096 steps$/);
@@ -274,7 +274,7 @@ test('長いファイルでも、長さに見合った時間で調べ終える',
   assert.deepEqual([words.fn.get('f8999')?.line, words.fn.get('f8999')?.doc], [18000, 'about 8999']);
   const files = new Map(Array.from({ length: 2000 }, (_, i) => [`d/f${i}`, `fn s${i}(a) = a`] as const));
   const names = Array.from({ length: 35_000 }, (_, i) => `s${i % 2000}`).join(', ');
-  assert.deepEqual(analyze(`import ${names} from d\nsynth q = sin(s1(freq))\nk: 0 | q`, null, files).errors, []);
+  assert.deepEqual(analyze(`import ${names} from d\nsynth q = sine(s1(freq))\nk: 0 | q`, null, files).errors, []);
   assert.deepEqual(listErrors(makeLines(8000, i => `b${i}: in${i < 7999 ? ` | to b${i + 1}` : ''}`)), []);
   assert.ok(
     analyze('import d\nk: x | bd', null, new Map([['d', makeLines(120_000, () => ')')]])).errors.length > 100_000,
@@ -315,7 +315,7 @@ test('長くつなげた fn・import・バスで落ちない', () => {
     new Map(
       Array.from({ length: n }, (_, i): [string, string] => [
         `f${i}`,
-        i < n - 1 ? `import f${i + 1}\nsynth s${i} = sin(freq)` : 'synth z = sin(freq)',
+        i < n - 1 ? `import f${i + 1}\nsynth s${i} = sine(freq)` : 'synth z = sine(freq)',
       ]),
     );
   assert.deepEqual(compile('import f0\nk: 0 | s0', null, makeFiles(90)).errors, []);
@@ -331,7 +331,7 @@ test('打ち間違いや取り込みがいくら多くても、調べ終える',
   const typos = listErrors(makeLines(4000, i => `track${i}: x | duck trakk${i}`));
   assert.equal(typos.length, 4000);
   assert.equal(typos[0], 'No track named "trakk0". Did you mean "track0"?');
-  const files = new Map(Array.from({ length: 2000 }, (_, i) => [`d/f${i}`, `synth s${i} = sin(freq)`] as const));
+  const files = new Map(Array.from({ length: 2000 }, (_, i) => [`d/f${i}`, `synth s${i} = sine(freq)`] as const));
   assert.equal(listErrors('import d')[0], 'There is no file "d"');
   assert.ok(
     compile(
@@ -340,7 +340,7 @@ test('打ち間違いや取り込みがいくら多くても、調べ終える',
       files,
     ).errors.some(e => e.message.endsWith('too many names in all')),
   );
-  const big = `fn big(a) = ${Array.from({ length: 240 }, () => 'sin(a)').join(' + ')}`;
+  const big = `fn big(a) = ${Array.from({ length: 240 }, () => 'sine(a)').join(' + ')}`;
   const makeSynths = (n: number) => `${big}\n${makeLines(n, i => `synth s${i} = big(freq) + big(freq) + big(freq)`)}`;
   assert.deepEqual(listErrors(makeSynths(300)), []);
   assert.match(listErrors(makeSynths(4000)).at(-1) ?? '', /^The sounds, fx and functions are too large in all$/);

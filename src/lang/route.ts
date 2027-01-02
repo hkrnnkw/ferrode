@@ -5,7 +5,6 @@ import type { Amount } from '../core/pattern.ts';
 import { type BuildCx, build } from './build.ts';
 import { type Scope, BUILTIN, defineSynth } from './modules.ts';
 import type { Def } from '../dsp/protocol.ts';
-import { getArgName } from './names.ts';
 import type { Broken } from './resolve.ts';
 import { LangError, parse, ROUTES, STAGES, suggest } from './parser.ts';
 import type { Fx, Link, Program, Route, Track } from './program.ts';
@@ -52,17 +51,16 @@ function useFx(st: Stage, def: Def | Broken, cx: TrackCx): Fx {
     throw new LangError(`The definition of fx "${name}" has an error, so it cannot be used`, st.from, st.nameTo);
   const params: Fx['params'] = Object.fromEntries(def.params.map(p => [p.name, p.value]));
   for (const a of st.named) {
-    const own = getArgName(def, a.name);
-    if (!Object.hasOwn(params, own))
+    if (!Object.hasOwn(params, a.name))
       throw new LangError(
         `fx "${name}" has no argument ${a.name}${suggest(a.name, Object.keys(params)) || (def.params.length ? `. Available: ${Object.keys(params).join(' ')}` : '')}`,
         a.from,
         a.to,
       );
-    params[own] = buildControl(a.node, cx);
+    params[a.name] = buildControl(a.node, cx);
   }
-  const n = cx.route.fx.filter(f => f.def.name === def.name).length;
-  return { key: `${def.name}#${n}`, def, mix: blend?.items.length ? buildControl(blend, cx) : 1, params };
+  const n = cx.route.fx.filter(f => f.def.name === name).length;
+  return { key: `${name}#${n}`, def, mix: blend?.items.length ? buildControl(blend, cx) : 1, params };
 }
 
 /** fx・send・to・level・duck。音の並びではなく、トラックの通り道を変える。当てはまらなければ false */

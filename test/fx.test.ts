@@ -174,7 +174,7 @@ test('標準の fx も、引数や式を変えて余韻が続く', () => {
   assert.ok(measureRms(b, 0.4 * SR, 0.6 * SR) > measureRms(a, 0.4 * SR, 0.6 * SR) * 0.8);
 });
 test('書き換えや、fx の付け外しで大きな段差が出ない', () => {
-  const base = 'tempo 60\nmaster 1\nsynth s = sin(200)*0.5\n';
+  const base = 'tempo 60\nmaster 1\nsynth s = sine(200)*0.5\n';
   const measureStep = (x: Float32Array) => {
     let m = 0;
     for (let i = 0.3 * SR; i < 0.9 * SR; i++) m = Math.max(m, Math.abs(x[i + 1] - x[i]));
@@ -195,7 +195,7 @@ test('書き換えや、fx の付け外しで大きな段差が出ない', () =>
     ['a: 0/9 | s', 'a: 0/9 | s | phaser'],
     ['a: 0/9 | s | phaser', 'a: 0/9 | s'],
     ['a: 0/9 | s | level 1', 'a: 0/9 | s | level 0'],
-    ['a: 0/9 | s | tape 0.5 steps=1', 'a: 0/9 | s | tape 0.5 steps=1 repeat=0.2'],
+    ['a: 0/9 | s | tape 0.5 steps=1', 'a: 0/9 | s | tape 0.5 steps=1 feedback=0.2'],
   ])
     assert.ok(swap(p, q) < plain * 2.5, `${p} → ${q}: ${swap(p, q)} / ${plain}`);
 });
@@ -340,7 +340,7 @@ test('止めると、自分で音を出す fx も静かになり、また鳴ら�
     }
     return m;
   };
-  const pg = compileOk('fx hum = in + sin(200)*0.3\na: x | bd | hum');
+  const pg = compileOk('fx hum = in + sine(200)*0.3\na: x | bd | hum');
   engine.receive({ events: [{ at: 0, cfg: pg.getConfig() }] });
   assert.ok(run(2) > 0.05);
   engine.receive({ stop: true });
@@ -348,7 +348,7 @@ test('止めると、自分で音を出す fx も静かになり、また鳴ら�
   engine.receive({ events: [{ at: engine.frame, cfg: pg.getConfig() }] });
   assert.ok(run(1) > 0.05);
   engine.receive({
-    events: [{ at: engine.frame, cfg: compileOk('fx hum = in + sin(200)*0.3\n-a: x | bd | hum').getConfig() }],
+    events: [{ at: engine.frame, cfg: compileOk('fx hum = in + sine(200)*0.3\n-a: x | bd | hum').getConfig() }],
   });
   assert.ok(run(12) < 1e-3, '消音でも静かになる');
 });

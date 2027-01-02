@@ -1,7 +1,6 @@
 // 音階と、その度数から高さへの変換
 
 import type { Spot } from './syntax.ts';
-import { getNewName } from './names.ts';
 import { LangError, suggest } from './parser.ts';
 
 /** 主音の高さ(MIDI)と、そこからの音の並び */
@@ -38,7 +37,7 @@ export const parseScale = (root: Spot, mode?: Spot): Scale => {
   const m = /^([a-g])([#b]?)$/i.exec(root.v);
   if (!m)
     throw new LangError(`"${root.v}" is not a root note. Use c d e f g a b, with # or b if needed`, root.from, root.to);
-  const name = getNewName('scale', mode?.v ?? 'major');
+  const name = mode?.v ?? 'major';
   if (mode && !Object.hasOwn(SCALES, name))
     throw new LangError(
       `No scale named "${name}"${suggest(name, Object.keys(SCALES)) || `. Available: ${Object.keys(SCALES).join(' ')}`}`,
