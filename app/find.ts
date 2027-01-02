@@ -4,6 +4,7 @@
 import { closest, el } from './dom.ts';
 import type { Editor, Span } from './editor.ts';
 import { type Icon, ICONS } from './icons.ts';
+import { MAC } from './say.ts';
 import { type Found, type Query, fill, fillAll, landing, quote, seek, wordAt } from './seek.ts';
 
 type Option = 'exact' | 'word' | 'regex';
@@ -102,9 +103,6 @@ class Seeker {
   }
 }
 
-/** ⌘ のある端末では、Ctrl+F や Ctrl+H は文字を動かす・消すキーなので奪わない */
-const MAC = !!globalThis.navigator?.platform.startsWith('Mac');
-
 interface Hooks {
   /** 帯を出す前に、上に重なっているものをどける */
   reach: () => void;
@@ -140,7 +138,7 @@ export class Find {
     this.box = box;
     this.editor = editor;
     this.hooks = hooks;
-    this.fold = button('fold', 'Show or hide replace (Ctrl+H, ⌥⌘F on Mac)', { icon: 'twist' }, () => {
+    this.fold = button('fold', 'Show or hide replace (Ctrl+H)', { icon: 'twist' }, () => {
       this.unfold(!!this.swapRow.hidden);
       (this.swapRow.hidden ? this.what : this.into).focus();
     });
@@ -205,6 +203,7 @@ export class Find {
 
   /** どこにいても効くキー */
   private summon(e: KeyboardEvent): void {
+    // ⌘ のある端末では、Ctrl+F や Ctrl+H は文字を動かす・消すキーなので奪わない
     const held = e.metaKey || (e.ctrlKey && !MAC);
     const letter = held && !e.altKey ? e.key.toLowerCase() : '';
     const find = letter === 'f' && !e.shiftKey;

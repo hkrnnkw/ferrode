@@ -56,6 +56,8 @@ test('Mac では、Ctrl を ⌘、Alt を ⌥ と書く', () => {
   assert.equal(keys('Ctrl+K Ctrl+I', true), '⌘+K ⌘+I');
   assert.equal(keys('Ctrl+Shift+.', true), '⌘+Shift+.');
   assert.equal(keys('Alt+↑↓ or Alt+drag', true), '⌥+↑↓ or ⌥+drag');
+  assert.equal(keys('Ctrl+H', true), '⌘+⌥+F');
+  assert.equal(keys('Ctrl+Alt+Enter', true), '⌘+⌥+Enter');
   assert.equal(keys('Ctrl+Space', true), 'Ctrl+Space');
   assert.equal(keys('Ctrl+Enter', false), 'Ctrl+Enter');
 });

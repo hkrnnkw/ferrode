@@ -122,6 +122,15 @@ test('Mac では、キーの案内を ⌘ と ⌥ で書く', async ({ open }) =
   await check(p.locator('#ref')).toContainText('⌘+K ⌘+I');
   await check(p.locator('#ref')).toContainText('⌥+drag');
   await check(p.locator('#ref'), '候補だけは Ctrl').toContainText('Ctrl+Space');
+  const hints = () =>
+    p.evaluate(() =>
+      [...document.querySelectorAll('[title], #ref')]
+        .flatMap(e => [e.getAttribute('title') ?? '', e.id === 'ref' ? (e.textContent ?? '') : ''])
+        .join('\n')
+        .replaceAll('Ctrl+Space', ''),
+    );
+  await check.poll(hints, '古い書き方は残らない').not.toMatch(/Ctrl|Alt\+|on Mac/);
+  await check.poll(hints, '置き換えは別のキー').toContain('(⌘+⌥+F)');
   await shot(p, 'mac');
   await p.click('#shut');
   await example(p, 'Night drive');
