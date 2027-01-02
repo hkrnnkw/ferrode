@@ -16,7 +16,6 @@ import { origin } from '../src/lang/assist.ts';
 import { parse } from '../src/lang/parser.ts';
 import type { Program } from '../src/lang/program.ts';
 import { ofType } from '../src/lang/syntax.ts';
-import { EXAMPLES } from '../examples/index.ts';
 import { type Where, lineOf, placeTake } from './ask.ts';
 import { Alarm } from './alarm.ts';
 import { Audition } from './audition.ts';
@@ -524,7 +523,7 @@ const menu = new Menu({
 /* ---------- 始まり ---------- */
 
 const kept = loadFiles();
-editor.add('main', kept?.main || EXAMPLES[0].code);
+editor.add('main', kept?.main ?? '');
 for (const [p, text] of kept?.files ?? []) editor.add(p, text);
 tree.folders = new Set(kept?.folders);
 tree.shut = new Set(kept?.shut);
