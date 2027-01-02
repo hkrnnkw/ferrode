@@ -112,12 +112,12 @@ pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置
 - 変数 `CLOUDFLARE_ACCOUNT_ID`。リポジトリの Actions の設定に置きます。なければ、検査だけが走ります。
 - 秘密の値 `CLOUDFLARE_API_TOKEN`(Cloudflare Pages の編集だけを許したもの)。リポジトリ全体ではなく、GitHub の Environments の `prod` `stg` `preview` のそれぞれに置きます。リポジトリ全体に置くと、どのブランチのワークフローからも読めてしまいます。`stg` は `main` だけが使えるようにし、`prod` と `preview` には承認する人(Required reviewers)を付けます。
 
-本番で無料の AI を貸すには、Cloudflare の画面で、Pages のプロジェクト `ferrode` の Settings → Bindings に、**Production にだけ**次の二つを足します。効くのは、次に公開したときからです。どちらかがなければ貸さず、自分のキーをつなぐ使い方だけになります。stg と preview も同じ枠を使ってしまうので、そちらには足しません。
+無料の AI を貸すには、Cloudflare の画面で、Pages のプロジェクト `ferrode` の Settings → Bindings に、次の二つを足します。Production と Preview は別々の設定なので、両方に足します。Cloudflare では、stg と preview はどちらも Preview の扱いです。効くのは、次に公開したときからです。どちらかがなければ貸さず、自分のキーをつなぐ使い方だけになります。stg と preview で頼んだ分も、本番と同じ全員分の枠から減ります。
 
 | 種類 | 名前 | つなぐもの |
 |---|---|---|
 | Workers AI | `AI` | (選ぶものはない) |
-| KV namespace | `TALLY` | 先に作っておく、空の KV。1 人ずつの回数を 2 日間だけ控える |
+| KV namespace | `TALLY` | 先に作っておく、空の KV。1 人ずつの回数を 2 日間だけ控える。Production と Preview で分けると、試した回数が本番の回数に入らない |
 
 全員分の枠(1 日 10,000 Neurons)は、Workers の **Free プラン**が止めます。Paid プランに変えると、超えた分が課金されます。止める仕組みはこちらにはないので、変える前に `AI` を外すか、全体の上限を足してください。1 人分の回数や曲の長さの上限は `edge/worker.ts` にあります。
 
