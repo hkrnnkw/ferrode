@@ -342,6 +342,27 @@ h1 {
   border: 0;
   background: none;
 }
+#ai .stay {
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  justify-self: start;
+  min-height: 24px;
+  margin: -4px 0 0 82px;
+  cursor: pointer;
+}
+#ai .stay input[type='checkbox'] {
+  appearance: none;
+  grid-area: auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+#ai .stay input[type='checkbox']:checked {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--page);
+}
 #ai .do {
   display: flex;
   gap: 12px;

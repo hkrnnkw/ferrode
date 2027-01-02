@@ -1,4 +1,7 @@
 // メニューの AI の欄。利用者の API キーとモデルを預かり、本当に使えると確かめてから、AI の機能を出す。
+//
+// キーは、頼まれたときだけブラウザに保存する。頼まれなければ、このページの中で覚えるだけで、どこにも書かない。
+// sessionStorage は使わない。タブを閉じた後も、中身がディスクに残る
 
 import { $, el } from './dom.ts';
 import { ICONS } from './icons.ts';
@@ -10,7 +13,7 @@ import { tr } from './say.ts';
 
 const KEY = 'ferrode.ai';
 const SLOW = 60_000; // これだけ待っても答え始めなければ、あきらめる
-/** 保存する形。on は、使えると確かめたもの */
+/** 保存する形。on は、使えると確かめたもの。キーを保存しないときは、key を空にし、on も外しておく */
 interface Kept extends Link {
   on: boolean;
 }
@@ -42,6 +45,8 @@ export class Connect {
   private readonly service = el('button', 'choice');
   private readonly base = el('input');
   private readonly key = el('input');
+  /** キーを保存するか */
+  private readonly stay = el('input');
   private readonly model = el('input');
   private readonly services = new Nest(Object.assign(this.service, { id: 'service' }), 'Service', () => {
     this.move();
@@ -59,6 +64,7 @@ export class Connect {
     this.services.root,
     this.where,
     el('label', '', 'API key', this.key),
+    el('label', 'stay', this.stay, 'Remember key'),
     el('label', '', 'Model', this.model, this.nest.arrow),
     this.nest.root,
     el('div', 'do', this.go, this.off),
@@ -74,17 +80,17 @@ export class Connect {
     Object.assign(this.service, { type: 'button', ariaLabel: 'Service' });
     this.services.offer(Object.entries(SERVICES).map(([id, { name }]) => ({ id, label: name, kids: [] })));
     Object.assign(this.key, { type: 'password', autocomplete: 'off' });
+    this.stay.type = 'checkbox';
+    this.stay.title = 'Save the key in this browser, so that you need not enter it next time';
     Object.assign(this.model, { ariaLabel: 'Model', required: true }); // 見出しの中に矢印も入るので、名前を分けておく
     Object.assign(this.base, { autocomplete: 'off', placeholder: 'https://…/v1' });
     this.base.title = 'A server that speaks the same way as OpenAI';
     for (const i of [this.base, this.key, this.model]) i.spellcheck = false;
     this.base.onchange = () => this.move();
     this.key.onchange = () => void this.list();
-    this.form.oninput = () => this.touched();
-    addEventListener('storage', e => {
-      // ほかのタブで外したキーを、使い続けない
-      if ((e.key === KEY || e.key === null) && JSON.stringify(load()) !== JSON.stringify(this.link)) this.take(load());
-    });
+    this.form.oninput = e => e.target !== this.stay && this.touched();
+    this.stay.onchange = () => this.settle();
+    addEventListener('storage', e => (e.key === KEY || e.key === null) && this.follow());
     this.form.onsubmit = e => {
       e.preventDefault();
       void this.connect();
@@ -127,6 +133,7 @@ export class Connect {
     Object.assign(this.service, { value: service });
     Object.assign(this.base, { value: base });
     Object.assign(this.key, { value: key });
+    this.stay.checked = !!load()?.key;
     Object.assign(this.model, { value: model });
     this.arrange();
     this.place = this.at;
@@ -167,7 +174,11 @@ export class Connect {
   private hint(): void {
     const stray = strayOf(this.written);
     if (stray) return this.tell(stray.message, 'bad');
-    this.tell('The key stays in this browser. The key and the tune are sent only to the service you choose');
+    this.tell(
+      this.stay.checked
+        ? 'The key stays in this browser. The key and the tune are sent only to the service you choose'
+        : 'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose',
+    );
   }
 
   /** モデルの候補を並べる。候補が出る前でも、出なくても、名前はいつでも書ける */
@@ -252,15 +263,50 @@ export class Connect {
     if (!this.form.hidden) void this.list();
     this.publish();
   }
-  /** 戻り値は、保存できたか */
+  /** 戻り値は、頼まれたとおりに保存できたか */
   private keep(link: Kept): boolean {
     this.link = link;
     this.publish();
-    return remember(KEY, JSON.stringify(link));
+    return this.save(link);
+  }
+  private save(link: Kept): boolean {
+    // キーがなければ、隠すものもない
+    if (this.stay.checked || !link.key) {
+      const saved = remember(KEY, JSON.stringify(link));
+      if (!saved) this.stay.checked = false;
+      return saved;
+    }
+    // 次に選び直さずに済むよう、キーのほかは残す。書けなければ、前に保存したキーごと消す
+    if (!remember(KEY, JSON.stringify({ ...link, key: '', on: false }))) forget(KEY);
+    return true;
+  }
+  /** キーを保存するかどうかを変えた。つないだ後なら、すぐに保存するか消す */
+  private settle(): void {
+    const saved = !this.link || this.save(this.link);
+    if (!this.trying) this.hint();
+    if (!saved) this.tell('This browser cannot save the key', 'bad');
+  }
+  /** ほかのタブが、保存してあるものを変えた */
+  private follow(): void {
+    const { link, stay } = this;
+    const now = load();
+    if (!now) {
+      if (link) this.take(null); // ほかのタブで外したキーを、使い続けない
+      return;
+    }
+    if (link?.key) {
+      if (!stay.checked) return; // このタブだけのキーで使っている間は、ほかのタブに合わせない
+      if (!now.key) {
+        stay.checked = false; // 保存をやめただけなら、このタブでは閉じるまで使える
+        if (!this.trying) this.hint();
+        return;
+      }
+    }
+    if (JSON.stringify(now) !== JSON.stringify(link)) this.take(now);
   }
   private publish(): void {
     const { link } = this;
-    this.off.hidden = !link;
+    this.off.hidden = !link?.on && !link?.key;
     const text = link?.on
       ? `${SERVICES[link.service].name}: ${link.model}`
       : 'Off. Connect with your own API key and model to get takes';
