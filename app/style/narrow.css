@@ -155,6 +155,11 @@
 }
 /* 指で触る画面と狭い画面。木はコードの上に重ね、ファイルを選ぶと閉じる */
 @media (pointer: coarse) {
+  /* iOS は、16px より小さい欄に書き始めると画面を拡大し、そのまま戻さない */
+  #tree input,
+  #ai :is(input, .choice, .choice:hover) {
+    font-size: 16px;
+  }
   #split::after {
     inset: -12px 0;
   }

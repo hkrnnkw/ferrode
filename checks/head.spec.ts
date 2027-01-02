@@ -1,6 +1,6 @@
 // 文字盤が出て、見えている窓が下へずれたときの、上の段
 import type { Page } from '@playwright/test';
-import { check, DUE, getApply, getCode, takeShot, test } from './kit.ts';
+import { check, DUE, getApply, getCode, loadSong, takeShot, test } from './kit.ts';
 
 /** 文字盤が出たときのまねをする。ページの高さはそのままで、窓だけが縮んで by だけ下へずれる */
 const slide = (p: Page, by: number, scale = 1) =>
@@ -45,7 +45,25 @@ test('文字盤が出ているときにメニューを開けば、文字盤を�
   const p = await open(390, 800, 'light');
   await getCode(p).focus();
   await slide(p, 300);
-  await p.click('#more');
+  await p.locator('#more').evaluate((e: HTMLElement) => e.click()); // iOS と同じく、押しても焦点は移らない
   await check(p.locator('#menu')).toBeVisible();
   await check(getCode(p)).not.toBeFocused();
+});
+
+test('指で触る画面では、どの入力欄も 16px 以上で、書き始めても拡大されない', async ({ browser, baseURL }) => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+  const p = await c.newPage();
+  await loadSong(p);
+  await p.goto(baseURL ?? '');
+  await p.click('#tabs .fold');
+  await p.locator('#tree .bar .new').first().click();
+  await check(p.locator('#tree input')).toBeVisible();
+  const small = await p.evaluate(() =>
+    [...document.querySelectorAll('textarea, input:not([type=range], [type=file])')]
+      .map(e => [e.closest('[id]')?.id, parseFloat(getComputedStyle(e).fontSize)] as const)
+      .filter(([, size]) => size < 16),
+  );
+  check(small).toEqual([]);
+  check(await p.locator('#ai input').count(), 'AI の設定の欄も調べている').toBeGreaterThan(0);
+  await c.close();
 });

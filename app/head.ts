@@ -18,7 +18,7 @@ export function pinHead(): void {
   if (!view) return;
   const follow = () => {
     // 指で拡大して見ている間は、大きくなった段が中身を覆うので、付いていかない
-    const by = view.scale > 1.01 ? 0 : Math.max(0, view.pageTop);
+    const by = view.scale > 1.1 ? 0 : Math.max(0, view.pageTop);
     head.style.setProperty('--drift', `${by}px`);
     head.classList.toggle('adrift', by > 0);
   };
