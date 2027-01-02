@@ -102,7 +102,7 @@ for (const lang of ['en', 'ja'] as const)
   });
 test('注釈から新しいパートを頼む', async ({ openMagnet }) => {
   const p = await openMagnet(1280, 860, 'dark');
-  await example(p, 'Two-step');
+  await example(p, 'Last train');
   await W(p, 200);
   await code(p).evaluate((c: HTMLTextAreaElement) => {
     const i = c.value.indexOf('\norgans');

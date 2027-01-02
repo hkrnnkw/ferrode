@@ -121,7 +121,7 @@ test('狭い画面で引く', async ({ openMagnet }) => {
 
 test('音の多い曲でも、引く操作が重くない', async ({ openMagnet }) => {
   const p = await openMagnet(1024, 700, 'dark');
-  await example(p, 'Jungle');
+  await example(p, 'Siren');
   await W(p, 300);
   await p.click('#to-magnet');
   await W(p, 300);

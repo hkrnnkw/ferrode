@@ -29,7 +29,7 @@ test('中くらいの暗い画面で鳴らし、帯を開く', async ({ open }) 
 });
 test('鳴らしながらメニューを開く', async ({ open }) => {
   const p = await open(1280, 900, 'light', { lang: 'en' });
-  await example(p, 'Half-time');
+  await example(p, 'Trapdoor');
   await p.click('#play');
   await W(p, 1500);
   await p.click('#more');
