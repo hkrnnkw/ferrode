@@ -3,7 +3,7 @@ import { example, fits, shot, test, W } from './kit.ts';
 
 test('切り分けの曲を鳴らし、帯を開く', async ({ open }) => {
   const p = await open(1280, 900, 'light', { lang: 'en' });
-  await example(p, 'Chopped');
+  await example(p, 'Chopped break');
   await p.click('#play');
   await p.click('[aria-label="Chop snare"]');
   await W(p, 3300);
@@ -20,7 +20,7 @@ test('狭い画面で鳴らし、帯を開く', async ({ open }) => {
 });
 test('中くらいの暗い画面で鳴らし、帯を開く', async ({ open }) => {
   const p = await open(720, 900, 'dark', { lang: 'en' });
-  await example(p, 'Chopped');
+  await example(p, 'Chopped break');
   await p.click('#play');
   await p.click('[aria-label="Chop pad_cut"]');
   await W(p, 2500);

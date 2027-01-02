@@ -85,9 +85,10 @@ export const blanks = (p: Page, step: number) =>
     send('pointerup', 20 * step);
     return out;
   }, step);
+/** 題が name の曲例を開く。説明文は見ない */
 export const example = async (p: Page, name: string) => {
   await p.click('#more');
-  await p.click(`#examples button:has-text("${name}")`);
+  await p.click(`#examples button:has(b:text-is("${name}"))`);
 };
 /** 入力欄で選んでいる文字 */
 export const selected = (p: Page) =>
