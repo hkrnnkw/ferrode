@@ -52,9 +52,10 @@ test('誤りと注意は、中の名前を残して日本語になる', () => {
   );
 });
 
-test('Mac では、Ctrl を ⌘ と書く', () => {
+test('Mac では、Ctrl を ⌘、Alt を ⌥ と書く', () => {
   assert.equal(keys('Ctrl+K Ctrl+I', true), '⌘+K ⌘+I');
   assert.equal(keys('Ctrl+Shift+.', true), '⌘+Shift+.');
+  assert.equal(keys('Alt+↑↓ or Alt+drag', true), '⌥+↑↓ or ⌥+drag');
   assert.equal(keys('Ctrl+Space', true), 'Ctrl+Space');
   assert.equal(keys('Ctrl+Enter', false), 'Ctrl+Enter');
 });

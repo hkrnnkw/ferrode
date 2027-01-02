@@ -104,7 +104,7 @@ test('キーボードでは、Ctrl+K Ctrl+I でカーソルの言葉を説明す
   await check(code(p), 'ほかのキーは、ふだんどおり').toHaveValue('a: 0 | plucxk');
 });
 
-test('Mac では、キーの案内を ⌘ で書く', async ({ open }) => {
+test('Mac では、キーの案内を ⌘ と ⌥ で書く', async ({ open }) => {
   const p = await open(1280, 800, 'light', {
     lang: 'ja',
     before: async p => {
@@ -120,6 +120,7 @@ test('Mac では、キーの案内を ⌘ で書く', async ({ open }) => {
   await check(play, '英語でも').toHaveAttribute('title', 'Play / stop (⌘+.)');
   await p.click('#help');
   await check(p.locator('#ref')).toContainText('⌘+K ⌘+I');
+  await check(p.locator('#ref')).toContainText('⌥+drag');
   await check(p.locator('#ref'), '候補だけは Ctrl').toContainText('Ctrl+Space');
   await shot(p, 'mac');
   await p.click('#shut');

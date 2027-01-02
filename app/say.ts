@@ -47,10 +47,11 @@ export function toJa(s: string): string {
   return s;
 }
 
-/** Mac や iPad か。そこでは、Ctrl の代わりに ⌘ を押す */
+/** Mac や iPad か。そこでは、Ctrl の代わりに ⌘ を押し、Alt は ⌥ と書いてある */
 const MAC = /Mac/.test(globalThis.navigator?.userAgent ?? '');
 /** キーの書き方を、使っている機械に合わせる。Ctrl+Space だけは、Mac でも Ctrl のまま(⌘+Space は Spotlight が開く) */
-export const keys = (s: string, mac = MAC): string => (mac ? s.replace(/Ctrl\+(?!Space)/g, '⌘+') : s);
+export const keys = (s: string, mac = MAC): string =>
+  mac ? s.replace(/Ctrl\+(?!Space)/g, '⌘+').replace(/Alt\+/g, '⌥+') : s;
 
 /** 表示する文にする。利用者が書いた注釈も通るので、キーの書き方を変えるのは画面の文だけ */
 export function tr(s: string): string {
