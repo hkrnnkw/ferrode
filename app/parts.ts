@@ -126,7 +126,8 @@ export class Parts {
   private list(): HTMLElement[] {
     const { magnet } = this;
     const { takes, at, asked, brief } = magnet.choices;
-    const busy = magnet.busy && takes.length < TAKES; // そろった後は、答えの残りを待たせない
+    const came = takes.filter(t => !t.mine).length;
+    const busy = magnet.busy && came < TAKES; // そろった後は、答えの残りを待たせない
     const back = el('button', 'back');
     back.dataset.key = 'back';
     back.innerHTML = ICONS.back;
@@ -147,14 +148,14 @@ export class Parts {
       return b;
     });
     // 待っている間は、これから届く案の場所を空けておき、届くたびに並びが動かないようにする
-    const empty = busy ? Array.from({ length: TAKES - takes.length }, () => el('i', 'empty')) : [];
+    const empty = busy ? Array.from({ length: TAKES - came }, () => el('i', 'empty')) : [];
     const again = el('button', 'again');
     again.dataset.key = 'again';
     again.innerHTML = ICONS.spark;
     again.append(el('span', '', 'Again'));
     again.title = 'Ask the AI to think again and bring other takes';
     again.setAttribute('aria-label', 'Again');
-    again.disabled = magnet.busy;
+    again.setAttribute('aria-disabled', String(magnet.busy)); // disabled にすると、押した焦点が外れる
     again.onclick = () => void magnet.again();
     const end = el('button', 'end');
     end.dataset.key = 'end';

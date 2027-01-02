@@ -231,7 +231,7 @@ for (const [width, height] of [
     await W(p, 500);
     await check(line(p), '書いた文字はそのまま').toHaveText(`${first} | gain 0.2`);
     await check(line(p), '焦点も残る').toBeFocused();
-    await check(takes(p).first(), '選んだ案が、書いた文になる').toHaveAttribute('aria-pressed', 'true');
+    await check(takes(p).nth(1), '書いた文が、選んだ案の隣に加わる').toHaveAttribute('aria-pressed', 'true');
     await check(code(p), '曲のコードは変わらない').toHaveValue(was);
 
     await p.keyboard.type(' | nosuch');
@@ -249,8 +249,9 @@ for (const [width, height] of [
     await check(keep(p)).toBeEnabled();
 
     // ほかの案を聴いても、書いた文は残る
-    await takes(p).nth(1).click();
     await takes(p).first().click();
+    await check(line(p), '元の案も残っている').toHaveText(first);
+    await takes(p).nth(1).click();
     await check(line(p)).toHaveText(`${first} | gain 0.2`);
     // 磁石の中央に置いてからも書ける。名前を変えてもよい
     await p.click('#parts .end');
@@ -271,7 +272,7 @@ test('Again で、同じ役割のまま考え直してもらう。来なけれ�
   const p = await openMagnet(1280, 860, 'light');
   await button(p).click();
   await role(p, 'Bass').click();
-  await check(p.locator('#parts .again'), '待つ間は押せない').toBeDisabled();
+  await check(p.locator('#parts .again'), '待つ間は押せない').toHaveAttribute('aria-disabled', 'true');
   await over(p);
   await takes(p).first().click();
   const note = (await takes(p).first().locator('span').textContent()) ?? '';
@@ -301,4 +302,44 @@ test('Ctrl+Enter で、書いた下書きを残す', async ({ openMagnet }) => {
   await p.keyboard.press('Control+Enter');
   await check(code(p)).toHaveValue(/\| gain 0\.3$/m);
   await check(p.locator('#pull')).toBeHidden();
+});
+
+test('キーだけで使っても、焦点を見失わない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await button(p).click();
+  await role(p, 'Any').click();
+  await over(p);
+  await check(p.locator('#parts .again')).toHaveAttribute('aria-disabled', 'false');
+  await p.locator('#parts .again').focus();
+  await p.keyboard.press('Enter');
+  await check(p.locator('#parts .empty').first()).toBeVisible();
+  await check(p.locator('#parts .again'), 'Again を押しても').toBeFocused();
+  await over(p);
+  await check(p.locator('#parts .again'), '案がそろっても').toBeFocused();
+  await takes(p).first().click();
+  const name = (await trial(p).textContent()) ?? '';
+  await p.locator('#acts button').first().focus();
+  await p.keyboard.press('Enter');
+  await check(trial(p), '戻すボタン').toHaveCount(0);
+  check(await p.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  await takes(p).first().click();
+  await line(p).click();
+  await p.keyboard.press('Control+Enter');
+  await check(lift(p, name), 'Ctrl+Enter で残した後').toBeFocused();
+});
+
+test('上限で断られたら、前の案は残る', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await button(p).click();
+  await role(p, 'Bass').click();
+  await over(p);
+  const many = await takes(p).count();
+  await p.evaluate(() => {
+    const was = window.fetch;
+    window.fetch = (u, o) => (o?.body ? Promise.resolve(new Response('', { status: 429 })) : was(u, o));
+  });
+  await p.click('#parts .back');
+  await role(p, 'Melody').click();
+  await check(msg(p)).not.toHaveText('');
+  await check(takes(p)).toHaveCount(many, { timeout: 30_000 });
 });

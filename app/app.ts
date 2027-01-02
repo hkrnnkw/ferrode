@@ -142,6 +142,7 @@ const draft: Draft = new Draft(editor, {
   where: placeIn,
   base: () => work.applied,
   key: e => hints.key(e),
+  began: () => magnet.hush(),
   edit: code => magnet.edit(code),
   checked: () => magnet.guard(),
   edited: () => void magnet.edited(),
@@ -178,6 +179,7 @@ const magnet: Magnet = new Magnet($('magnet'), $('acts'), {
   },
   draft: (take, where) => draft.show(take, where),
   stuck: () => draft.stuck,
+  writing: () => draft.writing,
   settled: () => draft.settle(),
   look: name => draft.look(name),
   lost: () => {
@@ -233,8 +235,9 @@ const flow = new Flow(
       setTimeout(() => opening.done(), 500); // 譜面を描き終えるのを待つ
     },
     rebase: () => {
-      audition.end();
-      magnet.settle(); // 円を中央に戻す
+      audition.drop();
+      const trial = magnet.settle(); // 円を中央に戻す
+      return trial && audition.carry(flow.program, trial);
     },
     due,
     rewrite,
@@ -488,7 +491,9 @@ function shortcut({ key, code, shiftKey, altKey }: KeyboardEvent): (() => void) 
     !document.activeElement?.matches('input:not([type=range]), textarea, [contenteditable]')
   )
     return () => flow.undo(); // コードの欄では editor.ts が、ほかの欄ではブラウザが受け持つ
-  if (key.toLowerCase() === 'i') return askHere;
+  if (key.toLowerCase() === 'i')
+    // 下書きを書いている間は、コードのカーソルの場所から頼まない。書いた文が消えてしまう
+    return document.activeElement?.matches('[contenteditable]') ? () => undefined : askHere;
   if (key.toLowerCase() === 'b') return () => tree.show(!tree.shown, true);
   return undefined;
 }

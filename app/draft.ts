@@ -90,6 +90,8 @@ interface Hooks {
   edit: (code: string) => string | null;
   /** 残せるかどうか(stuck)が変わったかもしれない */
   checked: () => void;
+  /** 書き始めた */
+  began: () => void;
   /** 書き終えた */
   edited: () => void;
   /** 書きかけのまま、Ctrl+Enter で残す */
@@ -157,7 +159,10 @@ export class Draft {
     line.setAttribute('aria-multiline', 'true');
     line.setAttribute('aria-label', 'Edit this before you keep it');
     // 押した所にカーソルが入ってから広げる
-    line.addEventListener('focus', () => setTimeout(() => this.widen()));
+    line.addEventListener('focus', () => {
+      this.hooks.began();
+      setTimeout(() => this.widen());
+    });
     line.addEventListener('input', e => {
       this.hand = { code: this.shown?.take.code ?? '', late: true, fault: this.hand?.fault ?? null };
       clearTimeout(this.timer);
@@ -222,6 +227,10 @@ export class Draft {
     this.place();
     this.hooks.checked();
   }
+  /** 書いている途中か。鳴らせない書きかけを残して離れている間も含む */
+  get writing(): boolean {
+    return !!this.shown && (this.focused || !!this.hand);
+  }
   /** 鳴らせない書きかけか */
   get stuck(): boolean {
     return !!this.hand?.fault;
@@ -229,7 +238,7 @@ export class Draft {
   /** 書き始めたら、文の全体を出す。カーソルは同じ文字の所に残す */
   private widen(): void {
     const { line, shown, head } = this;
-    if (this.whole || !shown || !this.writing) return;
+    if (this.whole || !shown || !this.focused) return;
     const end = line.textContent.length;
     const [from, to] = selected(line) ?? [end, end];
     this.whole = true;
@@ -333,7 +342,7 @@ export class Draft {
       this.reserve(0);
       return null;
     }
-    if (this.whole && !this.writing && !this.hand) {
+    if (this.whole && !this.focused && !this.hand) {
       this.whole = false;
       delete this.line.dataset.was;
     }
@@ -348,7 +357,7 @@ export class Draft {
     const top = here ? editor.footOf(c.at) : 0;
     box.style.top = `${top}px`;
     // 書いている間に移すと焦点が外れるので、その場に留める
-    if (here && this.writing) {
+    if (here && this.focused) {
       if (this.tall) this.reserve(box.offsetHeight);
       return c;
     }
@@ -357,14 +366,14 @@ export class Draft {
     return c;
   }
   /** 下書きに文字を書いているか */
-  private get writing(): boolean {
+  private get focused(): boolean {
     return document.activeElement === this.line;
   }
   /** 差し替わる所。書いている途中で元の文と同じになっても、しまわずに待つ */
   private seen(src: string, { take, where }: Shown): Change | null {
     const { after } = this.hooks.where(src, where);
     const c = change(src, take, after);
-    if (c || !this.writing) return c;
+    if (c || !this.focused) return c;
     const [from, at] = placeTake(src, take, { after });
     return { from: at, at, was: src.slice(from, at), now: take.code };
   }

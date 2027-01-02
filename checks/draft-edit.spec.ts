@@ -160,3 +160,170 @@ for (const [width, height, scheme] of [
     await check(card(p)).toBeVisible();
     await check(card(p).locator('.what b')).toHaveText(/^acid/);
   });
+
+/** 下書きの終わりに書き足す */
+const append = async (p: Page, s: string, delay = 20) => {
+  await line(p).click();
+  await p.keyboard.press('Control+End');
+  await p.keyboard.type(s, { delay });
+};
+
+test('案を待つ間に書いていても、書きかけは消えない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await lift(p, 'bass').click();
+  await side(p, 'right').click();
+  await W(p, 600);
+  await seek(p).click();
+  await append(p, ' | gain 0.2 | pan 0.1 | room 0.2 | echo 0.2', 90);
+  await check(tags(p).first(), '案は届く').toBeVisible({ timeout: 30_000 });
+  await done(p);
+  await check(line(p)).toBeFocused();
+  await check(line(p)).toHaveText(/^bass: [^]*\| gain 0\.2 \| pan 0\.1 \| room 0\.2 \| echo 0\.2$/);
+});
+
+test('円が滑っている途中で書き始めても、文字が抜けない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await lift(p, 'bass').click();
+  await seek(p).click();
+  await done(p);
+  // 通信をはさむと滑り終わってしまうので、途中で焦点を入れる所まで、画面の中で続けて行う
+  await p.evaluate(
+    () =>
+      new Promise<void>(ok => {
+        document.querySelector<HTMLElement>('#magnet .tag')!.click();
+        const wait = () => {
+          const e = document.querySelector<HTMLElement>('#pull .line')!;
+          if (Number(document.querySelector('#magnet .me')?.textContent) < 20 || !e.offsetParent) {
+            requestAnimationFrame(wait);
+            return;
+          }
+          e.focus();
+          getSelection()?.selectAllChildren(e);
+          getSelection()?.collapseToEnd();
+          ok();
+        };
+        wait();
+      }),
+  );
+  check(Number(await circle(p).textContent()), 'まだ滑っている').toBeLessThan(100);
+  await p.keyboard.press('Control+End');
+  await p.keyboard.type(' | gain 0.33', { delay: 60 });
+  await W(p, 1000);
+  await check(line(p)).toHaveText(/^bass: [^]* \| gain 0\.33$/);
+});
+
+test('書いた下書きは、再生、ほかのトラックの消音、コードの反映では消えない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await lift(p, 'bass').click();
+  await side(p, 'right').click();
+  await W(p, 600);
+  await append(p, ' | gain 0.33');
+  await W(p, 500);
+  const mine = (await line(p).textContent()) ?? '';
+  await p.click('#to-score');
+  const same = async (why: string) => {
+    await W(p, 300);
+    await check(box(p), why).toBeVisible();
+    await p.evaluate(() => getSelection()?.removeAllRanges());
+    check(await p.evaluate(() => document.querySelector('#acts .keep')?.hasAttribute('disabled')), why).toBe(false);
+  };
+  await p.click('#play');
+  await p.click('#play');
+  await same('停止と再生');
+  await p.click('li[data-name="kick"] .mute');
+  await same('消音');
+  await code(p).evaluate((e: HTMLTextAreaElement) => {
+    e.focus();
+    e.setSelectionRange(e.value.length, e.value.length);
+  });
+  await p.keyboard.type('\n# memo');
+  await p.keyboard.press('Control+Enter');
+  await same('反映');
+  await keep(p).click();
+  await check(code(p), '書いたとおりに残る').toHaveValue(/\| gain 0\.33$/m);
+  check((await code(p).inputValue()).includes(mine)).toBe(true);
+  await check(code(p)).toHaveValue(/^-kick: /m);
+});
+
+test('鳴らせない書きかけも、ほかのトラックの消音では消えない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await lift(p, 'bass').click();
+  await side(p, 'right').click();
+  await W(p, 600);
+  await append(p, ' | nosuch');
+  await W(p, 500);
+  await p.click('#to-score');
+  await p.click('li[data-name="kick"] .mute');
+  await W(p, 300);
+  await check(box(p)).toBeVisible();
+  await check(line(p)).toHaveText(/\| nosuch$/);
+  await check(keep(p)).toBeDisabled();
+});
+
+test('案も、書き直した文も、ほかへ移って戻れば続きから', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  const part = p.locator('#lanes .out .part');
+  const takes = p.locator('#parts .take');
+  await part.click();
+  await p.locator('#parts .role', { hasText: 'Bass' }).click();
+  await check(p.locator('#parts .end')).toHaveAttribute('title', /混ぜる/, { timeout: 30_000 });
+  const many = await takes.count();
+  const first = (await takes.first().textContent()) ?? '';
+  await takes.first().click();
+  await append(p, ' | gain 0.2');
+  await W(p, 500);
+  await check(takes, '書き直しは別の案になり、元の案も残る').toHaveCount(many + 1);
+  await check(takes.first()).toHaveText(first);
+  await check(takes.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await lift(p, 'bass').click();
+  await side(p, 'right').click();
+  await W(p, 600);
+  await append(p, ' | pan 0.3');
+  await W(p, 500);
+  await p.click('#to-score');
+  await part.click();
+  await check(takes, '案は残っている').toHaveCount(many + 1);
+  await takes.nth(1).click();
+  await check(line(p)).toHaveText(/gain 0\.2$/);
+  check((await p.evaluate(() => window.calls)).length, '頼み直していない').toBe(1);
+  await lift(p, 'bass').click();
+  await check(line(p), '書き直した文も残っている').toHaveText(/pan 0\.3$/);
+});
+
+test('下書きを書いている間の Ctrl+I では、ほかの画面へ移らない。Esc を二度で元の音', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await lift(p, 'bass').click();
+  await side(p, 'right').click();
+  await W(p, 600);
+  await append(p, ' | gain 0.33');
+  await p.keyboard.press('Control+i');
+  await W(p, 500);
+  await check(line(p)).toBeFocused();
+  await check(line(p)).toHaveText(/gain 0\.33$/);
+  await p.keyboard.press('Escape');
+  await check(keep(p)).toBeFocused();
+  await p.keyboard.press('Escape');
+  await check(box(p), '元の音').toBeHidden();
+  await check(circle(p), '焦点は円へ').toBeFocused();
+});
+
+test('文の後ろに書いた注釈も、残すとコードに入る', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await lift(p, 'bass').click();
+  await side(p, 'right').click();
+  await W(p, 600);
+  await append(p, ' # memo');
+  await p.keyboard.press('Control+Enter');
+  await check(code(p)).toHaveValue(/tilt 0\.\d+ # memo$/m);
+});
+
+test('待つ間に別のトラックへ移っても、前の案はそちらへ戻らない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await lift(p, 'bass').click();
+  await seek(p).click();
+  await done(p);
+  await seek(p).click();
+  await p.locator('#magnet .tabs button', { hasText: 'kick' }).click();
+  await W(p, 500);
+  await check(tags(p)).toHaveCount(0);
+});

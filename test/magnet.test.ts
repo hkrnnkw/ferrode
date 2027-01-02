@@ -268,7 +268,8 @@ test('新しいパートの案は、残す前に書き直せる。鳴らせな�
   assert.ok(pull.edit('d: 0 3 | nosuch'));
   assert.equal(pull.text, 'd: 0 3 | bell');
   assert.equal(pull.edit('d: 0 3 5 | bell'), null);
-  assert.deepEqual([pull.text, pull.near, pull.track], ['d: 0 3 5 | bell', [0, 1, 0], 'd']);
+  assert.deepEqual([pull.text, pull.near, pull.track], ['d: 0 3 5 | bell', [0, 0, 1, 0], 'd']);
+  assert.equal(pull.takes[1].code, 'd: 0 3 | bell', '元の案は隣に残る');
 
   pull.plant();
   pull.arrange(frame);
@@ -279,8 +280,8 @@ test('新しいパートの案は、残す前に書き直せる。鳴らせな�
   assert.deepEqual([pull.name, pull.moved, pull.differs], ['f', false, true], '引いた分も文に入り、中央に戻る');
   assert.match(pull.text, /^f: 0 3 5 \| bell\s+\| tilt [\d.]+[^]* \| gain 0\.5$/);
   assert.ok(pull.takes.every(t => t.name === 'f'));
-  assert.equal(pull.choices.takes.length, 3);
-  assert.equal(pull.choices.at, 1);
+  assert.equal(pull.choices.takes.length, 4, '手で直した案は、増やさずに替える');
+  assert.equal(pull.choices.at, 2);
   assert.equal(song.src, SRC);
   keep();
   assert.match(song.src, /^f: 0 3 5 \| bell\s+\| tilt [\d.]+[^]* \| gain 0\.5$/m);
@@ -310,4 +311,46 @@ test('曲にあるトラックも、残す前に書き直せる。書いた文�
   keep();
   assert.ok(song.src.includes(`${own} | gain 0.4`));
   assert.deepEqual([pull.seeded, pull.differs], [false, false]);
+});
+
+test('手で書いた文は、曲のほかの所が変わっても持ち越す。その文が変わっていれば、しまう', () => {
+  const { song, pull } = make('a', ['a: 0 3 | bell']);
+  pull.edit('a: 0 3 5 | acid | gain 0.4');
+  song.src = SRC.replace('b: x x', 'b: x x x');
+  assert.equal(pull.carry(false), true);
+  pull.rebase();
+  assert.equal(pull.text, 'a: 0 3 5 | acid | gain 0.4');
+  song.src = song.src.replace('a: 0 3 5 7', 'a: 0 3');
+  assert.equal(pull.carry(false), false);
+
+  const pulled = make('a', ['a: 0 3 | bell']);
+  pulled.to(0);
+  assert.equal(pulled.pull.carry(false), null, '手で書いていなければ、これまでどおり曲の音に戻る');
+
+  const part = make(null, ['c: 0 3 | bell', 'd: 0 | pad']);
+  part.pull.choose(0);
+  part.pull.edit('c: 0 3 5 | bell');
+  part.song.src = `${SRC}\n\ne: 0 | pluck`;
+  assert.equal(part.pull.carry(false), true);
+  part.pull.rebase();
+  assert.deepEqual([part.pull.text, part.pull.takes.length], ['c: 0 3 5 | bell', 3]);
+});
+
+test('新しいパートの案は、同じ名前のトラックを自分で書いたら外れる', () => {
+  const { song, pull } = make(null, ['c: 0 3 | bell', 'd: 0 | pad']);
+  song.src = `${SRC}\nc: 0 0 | bell`;
+  pull.rebase();
+  assert.deepEqual(
+    pull.takes.map(t => t.name),
+    ['d'],
+  );
+});
+
+test('手で書いた文の後ろの注釈は残す。前の注釈は、後ろへ書くように知らせる', () => {
+  const { song, pull, keep } = make('a', []);
+  assert.equal(pull.edit('# memo\na: 0 3 | acid'), 'Put notes after the line here, not above it');
+  assert.equal(pull.edit('a: 0 3 | acid # memo'), null);
+  keep();
+  assert.match(song.src, /^a: 0 3 \| acid # memo$/m);
+  assert.match(song.src, /^b: x x \| bd$/m);
 });

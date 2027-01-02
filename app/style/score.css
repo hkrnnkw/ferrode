@@ -345,7 +345,7 @@ body:not(.ai) #lanes .out .part {
 #parts .again .icon {
   margin: 0;
 }
-#parts .again:disabled {
+#parts .again[aria-disabled='true'] {
   opacity: 0.4;
 }
 #parts .end {

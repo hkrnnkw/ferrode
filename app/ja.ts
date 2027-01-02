@@ -816,6 +816,8 @@ export const JA: Record<string, string> = {
     '名前は {0} のままにしてください。トラックの名前は、コードの側で変えられます',
   'Keep this to one track, like hook: 0 3 5 | pluck': 'hook: 0 3 5 | pluck のように、トラック一つの文にしてください',
   '"{0}" is already in the tune. Use another name': '「{0}」という名前はもう曲にあります。別の名前にしてください',
+  'Put notes after the line here, not above it': '注釈は、文の上ではなく後ろに書いてください',
+  'The tune changed there, so your draft was put away': '曲の側が変わったので、書きかけの下書きをしまいました',
   'This line makes no sound yet': 'この文では、まだ音が鳴りません',
   'Choose a take to hear it': '案を押すと、曲に混ざって鳴ります',
   'Pull and mix the takes with the magnets': '磁石で、案の音を変える・混ぜる',
