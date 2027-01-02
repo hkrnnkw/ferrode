@@ -186,7 +186,7 @@ export const JA: Record<string, string> = {
   'Whole tones only. Dreamlike': '全音だけ。夢のよう',
   'Every semitone': '半音すべて',
   'Japanese city style, for koto and shamisen': '都節。箏や三味線の曲',
-  'Japanese court music': '律音階。雅楽など',
+  'Japanese court music and folk songs': '律音階。雅楽や民謡など',
   Okinawan: '琉球音階',
   'A classic koto tuning': '平調子。箏の調弦',
   'A koto tuning. Dark and tense': '岩戸調子。暗く張り詰めた響き',
