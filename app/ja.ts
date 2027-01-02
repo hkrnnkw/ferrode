@@ -692,6 +692,7 @@ export const JA: Record<string, string> = {
   Connected: 'つながりました',
   'Connected, but this browser cannot save the key':
     'つながりました。ただし、このブラウザには保存できないので、次に開いたときは設定し直してください',
+  'List of models': 'モデルの一覧',
   'Choose a service to see the list': '提供元を選ぶと、候補が出ます',
   'Enter the key to see the list': 'キーを入れると、候補が出ます',
   'Getting the list': '候補を取っています',

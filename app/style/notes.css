@@ -61,7 +61,8 @@ footer {
 }
 
 .card,
-.offers {
+.offers,
+.nest {
   position: fixed;
   z-index: 10;
   margin: 0;
@@ -184,4 +185,54 @@ footer {
 }
 .offers li[aria-selected='true'] i {
   color: var(--on-hot);
+}
+
+/* 入れ子の候補。中のある項目は、横へ続きを開く */
+.nest {
+  inset: auto;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 0;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+.nest li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-top: 1px solid var(--hair);
+  color: var(--ink);
+  font: 500 15px/1.3 var(--code);
+  cursor: pointer;
+}
+.nest li:first-child {
+  border-top: 0;
+}
+.nest li[aria-expanded]::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.nest li[aria-current='true'] > span {
+  color: var(--mark);
+  font-weight: 700;
+}
+/* そこへ至る道と、選んでいる所 */
+.nest li[aria-expanded='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.nest li[aria-selected='true'] {
+  background: var(--hot);
+  color: var(--on-hot);
+}
+.nest li:is([aria-selected='true'], [aria-expanded='true']) > span {
+  color: inherit;
 }

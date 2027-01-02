@@ -304,24 +304,37 @@ h1 {
   color: var(--ink);
   font: 500 15px/1 var(--code);
 }
-/* 選べる欄の矢印。ブラウザのものは形も位置も欄ごとに違うので、隠して同じものを描く。押す所としては残す */
+/* 選べる欄の矢印。ブラウザのものは形も位置も選べないので、どの欄にも同じものを描く */
 #ai select {
   appearance: none;
+}
+#ai label:has(select, .arrow:not([hidden])) :is(input, select) {
   padding-right: 36px;
 }
-#ai [list]::-webkit-calendar-picker-indicator {
-  opacity: 0;
-}
-#ai label:has(select, [list])::after {
+#ai label:has(select)::after,
+#ai .arrow::after {
   content: '';
-  grid-area: 1 / 2;
-  justify-self: end;
   width: 10px;
   height: 8px;
-  margin-right: 14px;
   background: var(--ink);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+#ai label:has(select)::after {
+  grid-area: 1 / 2;
+  justify-self: end;
+  margin-right: 14px;
   pointer-events: none;
+}
+#ai .arrow:not([hidden]) {
+  grid-area: 1 / 2;
+  justify-self: end;
+  display: grid;
+  align-items: center;
+  width: auto;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
 }
 #ai .do {
   display: flex;

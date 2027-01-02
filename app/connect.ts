@@ -2,7 +2,8 @@
 
 import { $, el } from './dom.ts';
 import { ICONS } from './icons.ts';
-import { choices } from './models.ts';
+import { type Choice, choices } from './models.ts';
+import { Nest } from './nest.ts';
 import { type Link, SERVICES, faultOf, models, probe } from './service.ts';
 import { recall, remember, forget } from './storage.ts';
 import { tr } from './say.ts';
@@ -42,7 +43,7 @@ export class Connect {
   private readonly base = el('input');
   private readonly key = el('input');
   private readonly model = el('input');
-  private readonly names = el('datalist');
+  private readonly nest = new Nest(Object.assign(this.model, { id: 'model' }), 'List of models', () => this.touched());
   private readonly go = el('button', 'go-ai', 'Connect');
   private readonly off = el('button', 'off', 'Disconnect');
   private readonly told = el('output');
@@ -53,8 +54,8 @@ export class Connect {
     el('label', '', 'Service', this.service),
     this.where,
     el('label', '', 'API key', this.key),
-    el('label', '', 'Model', this.model),
-    this.names,
+    el('label', '', 'Model', this.model, this.nest.arrow),
+    this.nest.root,
     el('div', 'do', this.go, this.off),
     this.told,
   );
@@ -69,18 +70,13 @@ export class Connect {
     for (const [id, { name }] of Object.entries(SERVICES)) this.service.append(new Option(name, id));
     Object.assign(this.key, { type: 'password', autocomplete: 'off' });
     this.service.required = true;
-    Object.assign(this.model, { autocomplete: 'off', required: true });
+    Object.assign(this.model, { ariaLabel: 'Model', required: true }); // 見出しの中に矢印も入るので、名前を分けておく
     Object.assign(this.base, { autocomplete: 'off', placeholder: 'https://…/v1' });
     this.base.title = 'A server that speaks the same way as OpenAI';
     for (const i of [this.base, this.key, this.model]) i.spellcheck = false;
-    this.names.id = 'models';
     this.service.onchange = this.base.onchange = () => this.move();
     this.key.onchange = () => void this.list();
-    this.form.oninput = () => {
-      // 書き換えたら、前に書いたもので確かめた結果は要らない
-      this.halt();
-      this.hint();
-    };
+    this.form.oninput = () => this.touched();
     addEventListener('storage', e => {
       // ほかのタブで外したキーを、使い続けない
       if ((e.key === KEY || e.key === null) && JSON.stringify(load()) !== JSON.stringify(this.link)) this.take(load());
@@ -145,7 +141,7 @@ export class Connect {
   private unfold(on: boolean): void {
     this.form.hidden = !on;
     this.head.setAttribute('aria-expanded', String(on));
-    if (on && !this.names.childElementCount) void this.list();
+    if (on && this.nest.empty) void this.list();
   }
   private tell(text: string, kind = ''): void {
     this.told.className = kind;
@@ -161,12 +157,9 @@ export class Connect {
     this.listing.abort();
     const ctl = (this.listing = new AbortController());
     const l = this.written;
-    const show = (about: string, options: HTMLOptionElement[] = []) => {
+    const show = (about: string, list: Choice[] = []) => {
       this.model.placeholder = about;
-      this.names.replaceChildren(...options);
-      // 候補がないのに、選べる印を出さない
-      if (options.length) this.model.setAttribute('list', this.names.id);
-      else this.model.removeAttribute('list');
+      this.nest.offer(list);
     };
     // 相手を選ぶまでは、キーをどこにも送らない
     if (!l.service) return show('Choose a service to see the list');
@@ -176,10 +169,7 @@ export class Connect {
     try {
       const found = choices(l.service, await models(l, ctl.signal));
       if (ctl.signal.aborted) return;
-      show(
-        found.length ? 'Choose or type a name' : 'Type a name',
-        found.map(m => new Option(m.name || m.id, m.id)),
-      );
+      show(found.length ? 'Choose or type a name' : 'Type a name', found);
     } catch (e) {
       if (ctl.signal.aborted) return;
       show('Type a name');
@@ -207,6 +197,11 @@ export class Connect {
       this.go.disabled = !!this.trying;
     }
   }
+  /** 書き換えたら、前に書いたもので確かめた結果は要らない */
+  private touched(): void {
+    this.halt();
+    this.hint();
+  }
   /** 確かめるのをやめる */
   private halt(): void {
     this.trying?.abort();
@@ -222,7 +217,7 @@ export class Connect {
     this.halt();
     this.listing.abort();
     this.link = link;
-    this.names.replaceChildren();
+    this.nest.offer([]);
     this.fill();
     if (!this.form.hidden) void this.list();
     this.publish();

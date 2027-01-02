@@ -56,7 +56,7 @@ test('使えるキーとモデルをつないだときだけ、AI の機能が�
 
   await field(p, 'API key').fill('good');
   await field(p, 'Model').fill('none');
-  await check(p.locator('#models option'), '選べるモデル').toHaveCount(2);
+  await check(p.locator('#ai .arrow'), '選べるモデル').toBeVisible();
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('The model was not found. Check its name');
   await check(star(p), 'ないモデル').toBeHidden();
@@ -177,7 +177,7 @@ test('相手を選ぶまで、キーをどこにも送らない', async ({ open 
   check(calls).toEqual([]);
   await field(p, 'Service').selectOption('OpenAI');
   await check(field(p, 'API key'), '先に書いたキーは残す').toHaveValue('good');
-  await check(p.locator('#models option')).toHaveCount(2);
+  await check(p.locator('#ai .arrow')).toBeVisible();
   check(calls.map(c => c[0])).toEqual(['api.openai.com']);
 });
 
@@ -199,7 +199,7 @@ test('確かめている間に書き換えたら、前の結果は使わない',
   await p.waitForTimeout(900);
   await check(star(p)).toBeHidden();
   await check(told(p)).toContainText('The key stays');
-  await check(p.locator('#models option'), '前の提供元のモデル').toHaveCount(0);
+  await check(p.locator('#ai .arrow'), '前の提供元のモデル').toBeHidden();
   await check(p.locator('#ai .go-ai')).toBeEnabled();
 });
 
@@ -246,31 +246,144 @@ test('どの欄からでも書けて、分かったところから候補が出�
   await field(p, 'API key').fill('good');
   await field(p, 'Service').selectOption('OpenAI');
   await check(model, '先に書いた名前').toHaveValue('large');
-  await check(p.locator('#models option')).toHaveCount(2);
+  await check(p.locator('#ai .arrow')).toBeVisible();
   await p.click('#ai .go-ai');
   await check(told(p)).toHaveText('Connected');
 });
 
+/** 見えている候補。選んでいる所に > を付ける */
+const shown = (p: Page) =>
+  p
+    .locator('.nest:popover-open > li')
+    .evaluateAll(l => l.map(li => (li.ariaSelected ? '> ' : '') + li.querySelector('span')?.textContent));
+const item = (p: Page, name: string) => p.locator('.nest li', { has: p.locator(`:scope > span:text-is("${name}")`) });
+/** OpenRouter を選び、候補が来るのを待つ */
+const offered = async (open: Parameters<typeof ready>[0], width?: number) => {
+  const { p, calls } = await ready(open, width);
+  await field(p, 'Service').selectOption('OpenRouter');
+  await check(p.locator('#ai .arrow')).toBeVisible();
+  return { p, calls, model: field(p, 'Model') };
+};
+
 test('キーの要らない一覧は、提供元を選べば出る', async ({ open }) => {
-  const { p, calls } = await ready(open, 390);
+  const { p, calls } = await ready(open);
   const model = field(p, 'Model');
   await field(p, 'Service').selectOption('OpenAI');
   await check(model).toHaveAttribute('placeholder', 'Enter the key to see the list');
-  await shot(p, 'before');
+  await check(p.locator('#ai .arrow'), '候補がないのに、選べる印を出さない').toBeHidden();
   check(calls, 'キーを入れる前').toEqual([]);
   await field(p, 'Service').selectOption('OpenRouter');
   await check(model).toHaveAttribute('placeholder', 'Choose or type a name');
-  check(
-    await p.locator('#models option').evaluateAll(l => l.map(o => [(o as HTMLOptionElement).value, o.textContent])),
-  ).toEqual([
-    ['abc/x', 'Abc: X'],
-    ['zed/fox-2', 'Zed: Fox 2'],
-    ['zed/fox-1', 'Zed: Fox 1'],
-    ['zed/owl-1', 'Zed: Owl 1'],
-  ]);
   check(calls).toEqual([['openrouter.ai', '', '']]);
+});
+
+test('候補は入れ子。マウスを重ねれば横へ開き、押せば欄に入る', async ({ open }) => {
+  const { p, model } = await offered(open);
+  await model.click();
+  check(await shown(p)).toEqual(['Abc', 'Zed']);
+  await item(p, 'Zed').hover();
+  await item(p, 'Fox').hover();
+  check(await shown(p)).toEqual(['Abc', 'Zed', '> Fox', 'Fox 2', 'Fox 1', 'Owl 1']);
+  await shot(p, 'nested');
+  await item(p, 'Abc').hover();
+  await check.poll(() => shown(p), 'ほかへ移れば閉じる').toEqual(['> Abc', 'X', 'Zed']);
+  await item(p, 'Zed').hover();
+  await item(p, 'Fox').hover();
+  await item(p, 'Fox 1').click();
+  await check(model).toHaveValue('zed/fox-1');
+  check(await shown(p), '選んだ後').toEqual([]);
+  await p.click('#ai .arrow');
+  await check(item(p, 'Zed'), 'いまのものへ至る道').toHaveAttribute('aria-current', 'true');
+  await p.mouse.click(300, 600);
+  check(await shown(p), 'ほかを押した後').toEqual([]);
+});
+
+test('横の続きへ斜めに向かう間は、途中の項目を開かない', async ({ open }) => {
+  const { p, model } = await offered(open);
+  await model.click();
+  await item(p, 'Abc').hover();
+  const from = (await item(p, 'Abc').boundingBox())!;
+  const to = (await item(p, 'X').boundingBox())!;
+  const way = Math.sign(to.x - from.x);
+  const [x, y] = [from.x + from.width / 2, from.y + from.height - 4];
+  await p.mouse.move(x, y);
+  await p.mouse.move(x + way * 12, y + 12, { steps: 3 }); // 隣の Zed に入る
+  check(await shown(p)).toEqual(['> Abc', 'X', 'Zed']);
+  await check.poll(() => shown(p), 'そこで止まれば開く').toEqual(['Abc', '> Zed', 'Fox', 'Owl 1']);
+});
+
+test('候補は、キーボードだけでも選べる。欄にはいつでも書ける', async ({ open }) => {
+  const { p, model } = await offered(open);
+  const press = async (...keys: string[]) => {
+    for (const k of keys) await p.keyboard.press(k);
+    return shown(p);
+  };
+  await model.focus();
+  check(await shown(p), '焦点だけでは開かない').toEqual([]);
+  check(await press('ArrowDown')).toEqual(['> Abc', 'Zed']);
+  check(await press('ArrowUp'), '端からは反対の端へ').toEqual(['Abc', '> Zed']);
+  check(await press('ArrowRight', 'ArrowRight')).toEqual(['Abc', 'Zed', 'Fox', '> Fox 2', 'Fox 1', 'Owl 1']);
+  check(await press('ArrowLeft')).toEqual(['Abc', 'Zed', '> Fox', 'Owl 1']);
+  check(await press('Escape')).toEqual([]);
+  await check(model, 'メニューは閉じない').toBeFocused();
+  await press('ArrowDown', 'ArrowDown', 'Enter', 'ArrowRight', 'ArrowDown', 'Enter');
+  await check(model).toHaveValue('zed/fox-1');
+
+  await model.fill('');
+  check(await shown(p), '空にすれば、入れ子に戻る').toEqual(['Abc', 'Zed']);
+  await p.keyboard.type('zed 1');
+  check(await shown(p), '打てば、合うものだけ').toEqual(['Fox 1', 'Owl 1']);
+  check(await press('ArrowDown', 'ArrowDown', 'Enter')).toEqual([]);
+  await check(model).toHaveValue('zed/owl-1');
+  await model.fill('large');
+  check(await shown(p), '合うものがなければ閉じる').toEqual([]);
+  await field(p, 'API key').fill('good');
+  await model.focus();
+  await p.keyboard.press('Enter');
+  await check(told(p), '選んでいないときの Enter は、つなぐ').toHaveText('Connected');
+});
+
+test('狭い画面では、続きを重ねて開く。指で押しても選べる', async ({ open }) => {
+  const { p, model } = await offered(open, 390);
+  const tap = (x: ReturnType<Page['locator']>) =>
+    x.evaluate(e => {
+      for (const type of ['pointerdown', 'click'])
+        e.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true, cancelable: true }));
+    });
+  await tap(p.locator('#ai .arrow'));
+  await check(model, '文字を打つ用意は出さない').not.toBeFocused();
+  await tap(item(p, 'Zed'));
+  await tap(item(p, 'Fox'));
+  check(await shown(p)).toEqual(['Abc', 'Zed', '> Fox', 'Fox 2', 'Fox 1', 'Owl 1']);
   await fits(p);
-  await shot(p, 'list');
+  for (const b of await p.locator('.nest:popover-open').all()) {
+    const { x, y, width, height } = (await b.boundingBox())!;
+    check(x >= 0 && y >= 0 && x + width <= 390 && y + height <= 860, '画面の中').toBe(true);
+  }
+  await shot(p, 'nested-narrow');
+  await tap(item(p, 'Fox'));
+  check(await shown(p), 'もう一度押せば閉じる').toEqual(['Abc', 'Zed', '> Fox', 'Owl 1']);
+  await tap(item(p, 'Owl 1'));
+  await check(model).toHaveValue('zed/owl-1');
+  await tap(p.locator('#ai .arrow'));
+  await tap(p.locator('#ai output'));
+  check(await shown(p), '外を押した後').toEqual([]);
+});
+
+test('長い候補でも、選んでいる所が見えている', async ({ open }) => {
+  const { p } = await ready(open);
+  const data = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}/a`, name: `M${String(i).padStart(2, '0')}: A` }));
+  await p.route('https://openrouter.ai/**', r =>
+    r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { data } }),
+  );
+  await field(p, 'Service').selectOption('OpenRouter');
+  await p.click('#ai .arrow');
+  for (let i = 0; i < 41; i++) await p.keyboard.press('ArrowDown');
+  await check(item(p, 'M40')).toHaveAttribute('aria-selected', 'true');
+  await check(item(p, 'M40')).toBeInViewport({ ratio: 1 });
+  await item(p, 'M38').hover();
+  await check(item(p, 'M38'), 'マウスに替えても、巻き戻らない').toBeInViewport({ ratio: 1 });
+  await check(item(p, 'M38').locator('.nest')).toBeVisible();
 });
 
 test('候補が取れなければ知らせる。名前を書けばつながる', async ({ open }) => {
