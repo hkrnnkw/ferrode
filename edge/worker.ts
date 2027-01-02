@@ -1,11 +1,15 @@
 // 公開先(Cloudflare Pages)で動く口。アプリが貸す AI に、訪れた人の頼みを渡す。組み立てると dist/_worker.js から呼ばれる。
 //
 // 無料枠の中だけで貸す。全員分の枠は Cloudflare の Free プランが止め、一人分はここで数える。
-// AI と TALLY の両方がつながっていなければ貸さない
+// AI と TALLY の両方がつながっていなければ貸さない。
+// ログインした開発者(access.ts)だけは、一人分を数えない。全員分の枠と、曲の長さの上限は同じ
 
 import { type Order, TAKES, prompt } from '../app/ask.ts';
 import { type Denied, type Errands, LENT } from '../app/lent.ts';
+import { type Gate, known } from './access.ts';
 
+/** 開発者がログインに開くアドレス。公開先では、ここだけを Access で守る */
+export const DOOR = '/api/dev';
 const MODEL = 'gpt-oss-120b';
 /** 一人が一日に頼める回数 */
 export const DAILY = 10;
@@ -17,7 +21,7 @@ const DAY = 86_400;
 /** 同じ欄に続けて書けるのは 1 秒に 1 度(ミリ秒) */
 const REST = 1200;
 
-interface Env {
+interface Env extends Gate {
   AI?: { run(model: string, input: object): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> };
   /** 一人ずつの回数 */
   TALLY?: {
@@ -98,10 +102,21 @@ const whyOf = (e: unknown): Denied => {
   return /\b(3040|429)\b|capacity|rate limit/i.test(said) ? 'busy' : 'failed';
 };
 
+/** 一人分の回数を数える。使い切っていれば null。返すのは、数えた 1 回を戻す口 */
+async function count(r: Request, tally: NonNullable<Env['TALLY']>): Promise<(() => Promise<void>) | null> {
+  const page = await pageOf(r);
+  const used = Number((await tally.get(page)) ?? 0);
+  if (used >= DAILY) return null;
+  // 先に数える。まとめて送られても、同じ欄に続けて書けるのは 1 秒に 1 度なので、AI に届く前に断れる
+  await tally.put(page, String(used + 1), { expirationTtl: 2 * DAY });
+  return () => giveBack(tally, page);
+}
+
 async function take(
   r: Request,
   ai: NonNullable<Env['AI']>,
   tally: NonNullable<Env['TALLY']>,
+  gate: Gate,
   after: After,
 ): Promise<Response> {
   // ほかのサイトのページからは使わせない
@@ -112,11 +127,8 @@ async function take(
   if (!order) return plain(400);
   if (sizeOf(order) > LONGEST) return deny('big');
   try {
-    const page = await pageOf(r);
-    const used = Number((await tally.get(page)) ?? 0);
-    if (used >= DAILY) return deny('yours');
-    // 先に数える。まとめて送られても、同じ欄に続けて書けるのは 1 秒に 1 度なので、AI に届く前に断れる
-    await tally.put(page, String(used + 1), { expirationTtl: 2 * DAY });
+    const undo = (await known(r, gate)) ? async () => {} : await count(r, tally);
+    if (!undo) return deny('yours');
     const answer = await ai
       .run(`@cf/openai/${MODEL}`, {
         messages: [{ role: 'user', content: prompt(order) }],
@@ -126,7 +138,7 @@ async function take(
       })
       .catch((e: unknown) => {
         // 答えられなかった分は、その人の回数に入れない。全員分の枠が切れた後は、頼み直しても同じなので戻さない
-        if (whyOf(e) !== 'spent') after.waitUntil(giveBack(tally, page).catch((e: unknown) => console.error(e)));
+        if (whyOf(e) !== 'spent') after.waitUntil(undo().catch((e: unknown) => console.error(e)));
         throw e;
       });
     return new Response(answer, { headers: { ...HEADERS, 'content-type': 'text/event-stream' } });
@@ -136,10 +148,16 @@ async function take(
   }
 }
 
+/** ログインを済ませた人をアプリへ送る。403 なら、Access か設定のどちらかが合っていない */
+const enter = async (r: Request, gate: Gate): Promise<Response> =>
+  (await known(r, gate)) ? new Response(null, { status: 302, headers: { ...HEADERS, location: '/' } }) : plain(403);
+
 export default {
-  async fetch(r: Request, { AI, TALLY }: Env, after: After): Promise<Response> {
-    if (new URL(r.url).pathname !== LENT || !AI || !TALLY) return plain(404);
+  async fetch(r: Request, { AI, TALLY, ...gate }: Env, after: After): Promise<Response> {
+    const { pathname } = new URL(r.url);
+    if (pathname === DOOR) return enter(r, gate);
+    if (pathname !== LENT || !AI || !TALLY) return plain(404);
     if (r.method === 'GET') return Response.json({ model: MODEL }, { headers: HEADERS });
-    return r.method === 'POST' ? take(r, AI, TALLY, after) : plain(405);
+    return r.method === 'POST' ? take(r, AI, TALLY, gate, after) : plain(405);
   },
 };

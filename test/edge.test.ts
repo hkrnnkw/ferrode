@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { DAILY, LONGEST, homeOf } from '../edge/worker.ts';
+import worker, { DAILY, DOOR, LONGEST, homeOf } from '../edge/worker.ts';
 import { LENT, lent, offered } from '../app/lent.ts';
 import { faultOf } from '../app/service.ts';
 
@@ -16,7 +16,7 @@ const call = (r: Request, env: Env) => worker.fetch(r, env, { waitUntil: j => vo
 function pretend(reply: () => string = () => said('hi') + said('', 'stop')) {
   const asked: { model: string; input: { messages: { content: string }[]; max_tokens: number } }[] = [];
   const kept = new Map<string, string>();
-  const env: Required<Env> = {
+  const env: Env & Required<Pick<Env, 'AI' | 'TALLY'>> = {
     AI: {
       run: async (model, input) => {
         asked.push({ model, input: input as (typeof asked)[number]['input'] });
@@ -192,4 +192,88 @@ test('貸していない所では、静かに借りない', async t => {
     t.mock.method(globalThis, 'fetch', async () => r());
     assert.equal(await offered(), null);
   }
+});
+
+const TEAM = 'https://team.cloudflareaccess.com';
+const AUD = 'a'.repeat(64);
+const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+const pair = () =>
+  crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, [
+    'sign',
+    'verify',
+  ]);
+const coded = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+/** Access が渡す印のまね */
+async function passOf(key: CryptoKey, claims: object = {}, head: object = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = { iss: TEAM, aud: [AUD], iat: now, nbf: now, exp: now + 60, email: 'dev@ferrode.test', ...claims };
+  const said = `${coded({ alg: 'RS256', kid: 'now', ...head })}.${coded(body)}`;
+  const sign = await crypto.subtle.sign(RSA.name, key, new TextEncoder().encode(said));
+  return `${said}.${Buffer.from(sign).toString('base64url')}`;
+}
+const cookie = (pass: string) => ({ cookie: `other=1; CF_Authorization=${pass}` });
+
+test('ログインした開発者は、一人分の回数を数えない', async t => {
+  const { privateKey, publicKey } = await pair();
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'now' };
+  const certs = t.mock.method(globalThis, 'fetch', async () => Response.json({ keys: [{ kid: 'old' }, jwk] }));
+  const { env, asked, kept } = pretend();
+  const gated = { ...env, ACCESS_TEAM: TEAM, ACCESS_AUD: AUD };
+  const pass = await passOf(privateKey);
+  for (let i = 0; i < DAILY; i++) await call(post(order), gated);
+  const before = [...kept];
+  for (const h of [cookie(pass), { 'cf-access-jwt-assertion': pass }])
+    for (let i = 0; i <= DAILY; i++) assert.equal((await call(post(order, h), gated)).status, 200);
+  assert.deepEqual([...kept], before);
+  assert.equal(asked.length, DAILY + 2 * (DAILY + 1));
+  assert.deepEqual(certs.mock.calls[0].arguments as unknown[], [`${TEAM}/cdn-cgi/access/certs`]);
+  // 曲の長さと、ほかのサイトからの頼みは、開発者でも断る
+  assert.equal((await call(post({ ...order, src: 'x'.repeat(LONGEST + 1) }, cookie(pass)), gated)).status, 413);
+  assert.equal((await call(post(order, { ...cookie(pass), origin: 'https://else.test' }), gated)).status, 403);
+  // 設定がなければ、印があっても特別には扱わない
+  assert.deepEqual(await error(await call(post(order, cookie(pass)), env)), [429, 'yours']);
+});
+
+test('確かめられない印では、ふつうの人と同じに数える', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { privateKey, publicKey } = await pair();
+  const other = await pair();
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'now' };
+  const state = { down: false };
+  t.mock.method(globalThis, 'fetch', async () =>
+    state.down ? new Response('', { status: 500 }) : Response.json({ keys: [jwk] }),
+  );
+  const { env } = pretend();
+  const gated = { ...env, ACCESS_TEAM: TEAM, ACCESS_AUD: AUD };
+  for (let i = 0; i < DAILY; i++) await call(post(order), gated);
+  const good = await passOf(privateKey);
+  const refused = async (pass: string, why: string) => {
+    assert.deepEqual(await error(await call(post(order, cookie(pass)), gated)), [429, 'yours'], why);
+    assert.equal((await call(new Request(SITE + DOOR, { headers: cookie(pass) }), gated)).status, 403, why);
+  };
+  const past = Date.now() / 1000 - 1;
+  await refused(await passOf(other.privateKey), 'ほかの鍵の署名');
+  await refused(await passOf(privateKey, { exp: past }), '期限切れ');
+  await refused(await passOf(privateKey, { nbf: past + 60 }), 'まだ使えない');
+  await refused(await passOf(privateKey, { aud: ['b'] }), 'ほかのアプリケーション');
+  await refused(await passOf(privateKey, { iss: 'https://else.cloudflareaccess.com' }), 'ほかのチーム');
+  await refused(await passOf(privateKey, {}, { alg: 'none' }), '署名なし');
+  await refused(await passOf(privateKey, {}, { kid: 'lost' }), '知らない鍵');
+  const [head, , sign] = good.split('.');
+  await refused(`${head}.${coded({ iss: TEAM, aud: [AUD], exp: past + 999 })}.${sign}`, '書き換えた中身');
+  for (const odd of ['x', 'a.b.c', `${good}.x`, '..']) await refused(odd, odd);
+  state.down = true;
+  await refused(good, '鍵を取れない');
+});
+
+test('ログインの口は、確かめられた人だけをアプリへ送る', async t => {
+  const { privateKey, publicKey } = await pair();
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'now' };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ keys: [jwk] }));
+  const gate = { ACCESS_TEAM: `${TEAM}/`, ACCESS_AUD: AUD };
+  const headers = cookie(await passOf(privateKey));
+  const r = await call(new Request(SITE + DOOR, { headers }), gate);
+  assert.deepEqual([r.status, r.headers.get('location')], [302, '/']);
+  assert.equal((await call(new Request(SITE + DOOR), gate)).status, 403);
+  assert.equal((await call(new Request(SITE + DOOR, { headers }), {})).status, 403);
 });

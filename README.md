@@ -121,6 +121,20 @@ pnpm build      # dist/ に .js の一式を作る。静的なサーバーに置
 
 全員分の枠(1 日 10,000 Neurons)は、Workers の **Free プラン**が止めます。Paid プランに変えると、超えた分が課金されます。止める仕組みはこちらにはないので、変える前に `AI` を外すか、全体の上限を足してください。1 人分の回数や曲の長さの上限は `edge/worker.ts` にあります。
 
+#### 開発者の回数の上限を外す
+
+Cloudflare Access でログインした人は、1 人 1 日の回数を数えません。全員分の枠と、曲の長さの上限はそのままです。本番では `/api/dev` だけを Access で守り、ページはだれでも開けるままにします。
+
+1. Cloudflare の Zero Trust で、Access の Self-hosted のアプリケーションを作ります。アドレスは `ferrode.pages.dev`、パスは `api/dev` だけにします。パスを空にすると、ページ全体にログインが要るようになります。許す人は、ポリシーで開発者だけにします。Cookie の設定の Cookie Path Attribute は、切のままにします。入れると、ログインの印がほかのパスに届きません
+2. Pages のプロジェクトの Settings → Variables and Secrets に、次の二つを足します。Bindings と同じく、Production と Preview は別々で、効くのは次に公開したときからです
+
+| 名前 | 値 |
+|---|---|
+| `ACCESS_TEAM` | `https://<チーム>.cloudflareaccess.com` |
+| `ACCESS_AUD` | アプリケーションの Application Audience (AUD) Tag。Production には 1 で作ったもの、Preview には stg と preview を守っているもの |
+
+本番では https://ferrode.pages.dev/api/dev を開いてログインすると、アプリに移り、ログインの期限まで上限がかかりません。403 が出たら、上の設定のどこかが合っていません。切れたら、もう一度開きます。stg と preview では、ページを開くときのログインがそのまま効きます。
+
 Cloudflare の側でリポジトリをつなぐ Git 連携は使いません。検査も組み立てもしないまま公開され、ここで出したものが上書きされます。
 
 ## しくみ
