@@ -144,7 +144,7 @@ test('キーは、https か、この端末の中にだけ送る', async t => {
   assert.equal(calls[2].url, 'https://api.openai.com/v1/chat/completions');
   assert.equal(await code(ask(link('openai', { key: 'キー' }))), 'rejected');
   assert.equal(calls.length, 3);
-  // キーの要らないサーバーには、見出しを付けない
+  // キーの要らないサーバーと一覧には、見出しを付けない
   assert.equal(await code(ask(link('other', { base: 'http://localhost:1', key: '' }))), null);
   assert.equal(calls[3].headers.authorization, undefined);
 });
@@ -164,18 +164,16 @@ test('別の所へ移すと言われても、曲とキーを送り直さない',
 
 test('モデルの一覧と、つながるかの確かめ', async t => {
   serve(t, () => Response.json({ data: [{ id: 'models/a' }, { id: 'b', created: 2 }, {}] }));
-  const none = { name: '', at: 0, line: '', fit: true };
+  const none = { name: '', at: 0, fit: true };
   assert.deepEqual(await models(link('google'), signal), [
     { ...none, id: 'a' },
     { ...none, id: 'b', at: 2000 },
   ]);
   const at = '2027-01-01T00:00:00Z';
-  const old = { id: 'd', lifecycle: 'deprecated', line: null };
-  serve(t, () =>
-    Response.json({ data: [{ id: 'c', display_name: 'C', created_at: at, line: 'x', lifecycle: 'active' }, old] }),
-  );
+  const old = { id: 'd', lifecycle: 'deprecated' };
+  serve(t, () => Response.json({ data: [{ id: 'c', display_name: 'C', created_at: at, lifecycle: 'active' }, old] }));
   assert.deepEqual(await models(link('anthropic'), signal), [
-    { id: 'c', name: 'C', at: Date.parse(at), line: 'x', fit: true },
+    { id: 'c', name: 'C', at: Date.parse(at), fit: true },
     { ...none, id: 'd', fit: false },
   ]);
   const out = (...output_modalities: string[]) => ({ architecture: { output_modalities } });

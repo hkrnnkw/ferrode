@@ -302,6 +302,10 @@ h1 {
   color: var(--ink);
   font: 500 15px/1 var(--code);
 }
+/* 候補があることを、マウスを重ねる前から見せる */
+#ai [list]::-webkit-calendar-picker-indicator {
+  opacity: 1;
+}
 #ai .do {
   display: flex;
   gap: 12px;

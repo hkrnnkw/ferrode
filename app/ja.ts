@@ -692,12 +692,12 @@ export const JA: Record<string, string> = {
   Connected: 'つながりました',
   'Connected, but this browser cannot save the key':
     'つながりました。ただし、このブラウザには保存できないので、次に開いたときは設定し直してください',
-  'Choose a service first': '先に提供元を選んでください',
-  'Enter the API key first': '先に API キーを入れてください',
-  'Getting the models': 'モデルの一覧を取っています',
-  'Choose a model': 'モデルを選んでください',
-  'Could not get the models. Type the name that the service uses':
-    'モデルの一覧を取れませんでした。提供元が API で使っている名前を書いてください',
+  'Choose a service to see the list': '提供元を選ぶと、候補が出ます',
+  'Enter the key to see the list': 'キーを入れると、候補が出ます',
+  'Getting the list': '候補を取っています',
+  'Choose or type a name': '選ぶか、名前を書いてください',
+  'Type a name': '名前を書いてください',
+  'Could not get the list. You can still type a name': '候補を取れませんでした。名前を書けば、そのまま使えます',
   'The API key was not accepted': 'API キーが通りませんでした',
   'The account of this API key has a payment problem': 'この API キーのアカウントは、支払いに問題があります',
   'The model was not found. Check its name': 'モデルが見つかりません。名前を確かめてください',

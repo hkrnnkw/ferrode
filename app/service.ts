@@ -18,12 +18,13 @@ export interface Link {
 
 /** 話し方の違い。ほとんどは OpenAI と同じ形(chat)で話せる */
 type Wire = 'chat' | 'anthropic';
-export const SERVICES: Record<string, { name: string; base: string; wire: Wire }> = {
+/** open は、モデルの一覧をキーなしで見られるところ */
+export const SERVICES: Record<string, { name: string; base: string; wire: Wire; open?: true }> = {
   anthropic: { name: 'Anthropic', base: 'https://api.anthropic.com/v1', wire: 'anthropic' },
   openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', wire: 'chat' },
   google: { name: 'Google', base: 'https://generativelanguage.googleapis.com/v1beta/openai', wire: 'chat' },
-  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', wire: 'chat' },
-  other: { name: 'Other', base: '', wire: 'chat' },
+  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', wire: 'chat', open: true },
+  other: { name: 'Other', base: '', wire: 'chat', open: true },
 };
 
 /** rejected はキーが通らない、refused はキーのほかの理由で断られた、cut は答えの途中で通信が切れた、long は答えが長さの上限に達した */
@@ -83,7 +84,7 @@ function addressOf({ service, base }: Link, path: string): string {
   return `${root}${path}`;
 }
 function headersOf(l: Link): Record<string, string> {
-  if (!l.key && l.service === 'other') return {}; // キーの要らないサーバーもある
+  if (!l.key && SERVICES[l.service]?.open) return {}; // キーの要らないサーバーもある
   if (!/^[\x21-\x7e]+$/.test(l.key)) throw new Fault('rejected'); // 見出しに書けない文字
   return wireOf(l) === 'anthropic'
     ? {
@@ -113,7 +114,6 @@ interface Raw {
   name?: string;
   created?: number;
   created_at?: string;
-  line?: string | null;
   lifecycle?: string;
   architecture?: { output_modalities?: string[] };
 }
@@ -128,7 +128,6 @@ export async function models(l: Link, signal: AbortSignal): Promise<Listed[]> {
       id: m.id.replace(/^models\//, ''),
       name: m.display_name ?? m.name ?? '',
       at: (m.created ?? 0) * 1000 || Date.parse(m.created_at ?? '') || 0,
-      line: m.line ?? '',
       fit: (m.lifecycle ?? 'active') === 'active' && (!out || String(out) === 'text'),
     };
   });
