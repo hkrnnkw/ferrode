@@ -27,6 +27,9 @@ if (lost.length) throw new Error(`dist/ is missing ${lost.join(', ')}`);
 // Cloudflare Pages は、ここに書いた見出しをどのファイルにも付ける
 const headers = Object.entries(headersOf(page)).map(([k, v]) => `  ${k}: ${v}\n`);
 await writeFile(join(dist, '_headers'), `/*\n${headers.join('')}`);
+// AI を貸す口(edge)。呼ばれるのは /api の下だけで、ほかのファイルはそのまま配られる
+await writeFile(join(dist, '_worker.js'), "export { default } from './edge/worker.js';\n");
+await writeFile(join(dist, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/api/*'], exclude: [] })}\n`);
 const version = (process.env.VERSION ?? '').replace(/^([0-9a-f]{7})[0-9a-f]{33}$/, '$1');
 if (version) {
   // タグには HTML で意味を持つ字も使える

@@ -98,6 +98,57 @@ test('使えるキーとモデルをつないだときだけ、AI の機能が�
   await check(star(p)).toBeHidden();
 });
 
+/** アプリが AI を貸す公開先のまね。頼まれたことが返る */
+const lend = async (p: Page, reply: () => { status?: number; body: string; contentType?: string }) => {
+  const asked: { src: string; name?: string; wish?: string }[] = [];
+  await p.route('**/api/takes', r => {
+    const q = r.request();
+    if (q.method() === 'GET') return r.fulfill({ json: { model: 'free-1' } });
+    asked.push(q.postDataJSON());
+    return r.fulfill(reply());
+  });
+  return asked;
+};
+const TAKE = { note: 'more kicks', code: 'kick: x.x. x... x.x. x... | bd' };
+const answer = `data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(TAKE) }, finish_reason: 'stop' }] })}\n\n`;
+
+test('何もつながなければアプリの AI に頼み、自分のキーをつなげばそちらに頼む', async ({ open }) => {
+  const asked: { src: string; name?: string; wish?: string }[][] = [];
+  const replies = [{ body: answer, contentType: 'text/event-stream' }];
+  const p = await open(1280, 860, 'light', {
+    lang: 'en',
+    host: 'ferrode.localhost',
+    before: async p => void asked.push(await lend(p, () => replies.at(-1)!)),
+  });
+  const calls = await serve(p);
+  await check(star(p), '設定しなくても使える').toBeVisible();
+  const src = await code(p).inputValue();
+  await star(p).click();
+  await seek(p).click();
+  await check(p.locator('#magnet .tag')).toHaveCount(1);
+  check(asked[0].map(a => [a.src, a.name])).toEqual([[src, 'kick']]);
+
+  replies.push({ status: 429, body: '{"error":"yours"}', contentType: 'application/json' } as never);
+  await seek(p).click();
+  await check(msg(p), '使い切った').toContainText('You have used all your free takes for today');
+
+  await unfold(p);
+  await check(p.locator('#ai > button')).toContainText('Free AI: free-1. When you ask for takes, the tune is sent');
+  await check(told(p)).toContainText('the daily limit of the free AI does not apply');
+  await check(p.locator('#ai .off'), '外すものはない').toBeHidden();
+  await shot(p, 'lent');
+  await join(p, 'good');
+  await check(p.locator('#ai > button')).toContainText('OpenAI: large');
+  await p.keyboard.press('Escape');
+  await seek(p).click();
+  await check.poll(() => calls.filter(c => c[2] === 'large').length, '確かめと、頼み').toBe(2);
+  check(asked[0], 'アプリの AI には頼まない').toHaveLength(2);
+
+  await p.click('#more');
+  await p.click('#ai .off');
+  await check(p.locator('#ai > button'), '外すと戻る').toContainText('Free AI: free-1');
+});
+
 test('キーは、どこにも書かず、読み込み直すと忘れる', async ({ open }) => {
   const { p } = await ready(open);
   await check(told(p)).toContainText('only until you close or reload this tab');

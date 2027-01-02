@@ -1,4 +1,5 @@
 // メニューの AI の欄。利用者の API キーとモデルを預かり、本当に使えると確かめてから、AI の機能を出す。
+// つないでいない間は、アプリが貸す AI があればそれを使う。
 //
 // キーは、このページの中で覚えるだけで、ブラウザの保存領域には書かない。sessionStorage にも書かない。
 // タブを閉じた後も、中身がディスクに残る
@@ -42,9 +43,14 @@ function parse(): Kept | null {
   }
 }
 
+/** いま使う相手。lent はアプリが貸す AI、null は使えない */
+type Use = Link | 'lent' | null;
+
 export class Connect {
-  /** 使えるつなぎ先が変わった。null は、使えない */
-  private readonly changed: (link: Link | null) => void;
+  /** 使う相手が変わった */
+  private readonly changed: (use: Use) => void;
+  /** アプリが貸す AI のモデル。貸していなければ null */
+  private lender: string | null = null;
   private link: Kept | null = load();
   /** いま欄で選んでいる相手。変わったときに、前のものと比べる */
   private place = '';
@@ -80,7 +86,7 @@ export class Connect {
     this.told,
   );
 
-  constructor(box: HTMLElement, changed: (link: Link | null) => void) {
+  constructor(box: HTMLElement, changed: (use: Use) => void) {
     this.changed = changed;
     this.head.insertAdjacentHTML('afterbegin', ICONS.spark);
     this.head.append(this.state);
@@ -120,6 +126,13 @@ export class Connect {
     if (!$('menu').matches(':popover-open')) $('menu').showPopover();
     this.unfold(true);
     (this.link ? this.key : this.service).focus();
+  }
+  /** アプリが AI を貸すと分かった。自分でつないだものがあれば、そちらを使い続ける */
+  lend(model: string | null): void {
+    this.lender = model;
+    if (!model || this.link?.on) return;
+    this.publish();
+    if (!this.trying) this.hint();
   }
   /** 使っている途中で、キーが通らなくなった。書いたものは残す */
   lost(): void {
@@ -182,6 +195,10 @@ export class Connect {
   private hint(): void {
     const stray = strayOf(this.written);
     if (stray) return this.tell(stray.message, 'bad');
+    if (this.lender)
+      return this.tell(
+        'With your own API key, the daily limit of the free AI does not apply. The key stays only until you close or reload this tab, and is sent only to the service you choose',
+      );
     this.tell(
       'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose',
     );
@@ -283,13 +300,15 @@ export class Connect {
     if (now ? now.on && !this.held : this.held) this.take(now);
   }
   private publish(): void {
-    const { link } = this;
+    const { link, lender } = this;
     this.off.hidden = !this.held;
     const text = link?.on
       ? `${SERVICES[link.service].name}: ${link.model}`
-      : 'Off. Connect with your own API key and model to get takes';
+      : lender
+        ? `Free AI: ${lender}. When you ask for takes, the tune is sent to Cloudflare`
+        : 'Off. Connect with your own API key and model to get takes';
     this.state.dataset.say = text;
     this.state.textContent = tr(text);
-    this.changed(link?.on ? link : null);
+    this.changed(link?.on ? link : lender ? 'lent' : null);
   }
 }

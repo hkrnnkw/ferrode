@@ -5,11 +5,10 @@
 
 import type { Files } from '../src/lang/modules.ts';
 import { type Checked, type Take, type Where, PARTS, TAKES, wishOf } from './ask.ts';
-import type { Sample } from './service.ts';
 import { dial, shape, compare, range, TURN } from './dial.ts';
 import { closest, el } from './dom.ts';
 import { listen } from './ear.ts';
-import { Errand } from './errand.ts';
+import { type Ask, Errand } from './errand.ts';
 import { ICONS } from './icons.ts';
 import { type Frame, type Point, frameOf, frameSpan } from './orbit.ts';
 import { type Placed, type Song, Pull } from './pull.ts';
@@ -69,7 +68,7 @@ export class Magnet implements Frame {
   private readonly bar: HTMLElement;
   private readonly hooks: Hooks;
   /** AI に頼む口。頼めない所では null */
-  private sample: Sample | null = null;
+  private sample: Ask | null = null;
   private readonly pull: Pull;
   private strange = 0.25;
   /** 答えを待っている頼み */
@@ -273,7 +272,7 @@ export class Magnet implements Frame {
     return !!this.sample;
   }
   /** 頼む口を替える。前の口に頼んでいたものは、そこで止める */
-  lend(sample: Sample | null): void {
+  lend(sample: Ask | null): void {
     this.sample = sample;
     if (!this.busy) return;
     this.stop();

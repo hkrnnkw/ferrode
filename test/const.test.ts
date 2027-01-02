@@ -11,7 +11,7 @@ const LET = /(?<!\bfor \()\blet (?:[[{]|[\w$]+\s*(?:[:=;,]|$))/;
 test('let は、for の数え上げと音の計算だけで使う', () => {
   assert.ok(LET.test('  let a = 0;') && LET.test('export let a: T;') && LET.test('if (x) { let [a] = b; }'));
   assert.ok(!LET.test('for (let i = 0; i < n; i++)') && !LET.test("say('Pull it and let go. Then wait')"));
-  const files = globSync('{app,bin,scripts,src}/**/*.ts').filter(f => !SOUND.test(f.replaceAll('\\', '/')));
+  const files = globSync('{app,bin,edge,scripts,src}/**/*.ts').filter(f => !SOUND.test(f.replaceAll('\\', '/')));
   assert.ok(files.length > 50);
   const found = files.flatMap(f =>
     readFileSync(f, 'utf8')

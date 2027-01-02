@@ -684,6 +684,16 @@ export const JA: Record<string, string> = {
     'AI が混み合っているか、使用量の上限に達しています。時間をおいて試してください',
   'Off. Connect with your own API key and model to get takes':
     '未設定。自分の API キーとモデルをつなぐと、AI に案を頼めます',
+  'Free AI: {0}. When you ask for takes, the tune is sent to Cloudflare':
+    '無料の AI({0})を使えます。案を頼むと、曲の文字を Cloudflare に送ります',
+  'With your own API key, the daily limit of the free AI does not apply. The key stays only until you close or reload this tab, and is sent only to the service you choose':
+    '自分の API キーをつなぐと、無料の AI の一日の上限を気にせず使えます。キーを覚えているのは、このタブを閉じるか読み込み直すまでで、送る先はここで選んだサービスだけです',
+  "Today's free AI is used up. It comes back at 00:00 UTC. To keep going, connect your own API key from AI in the menu":
+    '今日の無料の AI は、みんなで使い切りました。日本時間の朝 9 時に戻ります。続けるには、メニューの AI で自分の API キーをつないでください',
+  'You have used all your free takes for today. They come back at 00:00 UTC. To keep going, connect your own API key from AI in the menu':
+    '今日の無料の回数を使い切りました。日本時間の朝 9 時に戻ります。続けるには、メニューの AI で自分の API キーをつないでください',
+  'The tune is too long for the free AI. To get takes, connect your own API key from AI in the menu':
+    '曲が長すぎて、無料の AI には頼めません。メニューの AI で自分の API キーをつなぐと頼めます',
   'Connect with your own API key and model first': '先に、自分の API キーとモデルをつないでください',
   'The key stays only until you close or reload this tab. The key and the tune are sent only to the service you choose':
     'キーを覚えているのは、このタブを閉じるか読み込み直すまでです。キーと曲の文字を送る先は、ここで選んだサービスだけです',
