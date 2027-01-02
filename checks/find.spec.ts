@@ -1,5 +1,6 @@
 // 検索と置換
 import type { Page } from '@playwright/test';
+import { side, test as magnet } from './magnet.ts';
 import { check, code, fits, selected, shot, test, W } from './kit.ts';
 
 const SRC = 'tempo 120\n\nkick: x... x... | bd\nhat: hh*8 | gain 0.4\nlow: bd . bd . | lpf 400\nend: x | cp\n';
@@ -150,4 +151,123 @@ test('狭い画面でも収まり、見つけた所が見える', async ({ open 
   await check.poll(() => find(p).evaluate(i => i.getBoundingClientRect().width), '打てる幅').toBeGreaterThan(90);
   await check.poll(() => p.locator('#editor').evaluate(e => e.scrollTop)).toBeGreaterThan(1000);
   await shot(p, 'narrow');
+});
+
+test('置き換えた後も、取り消した後も、広い範囲を選んだままにしない', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { before });
+  await p.keyboard.press('Control+h');
+  await p.keyboard.type('bd');
+  await into(p).fill('clap');
+  await p.keyboard.press('Control+f');
+  await p.keyboard.press('Control+Alt+Enter');
+  const after = SRC.replaceAll('bd', 'clap');
+  await check(code(p)).toHaveValue(after);
+  const end = after.indexOf('clap') + 4;
+  check(await range(p), '置き換えた所の後ろ').toEqual([end, end]);
+  await p.keyboard.press('Control+z');
+  await check(code(p)).toHaveValue(SRC);
+  const [a, b] = await range(p);
+  check(b - a, '取り消した後').toBe(0);
+  await p.keyboard.press('Control+Shift+z');
+  await check(code(p), 'やり直す').toHaveValue(after);
+  await p.keyboard.press('Control+z');
+  await check(code(p), 'やり直した後も戻る').toHaveValue(SRC);
+  await p.keyboard.press('Control+y');
+  await check(code(p)).toHaveValue(after);
+  // 欄の外から戻しても、広がらない
+  await put(p, after.lastIndexOf('clap'), after.lastIndexOf('clap') + 4);
+  await p.locator('#play').focus();
+  await p.keyboard.press('Control+z');
+  await check(code(p)).toHaveValue(SRC);
+  const [c, d] = await range(p);
+  check(d - c, '外から').toBe(0);
+});
+
+test('並んだ同じ文字の中では、選んだものを置き換える', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { before });
+  await code(p).fill('kick: xxxx | bd\n');
+  await put(p, 8, 9);
+  await p.keyboard.press('Control+h');
+  check(await range(p)).toEqual([8, 9]);
+  await p.keyboard.press('Control+h');
+  await p.keyboard.type('.');
+  await p.keyboard.press('Enter');
+  await check(code(p)).toHaveValue('kick: xx.x | bd\n');
+});
+
+test('開いて閉じただけなら、書いていた所へ戻る', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { before });
+  const at = SRC.indexOf('kick') + 2;
+  await put(p, at);
+  await p.keyboard.press('Control+f');
+  await check(find(p)).toHaveValue('kick');
+  await p.keyboard.press('Escape');
+  check(await range(p)).toEqual([at, at]);
+});
+
+test('取り消した所まで送る', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { before });
+  await code(p).fill(`a: x | bd\n${'# line\n'.repeat(80)}b: x | bd\n`);
+  await put(p, 0);
+  await p.keyboard.press('Control+h');
+  await find(p).fill('bd');
+  await into(p).fill('cp');
+  await p.keyboard.press('Enter');
+  const top = () => p.locator('#editor').evaluate(e => e.scrollTop);
+  await check.poll(top).toBeGreaterThan(1000);
+  await p.keyboard.press('Control+z');
+  await check.poll(top).toBeLessThan(200);
+});
+
+test('終わらない正規表現は打ち切り、画面は動き続ける', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { before });
+  await code(p).fill(`# ${'word '.repeat(14)}end!\n${SRC}`);
+  await p.keyboard.press('Control+f');
+  await p.keyboard.press('Alt+r');
+  await find(p).fill('^# (\\w+ ?)+:');
+  await check(count(p)).toHaveText('Too slow');
+  await find(p).fill('(b)d');
+  await check(count(p), '打ち切った後も探せる').toHaveText('1 / 3');
+  await p.keyboard.press('Control+h');
+  await into(p).fill('$1$1');
+  await p.keyboard.press('Enter');
+  await p.keyboard.press('Enter');
+  await check(code(p)).toHaveValue(/kick: x\.\.\. x\.\.\. \| bb\n[^]*low: bb \. bd/);
+});
+
+test('演奏中にすべて置き換えても、間の行は光り続ける', async ({ open }) => {
+  const p = await open(1280, 860, 'light', { before });
+  await code(p).fill('kick: x x x x | bd\nhat: hh*16 | gain 0.4\nlow: bd*8 | lpf 400\n');
+  await p.click('#play');
+  /** いま光っている行の番号 */
+  const lit = () =>
+    p.evaluate(() => {
+      const rows = [...(CSS.highlights.get('active') ?? [])].map(
+        r => (r.startContainer as Text).data.slice(0, r.startOffset).split('\n').length,
+      );
+      return rows.includes(2);
+    });
+  await check.poll(lit, '始め').toBe(true);
+  await p.keyboard.press('Control+h');
+  await find(p).fill('bd');
+  await into(p).fill('cp');
+  await p.keyboard.press('Control+Alt+Enter');
+  await check(code(p)).toHaveValue(/cp\*8/);
+  await W(p, 300);
+  await check.poll(lit, '置き換えた後').toBe(true);
+});
+
+magnet('磁石の下書きは、見ている一致を隠さない', async ({ openMagnet }) => {
+  const p = await openMagnet(1280, 860, 'light');
+  await code(p).fill(`${Array.from({ length: 24 }, (_, i) => `t${i}: x . x | bd`).join('\n')}\n`);
+  await p.keyboard.press('Control+Enter');
+  await p.click('#to-magnet');
+  await p.click('#magnet .tabs [data-key="track t8"]');
+  await side(p, 'up').click();
+  await W(p, 600);
+  await p.keyboard.press('Control+f');
+  await find(p).fill('bd');
+  for (let i = 0; i < 30 && !(await count(p).textContent())?.startsWith('10 '); i++) await p.keyboard.press('Enter');
+  await check(count(p)).toHaveText('10 / 24');
+  await check(p.locator('#pull')).toHaveClass(/pinned/);
 });

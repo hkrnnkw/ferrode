@@ -1,65 +1,10 @@
-// コードの中の検索と置換。探すのは、開いているファイルだけ。上半分は文字の計算、下半分はコードの上に出る帯。
+// コードの中の検索と置換。探すのは、開いているファイルだけ。コードの上に出る帯を受け持ち、文字の計算は seek.ts がする。
 // いま見ている一致は、入力欄の選択そのもの。だから閉じた後も、そこから書き続けられる。
 
 import { closest, el } from './dom.ts';
-import type { Editor } from './editor.ts';
+import type { Editor, Span } from './editor.ts';
 import { type Icon, ICONS } from './icons.ts';
-
-/** 探し方。exact は大文字と小文字を分ける、word は語の全体、regex は正規表現 */
-export interface Query {
-  text: string;
-  exact?: boolean;
-  word?: boolean;
-  regex?: boolean;
-}
-/** 見つかった所 1 つ。groups は正規表現の ( ) の中身で、0 は全体 */
-export interface Found {
-  from: number;
-  to: number;
-  groups: (string | undefined)[];
-}
-
-const LETTER = '[\\p{L}\\p{N}_]';
-const quote = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-
-/** src の中で q に合う所。正規表現として読めなければ null。長さのない一致は数えない */
-export function seek(src: string, { text, exact, word, regex }: Query): Found[] | null {
-  if (!text) return [];
-  const body = regex ? text : quote(text);
-  const flags = exact ? 'gmu' : 'gimu';
-  try {
-    const plain = new RegExp(body, flags);
-    // 「| bd」のように記号で始まる・終わるものは、その側の隣に何があってもよい
-    const re = word
-      ? new RegExp(`(?:(?<!${LETTER})|(?!${LETTER}))(?:${body})(?:(?!${LETTER})|(?<!${LETTER}))`, flags)
-      : plain;
-    return [...src.matchAll(re)].flatMap(m =>
-      m[0] ? [{ from: m.index, to: m.index + m[0].length, groups: [...m] }] : [],
-    );
-  } catch {
-    return null;
-  }
-}
-
-/** 一致した所に入れる文字。正規表現のときだけ、$1 や $& や \n を読み替える */
-export const fill = (into: string, { groups }: Found, regex = false): string =>
-  regex
-    ? into.replace(/\$([$&\d])|\\([nt\\])/g, (all, mark?: string, slash?: string) => {
-        if (slash) return { n: '\n', t: '\t' }[slash] ?? slash;
-        if (mark === '$') return '$';
-        const i = mark === '&' ? 0 : Number(mark);
-        return i < groups.length ? (groups[i] ?? '') : all;
-      })
-    : into;
-
-/** src の list をすべて置き換えた文字 */
-export const fillAll = (src: string, list: Found[], into: string, regex = false): string =>
-  list.map((m, i) => src.slice(list[i - 1]?.to ?? 0, m.from) + fill(into, m, regex)).join('') +
-  src.slice(list.at(-1)?.to ?? 0);
-
-/** pos にかかっている言葉 */
-export const wordAt = (src: string, pos: number): string =>
-  (/[\p{L}\p{N}_]*$/u.exec(src.slice(0, pos))?.[0] ?? '') + (/^[\p{L}\p{N}_]*/u.exec(src.slice(pos))?.[0] ?? '');
+import { type Found, type Query, fill, fillAll, landing, quote, seek, wordAt } from './seek.ts';
 
 type Option = 'exact' | 'word' | 'regex';
 const OPTIONS: [name: Option, label: string, title: string, code: string][] = [
@@ -84,6 +29,82 @@ const field = (name: string) => {
   return i;
 };
 
+const LIMIT = 500; // 正規表現を、これより長くは探さない(ミリ秒)
+/** 見つかった所。null は読めない正規表現、'slow' は打ち切ったとき */
+type Answer = Found[] | null | 'slow';
+interface Job {
+  src: string;
+  query: Query;
+  done: (a: Answer) => void;
+}
+/** 正規表現を Worker で探す。続けて頼まれたら、最後のものにだけ答える */
+class Seeker {
+  private worker: Worker | null = null;
+  private ready = false;
+  /** Worker を作れない所では、画面の側で探す */
+  private broken = false;
+  private running: Job | null = null;
+  private next: Job | null = null;
+  private timer = 0;
+
+  ask(job: Job): void {
+    this.next = job;
+    this.run();
+  }
+  cancel(): void {
+    this.next = null;
+    this.running = this.running && { ...this.running, done: () => {} };
+  }
+  private run(): void {
+    const job = this.next;
+    if (!job || this.running) return;
+    if (this.broken) {
+      this.next = null;
+      job.done(seek(job.src, job.query));
+      return;
+    }
+    this.worker ??= this.start();
+    if (!this.ready) return;
+    this.next = null;
+    this.running = job;
+    this.worker.postMessage({ src: job.src, query: job.query });
+    this.timer = window.setTimeout(() => {
+      this.stop();
+      this.end('slow');
+    }, LIMIT);
+  }
+  private start(): Worker {
+    const w = new Worker(new URL('./seeker.js', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }: MessageEvent<Found[] | null | 'ready'>) => {
+      if (data === 'ready') {
+        this.ready = true;
+        this.run();
+      } else this.end(data);
+    };
+    w.onerror = () => {
+      this.broken = true;
+      this.stop();
+      this.run();
+    };
+    return w;
+  }
+  private stop(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.ready = false;
+  }
+  private end(a: Answer): void {
+    clearTimeout(this.timer);
+    const job = this.running;
+    this.running = null;
+    if (!this.next) job?.done(a);
+    this.run();
+  }
+}
+
+/** ⌘ のある端末では、Ctrl+F や Ctrl+H は文字を動かす・消すキーなので奪わない */
+const MAC = !!globalThis.navigator?.platform.startsWith('Mac');
+
 interface Hooks {
   /** 帯を出す前に、上に重なっているものをどける */
   reach: () => void;
@@ -105,12 +126,21 @@ export class Find {
   private found: Found[] = [];
   /** 帯から置き換えて、まだ取り消していない回数 */
   private done = 0;
+  /** 帯から取り消して、まだやり直していない回数 */
+  private undone = 0;
+  private readonly seeker = new Seeker();
+  /** 探し終わるのを待っていること。待っていなければ null */
+  private waits: (() => void)[] | null = null;
+  /** 探せなかったわけ */
+  private trouble = '';
+  /** 帯を開く前に選んでいた所。一致へ動いたら null */
+  private was: Span | null = null;
 
   constructor(box: HTMLElement, editor: Editor, hooks: Hooks) {
     this.box = box;
     this.editor = editor;
     this.hooks = hooks;
-    this.fold = button('fold', 'Show or hide replace (Ctrl+H)', { icon: 'twist' }, () => {
+    this.fold = button('fold', 'Show or hide replace (Ctrl+H, ⌥⌘F on Mac)', { icon: 'twist' }, () => {
       this.unfold(!!this.swapRow.hidden);
       (this.swapRow.hidden ? this.what : this.into).focus();
     });
@@ -147,12 +177,14 @@ export class Find {
     );
     this.unfold(false);
     this.what.addEventListener('input', () => {
-      this.done = 0;
-      this.refresh();
-      this.select(this.found.find(m => m.from >= editor.area.selectionStart) ?? this.found[0]);
+      this.forget();
+      this.search();
+      this.near();
     });
-    this.into.addEventListener('input', () => {
-      this.done = 0;
+    this.into.addEventListener('input', () => this.forget());
+    editor.area.addEventListener('input', () => this.forget());
+    editor.area.addEventListener('focus', () => {
+      this.was = null;
     });
     box.addEventListener('keydown', e => this.key(e));
     // ほかの欄がキーを止めていても、ブラウザの検索は開かせない
@@ -173,40 +205,47 @@ export class Find {
 
   /** どこにいても効くキー */
   private summon(e: KeyboardEvent): void {
-    if (e.isComposing) return;
-    const held = e.ctrlKey || e.metaKey;
+    const held = e.metaKey || (e.ctrlKey && !MAC);
     const letter = held && !e.altKey ? e.key.toLowerCase() : '';
-    if (letter === 'f' && !e.shiftKey) this.open();
-    else if ((letter === 'h' && !e.shiftKey) || (e.metaKey && e.altKey && e.code === 'KeyF')) this.open(true);
-    else if (letter === 'g' || (e.key === 'F3' && !held && !e.altKey)) {
-      if (!this.what.value) this.open();
-      else {
-        this.reveal();
-        this.step(e.shiftKey);
-      }
-    } else return;
+    const find = letter === 'f' && !e.shiftKey;
+    const swap = (letter === 'h' && !e.shiftKey) || (e.metaKey && e.altKey && e.code === 'KeyF');
+    const go = letter === 'g' || (e.key === 'F3' && !e.ctrlKey && !e.metaKey && !e.altKey);
+    if (!find && !swap && !go) return;
     e.preventDefault();
+    if (e.isComposing) return; // 変換の途中でも、ブラウザの検索は開かせない
+    if (find || swap || !this.what.value) this.open(swap);
+    else {
+      this.reveal();
+      this.step(e.shiftKey);
+    }
   }
   private reveal(): void {
     this.hooks.reach();
     if (this.shown) return;
     this.box.hidden = false;
-    this.done = 0;
-    this.refresh();
+    this.forget();
+    this.search();
   }
   /** 帯を出して、打てるようにする。コードの中から開いたら、選んでいる文字か、カーソルのある言葉を探す */
   private open(swap = false): void {
     const { area, text } = this.editor;
-    const from = area.selectionStart;
-    const picked = text.slice(from, area.selectionEnd);
-    const seed =
-      document.activeElement !== area || picked.includes('\n') ? '' : picked || wordAt(text, area.selectionStart);
+    const { selectionStart: from, selectionEnd: end } = area;
+    const inside = document.activeElement === area;
+    const picked = text.slice(from, end);
+    const seed = !inside || picked.includes('\n') ? '' : picked || wordAt(text, from);
     const again = this.box.contains(document.activeElement);
     this.reveal();
     if (seed) {
       this.what.value = this.options.regex ? quote(seed) : seed;
-      this.refresh();
-      this.select(this.found.find(m => m.to >= from));
+      this.search();
+      // 同じ文字が並んでいても、選んでいたものから動かない
+      this.when(() => {
+        const { found } = this;
+        this.select(
+          found.find(m => m.from === from && m.to === end) ?? found.find(m => (picked ? m.to > from : m.to >= from)),
+        );
+        if (inside) this.was = [from, end];
+      });
     }
     if (swap) this.unfold(true);
     const to = swap && again ? this.into : this.what;
@@ -219,7 +258,10 @@ export class Find {
   }
   private close(): void {
     this.box.hidden = true;
-    this.refresh();
+    this.search();
+    // 開いて閉じただけなら、書いていた所へ戻る
+    if (this.was && document.activeElement !== this.editor.area) this.editor.area.setSelectionRange(...this.was);
+    this.was = null;
     this.editor.area.focus({ preventScroll: true });
     this.hooks.moved();
   }
@@ -232,20 +274,50 @@ export class Find {
 
   /* ---------- 探す ---------- */
 
-  /** 文字か探し方が変わったら、探し直す */
+  /** コードが変わった */
   refresh(): void {
-    const list = this.shown ? seek(this.editor.text, { text: this.what.value, ...this.options }) : [];
-    this.found = list ?? [];
-    this.what.classList.toggle('no', !list);
-    this.what.setAttribute('aria-invalid', String(!list));
-    this.show();
+    this.was = null;
+    this.search();
   }
   /** 別のファイルを開いた */
   turn(): void {
-    this.done = 0;
+    this.forget();
     this.refresh();
   }
+  /** ここからの Ctrl+Z は、帯の置き換えを指さない */
+  private forget(): void {
+    this.done = 0;
+    this.undone = 0;
+  }
+  private search(): void {
+    const query = { text: this.what.value, ...this.options };
+    const src = this.editor.text;
+    if (this.shown && query.regex && query.text) {
+      this.waits ??= [];
+      this.found = []; // 前の場所は、もう当てにできない
+      this.seeker.ask({ src, query, done: a => this.take(a) });
+    } else {
+      this.seeker.cancel();
+      this.take(this.shown ? seek(src, query) : []);
+    }
+  }
+  private take(a: Answer): void {
+    this.trouble = a === null ? 'Invalid' : a === 'slow' ? 'Too slow' : '';
+    this.found = Array.isArray(a) ? a : [];
+    this.what.classList.toggle('no', !!this.trouble);
+    this.what.setAttribute('aria-invalid', String(!!this.trouble));
+    const waits = this.waits ?? [];
+    this.waits = null;
+    this.show();
+    for (const act of waits) this.when(act);
+  }
+  /** 探し終わってから行う */
+  private when(act: () => void): void {
+    if (this.waits) this.waits.push(act);
+    else act();
+  }
   private show(): void {
+    if (this.waits) return;
     const { at, found, editor } = this;
     editor.mark(
       'found',
@@ -254,8 +326,8 @@ export class Find {
     editor.mark('spot', at ? [[at.from, at.to]] : []);
     const text = !this.what.value
       ? ''
-      : this.what.classList.contains('no')
-        ? 'Invalid'
+      : this.trouble
+        ? this.trouble
         : found.length
           ? `${at ? found.indexOf(at) + 1 : '?'} / ${found.length}`
           : 'None';
@@ -263,25 +335,35 @@ export class Find {
   }
   private select(m: Found | undefined): void {
     if (!m) return;
+    this.was = null;
     this.editor.select(m.from, m.to);
     this.show();
     this.hooks.moved();
   }
+  /** いまの所か、その後の最初の一致へ */
+  private near(): void {
+    this.when(() => {
+      const { selectionStart } = this.editor.area;
+      this.select(this.at ?? this.found.find(m => m.from >= selectionStart) ?? this.found[0]);
+    });
+  }
   /** 次か、前の一致へ。端まで来たら、反対の端へ回る */
   private step(back = false): void {
-    const { found } = this;
-    const { selectionStart, selectionEnd } = this.editor.area;
-    this.select(
-      back
-        ? (found.findLast(m => m.to <= selectionStart) ?? found.at(-1))
-        : (found.find(m => m.from >= selectionEnd) ?? found[0]),
-    );
+    this.when(() => {
+      const { found } = this;
+      const { selectionStart, selectionEnd } = this.editor.area;
+      this.select(
+        back
+          ? (found.findLast(m => m.to <= selectionStart) ?? found.at(-1))
+          : (found.find(m => m.from >= selectionEnd) ?? found[0]),
+      );
+    });
   }
   private flip(name: Option): void {
     this.options[name] = !this.options[name];
     this.box.querySelector(`[data-option="${name}"]`)?.setAttribute('aria-pressed', String(this.options[name]));
-    this.refresh();
-    if (!this.at) this.select(this.found.find(m => m.from >= this.editor.area.selectionStart) ?? this.found[0]);
+    this.search();
+    this.near();
     this.what.focus();
   }
 
@@ -289,23 +371,40 @@ export class Find {
 
   /** いまの一致を置き換えて、次へ進む。まだどれも選んでいなければ、選ぶだけ */
   private swap(): void {
-    const { at } = this;
-    if (at) this.write(at.from, at.to, fill(this.into.value, at, this.options.regex));
-    this.step();
+    this.when(() => {
+      const { at } = this;
+      if (at) this.write(at.from, at.to, fill(this.into.value, at, this.options.regex));
+      this.step();
+    });
   }
   /** すべて置き換える。取り消しは一度で済む */
   private swapAll(): void {
-    const { found, editor } = this;
-    const last = found.at(-1);
-    if (!last) return;
-    const { from } = found[0];
-    const all = fillAll(editor.text, found, this.into.value, this.options.regex);
-    this.write(from, last.to, all.slice(from, all.length - (editor.text.length - last.to)), true);
-    this.hooks.say(`Replaced: ${found.length}`);
+    this.when(() => {
+      const { found, editor, options } = this;
+      const last = found.at(-1);
+      if (!last) return;
+      const { from } = found[0];
+      const into = this.into.value;
+      const all = fillAll(editor.text, found, into, options.regex);
+      const caret = landing(editor.area.selectionEnd, found, into, options.regex);
+      this.write(from, last.to, all.slice(from, all.length - (editor.text.length - last.to)), caret);
+      this.hooks.say(`Replaced: ${found.length}`);
+    });
   }
-  private write(from: number, to: number, s: string, stay = false): void {
-    if (this.editor.text.slice(from, to) !== s) this.done++;
-    this.editor.replace(from, to, s, stay ? null : undefined);
+  private write(from: number, to: number, s: string, caret = from + s.length): void {
+    if (this.editor.text.slice(from, to) !== s) {
+      this.done++;
+      this.undone = 0;
+    }
+    this.editor.replace(from, to, s, [caret, caret]);
+  }
+  /** 帯での置き換えを、取り消すか、やり直す */
+  private travel(redo: boolean): void {
+    const { editor } = this;
+    if (!(redo ? editor.redo(editor.path, true) : editor.undo(editor.path, true))) return;
+    const by = redo ? 1 : -1;
+    this.done = Math.max(0, this.done + by);
+    this.undone = Math.max(0, this.undone - by);
   }
 
   /* ---------- 帯の中のキー ---------- */
@@ -315,6 +414,7 @@ export class Find {
     const held = e.ctrlKey || e.metaKey;
     const input = closest(e, 'input');
     const letter = held && !e.altKey ? e.key.toLowerCase() : '';
+    const redo = letter === 'y' || e.shiftKey;
     const option = e.altKey && !e.ctrlKey && OPTIONS.find(([, , , code]) => code === e.code);
     if (e.key === 'Escape') this.close();
     else if (option) this.flip(option[0]);
@@ -322,10 +422,8 @@ export class Find {
     else if (e.key === 'Enter' && !held && !e.altKey && input) {
       if (input === this.into) this.swap();
       else this.step(e.shiftKey);
-    } else if ((letter === 'z' || letter === 'y') && (!input || this.done)) {
-      // 置き換えたばかりなら、欄に打った文字ではなく、コードを戻す
-      if (letter === 'y' || e.shiftKey) this.editor.redo();
-      else if (this.editor.undo()) this.done = Math.max(0, this.done - 1);
+    } else if ((letter === 'z' || letter === 'y') && (!input || (redo ? this.undone : this.done))) {
+      this.travel(redo); // 置き換えたばかりなら、欄に打った文字ではなく、コードを戻す
     } else return;
     e.preventDefault();
     e.stopPropagation();

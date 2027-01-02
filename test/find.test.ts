@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type Query, fillAll, seek, wordAt } from '../app/find.ts';
+import { type Query, fillAll, landing, seek, wordAt } from '../app/seek.ts';
 
 const SRC = 'kick: x... | bd\nKick2: bd*2 | gain 0.5\nabd: 太鼓 | bd\n';
 const at = (q: Query, src = SRC) => seek(src, q)?.map(m => m.from) ?? null;
@@ -43,4 +43,10 @@ test('カーソルのある言葉', () => {
   assert.equal(wordAt('kick: 太鼓', 4), 'kick');
   assert.equal(wordAt('kick: 太鼓', 5), '');
   assert.equal(wordAt('kick: 太鼓', 7), '太鼓');
+});
+
+test('すべて置き換えた後の、カーソルの行き先', () => {
+  const list = seek('bd x bd y', { text: 'bd' }) ?? [];
+  const to = (pos: number) => landing(pos, list, 'clap');
+  assert.deepEqual([0, 1, 2, 3, 5, 7, 9].map(to), [0, 4, 4, 5, 7, 11, 13]);
 });

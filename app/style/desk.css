@@ -264,7 +264,7 @@ main {
   background: var(--hair);
 }
 #find .row {
-  flex: 1 1 340px;
+  flex: 1 1 300px;
   display: flex;
   height: 38px;
   background: var(--page);

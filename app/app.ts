@@ -58,8 +58,8 @@ const TREE = 'ferrode.tree'; // ファイルの一覧を出しているか
 /* ---------- 部品 ---------- */
 
 const editor = new Editor($('code'), $('paint'), {
-  onEdit: (e, path) => {
-    if (path === 'main') glow.typed(e);
+  onEdit: (edits, path) => {
+    if (path === 'main') glow.typed(edits);
     save();
     diagnosis.later();
     due();
