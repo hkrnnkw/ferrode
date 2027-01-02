@@ -36,17 +36,11 @@ main {
 #editor {
   background: var(--page);
 }
-header {
-  height: 118px;
-}
 h1 {
   background: none;
 }
 #logo {
   visibility: hidden;
-}
-#pos {
-  padding-top: 34px;
 }
 /* ガラスの厚み。ぼかさない二本の線で、削り出したように見せる */
 #pos,
@@ -78,27 +72,6 @@ h1 {
 .offers li:hover,
 #menu button:hover {
   background: var(--hi);
-}
-@media (max-width: 860px) {
-  header {
-    height: auto;
-  }
-  h1,
-  #pos {
-    height: 84px;
-  }
-  #pos {
-    padding-top: 24px;
-  }
-}
-@media (max-width: 560px) {
-  h1,
-  #pos {
-    height: 66px;
-  }
-  #pos {
-    padding-top: 20px;
-  }
 }
 /* 狭い画面の早見表はコードの上に開くので、透けて重ならないように下を隠す */
 @media (max-width: 760px) {
