@@ -295,6 +295,8 @@ h1 {
   font: 800 expanded 13px/1 var(--slab);
 }
 #ai :is(input, select) {
+  grid-area: 1 / 2;
+  min-width: 0;
   height: 40px;
   padding: 0 10px;
   border: 2px solid var(--line);
@@ -302,9 +304,24 @@ h1 {
   color: var(--ink);
   font: 500 15px/1 var(--code);
 }
-/* 候補があることを、マウスを重ねる前から見せる */
+/* 選べる欄の矢印。ブラウザのものは形も位置も欄ごとに違うので、隠して同じものを描く。押す所としては残す */
+#ai select {
+  appearance: none;
+  padding-right: 36px;
+}
 #ai [list]::-webkit-calendar-picker-indicator {
-  opacity: 1;
+  opacity: 0;
+}
+#ai label:has(select, [list])::after {
+  content: '';
+  grid-area: 1 / 2;
+  justify-self: end;
+  width: 10px;
+  height: 8px;
+  margin-right: 14px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
 }
 #ai .do {
   display: flex;

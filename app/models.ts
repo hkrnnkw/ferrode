@@ -25,15 +25,37 @@ const SKIP: Record<string, RegExp> = {
 const DATED = /-(\d{4}-\d\d-\d\d|\d{3,4})$/;
 /** OpenRouter の名前は「会社/モデル」の形。ほかの提供元では空 */
 const makerOf = (m: Listed) => m.id.slice(0, Math.max(0, m.id.indexOf('/')));
+/** 会社と、末尾の日付や届け方の印を除いた名前 */
+const coreOf = (m: Listed) =>
+  m.id.replace(/^.*\/|:.*$|-preview\b/g, '').replace(/-(\d{8}|\d{4}-\d\d-\d\d|\d{4}|\d\d-\d\d)(?=-|$)/g, '');
+/** 系統。名前から番号を除いた残り。claude-opus-5-6 と claude-opus-4.1 は、どちらも claude-opus になる */
+const familyOf = (m: Listed) =>
+  coreOf(m)
+    .replace(/[\d.]+/g, '')
+    .replace(/-+/g, '-')
+    .replace(/-$/, '');
+/** 版の番号。27b のような大きさは数えない */
+const versionOf = (m: Listed) =>
+  (/\d+(?![\d.]*[bt]\b)(?:[.-]\d+(?!\.?\d*[a-z]))*/.exec(coreOf(m))?.[0] ?? '').replaceAll('-', '.');
+const numeric = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
+/** 版の新しい順。同じなら、出た順 */
+const newer = (a: Listed, b: Listed) => numeric(versionOf(b), versionOf(a)) || b.at - a.at || numeric(b.id, a.id);
 
-/** 作った会社ごとに、新しい順。時刻が分からなければ、名前の番号の大きい順 */
+/** 会社ごと、系統ごとにまとめ、その中を版の新しい順に並べる。系統どうしは、いちばん新しいものが出た順 */
 export function choices(service: string, list: Listed[]): Listed[] {
   const skip = Object.hasOwn(SKIP, service) ? SKIP[service] : null;
   const ids = new Set(list.map(m => m.id));
-  return list
-    .filter(m => m.fit && !skip?.test(m.id) && !(DATED.test(m.id) && ids.has(m.id.replace(DATED, ''))))
+  const usable = list.filter(
+    m => m.fit && !skip?.test(m.id) && !(DATED.test(m.id) && ids.has(m.id.replace(DATED, ''))),
+  );
+  return [...Map.groupBy(usable, m => `${makerOf(m)}/${familyOf(m)}`).values()]
+    .map(of => ({ of: of.toSorted(newer), at: Math.max(...of.map(m => m.at)) }))
     .toSorted(
-      (a, b) =>
-        makerOf(a).localeCompare(makerOf(b), 'en') || b.at - a.at || b.id.localeCompare(a.id, 'en', { numeric: true }),
-    );
+      ({ of: [a], at }, { of: [b], at: bt }) =>
+        makerOf(a).localeCompare(makerOf(b), 'en') ||
+        bt - at ||
+        numeric(versionOf(b), versionOf(a)) ||
+        familyOf(a).localeCompare(familyOf(b), 'en'),
+    )
+    .flatMap(({ of }) => of);
 }

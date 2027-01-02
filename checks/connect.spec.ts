@@ -5,8 +5,9 @@ import { circle, keep, line, seek, side, spark } from './magnet.ts';
 
 /** OpenRouter の一覧のまね。キーがなくても見られる */
 const OPEN = [
-  { id: 'zed/one', name: 'Zed: One', created: 1 },
-  { id: 'zed/two', name: 'Zed: Two', created: 2 },
+  { id: 'zed/fox-1', name: 'Zed: Fox 1', created: 1 },
+  { id: 'zed/owl-1', name: 'Zed: Owl 1', created: 2 },
+  { id: 'zed/fox-2', name: 'Zed: Fox 2', created: 3 },
   { id: 'abc/x', name: 'Abc: X', created: 3 },
 ];
 /** 提供元のまね。キーが good のときだけ答える。頼まれたことは、送り先・キー・モデルの順で返る */
@@ -263,8 +264,9 @@ test('キーの要らない一覧は、提供元を選べば出る', async ({ op
     await p.locator('#models option').evaluateAll(l => l.map(o => [(o as HTMLOptionElement).value, o.textContent])),
   ).toEqual([
     ['abc/x', 'Abc: X'],
-    ['zed/two', 'Zed: Two'],
-    ['zed/one', 'Zed: One'],
+    ['zed/fox-2', 'Zed: Fox 2'],
+    ['zed/fox-1', 'Zed: Fox 1'],
+    ['zed/owl-1', 'Zed: Owl 1'],
   ]);
   check(calls).toEqual([['openrouter.ai', '', '']]);
   await fits(p);
