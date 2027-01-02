@@ -1,6 +1,6 @@
 // 画面の下の知らせと、言葉の説明の札
 import type { Page } from '@playwright/test';
-import { apply, check, code, DUE, msg, shot, song, test, W } from './kit.ts';
+import { apply, check, code, DUE, example, msg, shot, song, test, W } from './kit.ts';
 import { enter } from './magnet.ts';
 
 const height = (p: Page, of: string) => p.locator(of).evaluate(e => (e as HTMLElement).offsetHeight);
@@ -102,6 +102,29 @@ test('キーボードでは、Ctrl+K Ctrl+I でカーソルの言葉を説明す
   await p.keyboard.press('Control+k');
   await p.keyboard.type('x');
   await check(code(p), 'ほかのキーは、ふだんどおり').toHaveValue('a: 0 | plucxk');
+});
+
+test('Mac では、キーの案内を ⌘ で書く', async ({ open }) => {
+  const p = await open(1280, 800, 'light', {
+    lang: 'ja',
+    before: async p => {
+      await p.addInitScript(() =>
+        Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' }),
+      );
+    },
+  });
+  const play = p.locator('#play');
+  await check(play).toHaveAttribute('title', '再生 / 停止(⌘+.)');
+  await p.click('#more');
+  await p.click('#lang [value=en]');
+  await check(play, '英語でも').toHaveAttribute('title', 'Play / stop (⌘+.)');
+  await p.click('#help');
+  await check(p.locator('#ref')).toContainText('⌘+K ⌘+I');
+  await check(p.locator('#ref'), '候補だけは Ctrl').toContainText('Ctrl+Space');
+  await shot(p, 'mac');
+  await p.click('#shut');
+  await example(p, 'Night drive');
+  await check(code(p), '曲例の注釈も').toHaveValue(/^# Night drive\. ⌘\+Enter/);
 });
 
 test('指で触る画面では、言葉に触れると説明が出る', async ({ browser, baseURL }) => {

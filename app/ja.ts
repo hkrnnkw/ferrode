@@ -413,7 +413,7 @@ export const JA: Record<string, string> = {
   'Solo {0}': '{0} だけ鳴らす',
   Output: '出力',
   'nothing is sent here': '送り元がありません',
-  'Apply from the next bar (⌘ on Mac)': '次の小節から反映(Mac は ⌘)',
+  'Apply from the next bar': '次の小節から反映',
   'Apply right away': 'すぐに反映',
   'Play / stop': '再生 / 停止',
   'Nudge a number and hear it at once. Shift for 10×': '数字を増減してすぐ反映。Shift で 10 倍',

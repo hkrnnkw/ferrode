@@ -2,14 +2,14 @@
 
 import { SCALES } from '../src/lang/compile.ts';
 import { PRELUDE } from '../src/lang/prelude.ts';
-import { tr } from './say.ts';
+import { keys, tr } from './say.ts';
 
 /** [見出し, [書き方, 説明] の並び, 押しても書き込まないもの(キー)か] */
 const S: [title: string, rows: [code: string, text: string][], plain?: boolean][] = [
   [
     'Keys',
     [
-      ['Ctrl+Enter', 'Apply from the next bar (⌘ on Mac)'],
+      ['Ctrl+Enter', 'Apply from the next bar'],
       ['Ctrl+Shift+Enter', 'Apply right away'],
       ['Ctrl+.', 'Play / stop'],
       ['Ctrl+Shift+.', 'Loop on / off. Click or drag the bar numbers to choose the bars'],
@@ -164,7 +164,7 @@ export function buildReference(el: HTMLElement, insert: (text: string) => void):
       const dd = document.createElement('dd');
       if (plain) {
         const c = document.createElement('code');
-        c.textContent = code;
+        c.textContent = keys(code);
         dt.append(c);
       } else {
         const b = document.createElement('button');
